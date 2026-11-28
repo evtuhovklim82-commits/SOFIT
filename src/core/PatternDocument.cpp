@@ -26,7 +26,8 @@ constexpr int pieceShrinkageEnvelopeVersion = 19;
 constexpr int bevelEnvelopeVersion = 20;
 constexpr int libraryEnvelopeVersion = 21;
 constexpr int sizeCutEnvelopeVersion = 22;
-constexpr int projectVersion = 23;
+constexpr int gradedMarksEnvelopeVersion = 23;
+constexpr int projectVersion = 24;
 constexpr qint64 maxProjectBytes = 64 * 1024 * 1024;
 
 bool validNotches(const QVector<double>& notches) {
@@ -283,7 +284,7 @@ bool PatternDocument::save(const QString& path, QString* error) const {
             return false;
         }
         const bool cornerOverride = entity.bevelAtStart.has_value() || entity.bevelAtEnd.has_value();
-        const bool anchoredEdgeData = cornerOverride || !entity.seamSymbols.isEmpty() || !entity.gradedMarks.isEmpty();
+        const bool anchoredEdgeData = !entity.allowanceProfiles.isEmpty() || cornerOverride || !entity.seamSymbols.isEmpty() || !entity.gradedMarks.isEmpty();
         if (anchoredEdgeData && (entity.layer != Layer::Main || entity.piece < 0)) {
             if (error) *error = QStringLiteral("Anchored edge metadata requires a piece boundary");
             return false;
@@ -305,6 +306,28 @@ bool PatternDocument::save(const QString& path, QString* error) const {
                 return false;
             }
             object.insert("edgeAllowanceMm", *entity.seamAllowanceMm);
+        }
+        if (!entity.allowanceProfiles.isEmpty()) {
+            QJsonObject profiles;
+            for (auto it = entity.allowanceProfiles.cbegin(); it != entity.allowanceProfiles.cend(); ++it) {
+                QJsonArray profile;
+                double previous = -1;
+                for (const auto& [start, width] : it.value()) {
+                    if (!std::isfinite(start) || start <= previous || start >= 1
+                        || (profile.isEmpty() && start != 0) || !std::isfinite(width) || width < 0) {
+                        if (error) *error = QStringLiteral("Invalid edge allowance profile");
+                        return false;
+                    }
+                    profile.append(QJsonArray{start, width});
+                    previous = start;
+                }
+                if (profile.isEmpty() || profile.size() > 2048) {
+                    if (error) *error = QStringLiteral("Invalid edge allowance profile");
+                    return false;
+                }
+                profiles.insert(it.key(), profile);
+            }
+            object.insert("edgeAllowanceProfiles", profiles);
         }
         if (!entity.seamNotches.isEmpty()) {
             if (!validNotches(entity.seamNotches)) {
@@ -479,7 +502,11 @@ bool PatternDocument::save(const QString& path, QString* error) const {
     const bool hasPleatTabs = std::ranges::any_of(history_, [](const auto& step) {
         return step.contour == ContourOperation::PleatWithTabs;
     });
-    const int envelopeVersion = hasGradedMarks ? projectVersion
+    const bool hasAllowanceProfiles = std::ranges::any_of(entities_, [](const auto& edge) {
+        return !edge.allowanceProfiles.isEmpty();
+    });
+    const int envelopeVersion = hasAllowanceProfiles ? projectVersion
+        : hasGradedMarks ? gradedMarksEnvelopeVersion
         : !sizeCuts_.isEmpty() ? sizeCutEnvelopeVersion
         : hasAnchoredEdgeData || hasPleatTabs || !libraryInstances_.isEmpty() ? libraryEnvelopeVersion
         : hasDartWeights || hasBeveledCorners ? bevelEnvelopeVersion
@@ -543,7 +570,8 @@ bool PatternDocument::load(const QString& path, QString* error) {
     const auto directory = projectDirectory(path);
     const auto envelopeVersion = root.value("version").toDouble();
     if (root.value("format") != QStringLiteral("SOFIT")
-        || (envelopeVersion != projectVersion && envelopeVersion != sizeCutEnvelopeVersion
+        || (envelopeVersion != projectVersion && envelopeVersion != gradedMarksEnvelopeVersion
+            && envelopeVersion != sizeCutEnvelopeVersion
             && envelopeVersion != libraryEnvelopeVersion && envelopeVersion != bevelEnvelopeVersion
             && envelopeVersion != pieceShrinkageEnvelopeVersion
             && envelopeVersion != shrinkageEnvelopeVersion
@@ -706,6 +734,31 @@ bool PatternDocument::loadPayload(const QJsonObject& root, bool native, const QD
             }
             if (fields.contains("edgeNotches") && !decodeEdgeNotches(fields.value("edgeNotches"), entity.seamNotches))
                 return fail(QStringLiteral("Invalid edge notches"));
+        }
+        if (fields.contains("edgeAllowanceProfiles")) {
+            const auto profiles = fields.value("edgeAllowanceProfiles").toObject();
+            if (!native || !seamFormat || profiles.isEmpty() || entity.layer != Layer::Main
+                || entity.piece < 0 || (shape != Shape::Line && shape != Shape::Curve))
+                return fail(QStringLiteral("Invalid edge allowance profiles"));
+            for (auto it = profiles.constBegin(); it != profiles.constEnd(); ++it) {
+                const auto entries = it.value().toArray();
+                if (entries.isEmpty() || entries.size() > 2048)
+                    return fail(QStringLiteral("Invalid edge allowance profile"));
+                auto& profile = entity.allowanceProfiles[it.key()];
+                double previous = -1;
+                for (const auto entry : entries) {
+                    const auto pair = entry.toArray();
+                    if (pair.size() != 2)
+                        return fail(QStringLiteral("Invalid edge allowance section"));
+                    const auto start = pair[0].toDouble(-1);
+                    const auto width = pair[1].toDouble(-1);
+                    if (!std::isfinite(start) || start <= previous || start >= 1
+                        || (profile.isEmpty() && start != 0) || !std::isfinite(width) || width < 0)
+                        return fail(QStringLiteral("Invalid edge allowance section"));
+                    profile.append({start, width});
+                    previous = start;
+                }
+            }
         }
         if (fields.contains("bevelAtStart") || fields.contains("bevelAtEnd")) {
             if (!native || !seamFormat || entity.layer != Layer::Main

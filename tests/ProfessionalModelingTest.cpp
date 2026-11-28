@@ -841,7 +841,9 @@ void checkVariableSizeCutEvaluation() {
           && near(large.inspectSeamLinks().checks.front().firstMm, 140),
           "Retain the source sewing identity despite different output counts");
     const auto previousCut = variableSleeve.sizeCutHistory();
-    check(!variableSleeve.editSizeCut(0, "2", &sleeveError) && variableSleeve.sizeCutHistory() == previousCut,
+    const auto previousSeams = variableSleeve.seamLinks();
+    check(!variableSleeve.editSizeCut(0, "2", &sleeveError) && variableSleeve.sizeCutHistory() == previousCut
+          && variableSleeve.seamLinks() == previousSeams && sleeveError.contains("explicit replacement"),
           "Reject a cut crossing a linked cap source rather than selecting another output");
     roundTripAndExport(variableSleeve, "L");
 
@@ -1404,6 +1406,7 @@ void checkTrackedConstruction() {
     roundTripAndExport(curvedInstance, "L");
     const auto tailName = curvedInstance.libraryInstances().front().edges.value("curve_tail");
     auto partialSeam = curvedInstance;
+    partialSeam.pieces()[0].allowanceMm = 3;
     SeamLink partialLink;
     partialLink.first = {tailName};
     partialLink.second = {"pocket_bottom"};
@@ -1414,6 +1417,7 @@ void checkTrackedConstruction() {
     auto partialTail = partialSeam.entities()[partialTailIndex];
     partialTail.seamSymbols = {{PieceSymbol::Cross, 0.8}};
     partialTail.seamNotches = {0.75};
+    partialTail.seamAllowanceMm = 5;
     partialSeam.replace(partialTailIndex, partialTail);
     check(partialSeam.addSeamLink(partialLink, &error), error);
     check(partialSeam.updateLibraryConstruction(0, curvedSource, &error, {}, {},
@@ -1423,6 +1427,10 @@ void checkTrackedConstruction() {
         const auto partial = grade.inspectSeamLinks();
         const auto rightIndex = namedEdge(grade, "right");
         const auto& right = grade.entities()[rightIndex];
+        const auto profile = right.allowanceProfiles.value(QString{});
+        check(profile.size() == 2 && near(profile.back().first, 0.5) && profile.back().second == 5
+              && !analyzePiece(grade, 0).allowanceFailed,
+              "Preserve different allowance widths on the merged quadratic edge in each size");
         check(partial.checks.size() == 2 && partial.checks.back().error.isEmpty()
               && near(partial.checks.back().firstMm, *seamLength(right) / 2)
               && std::ranges::any_of(partial.notches.value(rightIndex), [](double value) { return near(value, 0.75); })

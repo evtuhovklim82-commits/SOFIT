@@ -636,6 +636,7 @@ bool PatternDocument::replayModeling(QVector<Entity>& entities, const Production
                 entity.seamNotches = metadata->seamNotches;
                 entity.seamSymbols = metadata->seamSymbols;
                 entity.gradedMarks = metadata->gradedMarks;
+                entity.allowanceProfiles = metadata->allowanceProfiles;
                 entity.bevelAtStart = metadata->bevelAtStart;
                 entity.bevelAtEnd = metadata->bevelAtEnd;
                 entity.dxfLayer = metadata->dxfLayer;

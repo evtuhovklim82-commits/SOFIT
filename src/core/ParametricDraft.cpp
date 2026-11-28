@@ -654,6 +654,7 @@ QVector<Entity> PatternDocument::bindDraftGeometry(QVector<Entity> generated) co
             replacement.seamNotches = original.seamNotches;
             replacement.seamSymbols = original.seamSymbols;
             replacement.gradedMarks = original.gradedMarks;
+            replacement.allowanceProfiles = original.allowanceProfiles;
             replacement.bevelAtStart = original.bevelAtStart;
             replacement.bevelAtEnd = original.bevelAtEnd;
             replacement.dxfLayer = original.dxfLayer;
@@ -1918,12 +1919,13 @@ bool PatternDocument::updateLibraryConstruction(qsizetype index, const PatternDo
         merged.seamNotches.clear();
         merged.seamSymbols.clear();
         merged.gradedMarks.clear();
+        merged.allowanceProfiles.clear();
         EdgeMarks mergedMarks;
         for (qsizetype i = 0; i < merge.targetEdges.size(); ++i) {
             const auto edge = std::ranges::find(entities_, merge.targetEdges[i], &Entity::draftName);
-            if (edge->seamAllowanceMm != merged.seamAllowanceMm || edge->dxfLayer != merged.dxfLayer
+            if (edge->dxfLayer != merged.dxfLayer
                 || (i > 0 && edge->bevelAtStart) || (i + 1 < merge.targetEdges.size() && edge->bevelAtEnd))
-                return fail(QStringLiteral("The merged edge cannot represent different allowances, layers or inner corner overrides."));
+                return fail(QStringLiteral("The merged edge cannot represent different layers or inner corner overrides."));
             appendEdgeMarks(mergedMarks, *edge, merge.ends[i], merge.ends[i + 1]);
             if (i + 1 == merge.targetEdges.size())
                 merged.bevelAtEnd = edge->bevelAtEnd;
@@ -2073,6 +2075,7 @@ bool PatternDocument::updateLibraryConstruction(qsizetype index, const PatternDo
             edge.seamNotches.clear();
             edge.seamSymbols.clear();
             edge.gradedMarks.clear();
+            edge.allowanceProfiles.clear();
             if (i != 0)
                 edge.bevelAtStart.reset();
             if (i + 1 != split.targetEdges.size())
@@ -2220,6 +2223,18 @@ bool PatternDocument::updateLibraryConstruction(qsizetype index, const PatternDo
                 auto edge = std::ranges::find(candidate.entities_, split.targetEdges[i], &Entity::draftName);
                 if (edge == candidate.entities_.end())
                     return fail(QStringLiteral("A replacement edge is missing."));
+                const auto oldProfile = oldEdge->allowanceProfiles.value(QString{});
+                if (!oldProfile.isEmpty()) {
+                    const auto start = (*ends)[i];
+                    const auto end = (*ends)[i + 1];
+                    auto& profile = edge->allowanceProfiles[size];
+                    for (const auto& [at, width] : oldProfile) {
+                        if (at <= start)
+                            profile = {{0., width}};
+                        else if (at < end)
+                            profile.append({(at - start) / (end - start), width});
+                    }
+                }
                 if (size.isEmpty()) {
                     edge->seamNotches = std::move((*marks)[i].notches);
                     edge->seamSymbols = std::move((*marks)[i].symbols);
@@ -2242,6 +2257,25 @@ bool PatternDocument::updateLibraryConstruction(qsizetype index, const PatternDo
             const auto edge = std::ranges::find(updated.entities(), merge.targetEdges.front(), &Entity::draftName);
             if (edge == updated.entities().end())
                 return fail(QStringLiteral("The merged edge is missing in size '%1'.").arg(size));
+            auto merged = std::ranges::find(candidate.entities_, merge.targetEdges.front(), &Entity::draftName);
+            if (merged == candidate.entities_.end())
+                return fail(QStringLiteral("The merged edge is missing."));
+            QVector<QPair<double, double>> profile;
+            for (qsizetype i = 0; i < merge.targetEdges.size(); ++i) {
+                const auto oldEdge = std::ranges::find(previous.entities(), merge.targetEdges[i], &Entity::draftName);
+                const auto sections = oldEdge->allowanceProfiles.value(QString{}, {
+                    {0., oldEdge->seamAllowanceMm.value_or(previous.pieces()[oldEdge->piece].allowanceMm)}});
+                for (const auto& [at, width] : sections) {
+                    if (profile.isEmpty() || profile.back().second != width)
+                        profile.append({std::lerp((*ends)[i], (*ends)[i + 1], at), width});
+                }
+            }
+            if (profile.size() > 2048)
+                return fail(QStringLiteral("The merged edge has too many allowance sections."));
+            const auto inherited = merged->seamAllowanceMm.value_or(candidate.pieces_[merged->piece].allowanceMm);
+            if (profile.size() > 1 || profile.front().second != inherited
+                || (!size.isEmpty() && merged->allowanceProfiles.contains(QString{})))
+                merged->allowanceProfiles.insert(size, profile);
             if (!size.isEmpty()) {
                 EdgeMarks marks;
                 for (qsizetype i = 0; i < merge.targetEdges.size(); ++i) {

@@ -439,6 +439,7 @@ PieceGeometry analyzePiece(const PatternDocument& document, qsizetype piece) {
 
     PieceGeometry geometry;
     QVector<Edge> chords;
+    QVector<Edge> cuttingChords;
     const auto start = edges.front().start;
     QPainterPath path(start);
     struct NotchSpan {
@@ -479,6 +480,48 @@ PieceGeometry analyzePiece(const PatternDocument& document, qsizetype piece) {
                 return {ContourError::TooComplex};
             chords.append(edge);
         }
+        auto profile = source.allowanceProfiles.value(QString{});
+        if (!profile.isEmpty() && !linked.allowances.contains(edge.entityIndex)) {
+            if (reversed) {
+                for (qsizetype j = 0; j < profile.size(); ++j)
+                    profile[j].first = j + 1 < profile.size() ? 1 - profile[j + 1].first : 0;
+                std::ranges::reverse(profile);
+            }
+            const auto flattened = chords.sliced(firstChord);
+            double total = 0;
+            for (const auto& chord : flattened)
+                total += length(chord.end - chord.start);
+            double travelled = 0;
+            qsizetype section = 0;
+            for (auto chord : flattened) {
+                const auto chordStart = chord.start;
+                const auto chordLength = length(chord.end - chordStart);
+                const auto chordEnd = travelled + chordLength;
+                while (section + 1 < profile.size() && profile[section + 1].first * total <= chordEnd + joinTolerance) {
+                    const auto distance = profile[section + 1].first * total;
+                    const auto boundary = chordStart + (chord.end - chordStart)
+                        * std::clamp((distance - travelled) / chordLength, 0., 1.);
+                    if (!near(chord.start, boundary)) {
+                        auto segment = chord;
+                        segment.end = boundary;
+                        segment.width = profile[section].second;
+                        cuttingChords.append(segment);
+                        chord.start = boundary;
+                        chord.bevelAtStart.reset();
+                    }
+                    ++section;
+                }
+                if (!near(chord.start, chord.end)) {
+                    chord.width = profile[section].second;
+                    cuttingChords.append(chord);
+                }
+                travelled = chordEnd;
+            }
+        } else {
+            cuttingChords += chords.sliced(firstChord);
+        }
+        if (cuttingChords.size() > maxEdges)
+            return {ContourError::TooComplex};
         if (linked.notches.contains(edge.entityIndex) || !source.seamNotches.isEmpty() || !source.seamSymbols.isEmpty())
             spans.append({firstChord, chords.size(), edge.entityIndex, reversed});
     }
@@ -493,16 +536,20 @@ PieceGeometry analyzePiece(const PatternDocument& document, qsizetype piece) {
 
     geometry.error = ContourError::None;
     geometry.bounds = path.boundingRect();
-    const auto width = chords.front().width;
+    const auto width = cuttingChords.front().width;
     geometry.allowanceFailed = conflictingCorners;
-    if (!conflictingCorners && std::ranges::any_of(chords, [](const Edge& edge) { return edge.width > 0; })) {
-        const bool uniform = std::ranges::all_of(chords, [width](const Edge& edge) { return edge.width == width; });
+    if (!conflictingCorners && std::ranges::any_of(cuttingChords, [](const Edge& edge) { return edge.width > 0; })) {
+        const bool uniform = std::ranges::all_of(cuttingChords, [width](const Edge& edge) { return edge.width == width; });
         const auto bevel = document.pieces()[piece].bevelAllowanceCorners;
-        const bool hasOverride = std::ranges::any_of(chords, [](const Edge& edge) {
+        const bool hasOverride = std::ranges::any_of(cuttingChords, [](const Edge& edge) {
             return edge.bevelAtStart.has_value();
         });
-        geometry.allowance = uniform && !bevel && !hasOverride ? offsetRing(ring, width)
-                                                              : offsetVariableRing(ring, chords, bevel);
+        QPolygonF cuttingRing;
+        cuttingRing.reserve(cuttingChords.size());
+        for (const auto& chord : cuttingChords)
+            cuttingRing.append(chord.start);
+        geometry.allowance = uniform && !bevel && !hasOverride ? offsetRing(cuttingRing, width)
+            : offsetVariableRing(cuttingRing, cuttingChords, bevel);
         geometry.allowanceFailed = geometry.allowance.isEmpty();
     }
     const double orientation = signedAreaTwice(ring) > 0 ? 1 : -1;

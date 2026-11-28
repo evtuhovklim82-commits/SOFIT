@@ -427,12 +427,22 @@ void testLibraryChainWorkflow() {
           && opc::analyzePiece(opc::gradedPattern(loaded, "L"), 0).error == opc::ContourError::None,
           "Redo restores the same split identifiers and a closed graded contour");
 
+    const auto tail = std::ranges::find(loaded.entities(), ids.value("tail"), &opc::Entity::draftName);
+    auto wider = *tail;
+    wider.seamAllowanceMm = 6;
+    loaded.replace(tail - loaded.entities().begin(), wider);
     opc::SeamLink partial;
     partial.first = {ids.value("tail"), "bottom"};
     partial.second = {"left"};
     partial.notchPairs = 1;
     partial.toleranceMm = 100;
     check(loaded.addSeamLink(partial, &error), qPrintable(error));
+    opc::SeamLink detached;
+    detached.first = {ids.value("head")};
+    detached.second = {"top"};
+    detached.firstSpan.insert(QString{}, {0., 0.5});
+    detached.toleranceMm = 150;
+    check(loaded.addSeamLink(detached, &error), qPrintable(error));
     const auto partialPath = projects.filePath("partial.sofit");
     const auto mergedPath = projects.filePath("merged.sofit");
     check(loaded.save(partialPath) && source.save(mergedPath), "Save the partial seam and source without its split landmark");
@@ -454,7 +464,17 @@ void testLibraryChainWorkflow() {
     });
     const auto checkMerged = [&] {
         action(window, "&Save").trigger();
-        check(loaded.load(partialPath) && loaded.seamLinks().size() == 1
+        check(loaded.load(partialPath), "Reopen the merged project");
+        const auto merged = std::ranges::find(loaded.entities(), "right", &opc::Entity::draftName);
+        check(merged != loaded.entities().end()
+              && merged->allowanceProfiles.value(QString{}) == QVector<QPair<double, double>>{{0, 3}, {0.5, 6}}
+              && merged->allowanceProfiles.value("L") == QVector<QPair<double, double>>{{0, 3}, {15.0 / 80, 6}}
+              && !opc::analyzePiece(opc::gradedPattern(loaded, "L"), 0).allowanceFailed,
+              "Restore the two allowance widths and their grade-specific boundary after reopening");
+        check(loaded.seamLinks().size() == 2
+              && loaded.seamLinks().back().first == QVector<QString>{"right"}
+              && loaded.seamLinks().back().firstSpan.value("L").second == 7.5 / 80
+              && opc::gradedPattern(loaded, "L").inspectSeamLinks().checks.back().firstMm == 7.5
               && loaded.seamLinks().front().first == QVector<QString>{"right", "bottom"}
               && loaded.seamLinks().front().firstSpan.value("L").first == 15.0 / 200
               && opc::gradedPattern(loaded, "L").inspectSeamLinks().checks.front().firstMm == 185
@@ -464,7 +484,7 @@ void testLibraryChainWorkflow() {
     checkMerged();
     action(window, undoText).trigger();
     action(window, "&Save").trigger();
-    check(loaded.load(partialPath) && loaded.seamLinks().front() == partial && splitMarks(loaded),
+    check(loaded.load(partialPath) && loaded.seamLinks().front() == partial && loaded.seamLinks().back() == detached && splitMarks(loaded),
           "Undo restores the previous seam binding and graded marks");
     action(window, QStringLiteral("Redo Обновление экземпляра конструкции")).trigger();
     checkMerged();

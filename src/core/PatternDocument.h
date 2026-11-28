@@ -78,6 +78,8 @@ struct Entity {
     std::optional<bool> bevelAtEnd;
     QVector<EdgeSymbol> seamSymbols;
     QMap<QString, EdgeMarks> gradedMarks;
+    // Arc-length starts and widths. The empty size key holds the base profile.
+    QMap<QString, QVector<QPair<double, double>>> allowanceProfiles;
 };
 
 // A step addresses its inputs by persistent formula object names.

@@ -146,6 +146,10 @@ PatternDocument uncutGradedPattern(const PatternDocument& document, const QStrin
                 entity.seamSymbols = marks->symbols;
             }
             entity.gradedMarks.clear();
+            const auto profile = base.allowanceProfiles.value(size, base.allowanceProfiles.value(QString{}));
+            entity.allowanceProfiles.clear();
+            if (!profile.isEmpty())
+                entity.allowanceProfiles.insert(QString{}, profile);
             const auto computed = formulaObjects.constFind(base.draftName);
             if (computed != formulaObjects.cend()) {
                 entity.a = computed->a;
@@ -269,8 +273,10 @@ bool appendMarkerModel(PatternDocument& destination, const PatternDocument& sour
             continue;
         entity.piece = panelDestinations.value(entity.piece);
         entity.draftName.clear();
-        if (linked.allowances.contains(index))
+        if (linked.allowances.contains(index)) {
             entity.seamAllowanceMm = linked.allowances.value(index);
+            entity.allowanceProfiles.clear();
+        }
         for (const auto notch : linked.notches.value(index)) {
             if (std::ranges::none_of(entity.seamNotches, [notch](double current) {
                     return std::abs(current - notch) < 1e-9;

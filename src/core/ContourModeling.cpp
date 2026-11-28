@@ -335,7 +335,7 @@ ContourEditResult modelContour(const PatternDocument& document, qsizetype piece,
 
     const auto& entities = document.entities();
     if (std::ranges::any_of(entities, [piece](const auto& edge) {
-            return edge.piece == piece && (edge.seamAllowanceMm || !edge.seamNotches.isEmpty()
+            return edge.piece == piece && (edge.seamAllowanceMm || !edge.allowanceProfiles.isEmpty() || !edge.seamNotches.isEmpty()
                 || edge.bevelAtStart || edge.bevelAtEnd || !edge.seamSymbols.isEmpty() || !edge.gradedMarks.isEmpty());
         }))
         return failure("Clear edge allowances, corner overrides and automatic notches before modeling this piece.");
@@ -1119,14 +1119,22 @@ ContourEditResult evaluateSizeCuts(const PatternDocument& document, qsizetype pi
             for (const auto& name : *section)
                 linked.insert(name);
     }
+    QSet<QString> retained = linked;
+    for (const auto& entity : graded.entities()) {
+        if (entity.piece == piece && !entity.draftName.isEmpty()
+            && (entity.seamAllowanceMm || !entity.allowanceProfiles.isEmpty() || !entity.seamNotches.isEmpty()
+                || !entity.seamSymbols.isEmpty() || entity.bevelAtStart || entity.bevelAtEnd))
+            retained.insert(entity.draftName);
+    }
     PatternDocument panels;
     panels.pieces().append(graded.pieces()[piece]);
     for (auto entity : graded.entities()) {
         if (entity.piece != piece || names.contains(entity.draftName))
             continue;
-        if (linked.contains(entity.draftName)) {
+        if (retained.contains(entity.draftName)) {
             // The original metadata is restored only if the complete edge survives.
             entity.seamAllowanceMm.reset();
+            entity.allowanceProfiles.clear();
             entity.seamNotches.clear();
             entity.seamSymbols.clear();
             entity.gradedMarks.clear();
@@ -1157,31 +1165,68 @@ ContourEditResult evaluateSizeCuts(const PatternDocument& document, qsizetype pi
         result.edit->removedEntities.clear();
     }
 
-    // Carry a source identity only across an unambiguous, unchanged full edge.
-    // A cut through that sewing edge needs an explicit correspondence.
+    // Restore source identities on the projected boundary. A straight cut output
+    // may coalesce the source seam with adjacent collinear geometry.
     auto& output = result.edit->document;
-    const auto nearPoint = [](QPointF a, QPointF b) { return QLineF(a, b).length() <= 1e-6; };
     for (const auto& edge : graded.entities()) {
-        if (edge.piece != piece || !linked.contains(edge.draftName))
+        if (edge.piece != piece || !retained.contains(edge.draftName))
             continue;
         qsizetype match = -1;
+        QPair<double, double> interval{0., 1.};
         for (qsizetype i = 0; i < output.entities().size(); ++i) {
             const auto& candidate = output.entities()[i];
-            if (candidate.layer != edge.layer || candidate.shape != edge.shape
-                || (edge.shape == Shape::Curve && !nearPoint(candidate.control, edge.control)))
+            if (candidate.layer != edge.layer || candidate.shape != edge.shape)
                 continue;
-            if ((!nearPoint(candidate.a, edge.a) || !nearPoint(candidate.b, edge.b))
-                && (!nearPoint(candidate.a, edge.b) || !nearPoint(candidate.b, edge.a)))
+            QPair<double, double> candidateInterval{0., 1.};
+            if (candidate.shape == Shape::Line) {
+                const auto chord = candidate.b - candidate.a;
+                const auto width = length(chord);
+                if (width <= tolerance)
+                    continue;
+                const auto unit = chord / width;
+                const auto parameter = [&](QPointF point) {
+                    return QPointF::dotProduct(point - candidate.a, unit) / width;
+                };
+                const auto x = parameter(edge.a);
+                const auto y = parameter(edge.b);
+                const auto lower = std::min(x, y), upper = std::max(x, y);
+                if (std::abs(cross(edge.a - candidate.a, unit)) > tolerance
+                    || std::abs(cross(edge.b - candidate.a, unit)) > tolerance
+                    || lower * width < -tolerance || (upper - 1) * width > tolerance)
+                    continue;
+                candidateInterval = {std::clamp(lower, 0., 1.), std::clamp(upper, 0., 1.)};
+            } else if (!near(candidate.control, edge.control)
+                       || ((!near(candidate.a, edge.a) || !near(candidate.b, edge.b))
+                           && (!near(candidate.a, edge.b) || !near(candidate.b, edge.a)))) {
                 continue;
+            }
             if (match >= 0 || !candidate.draftName.isEmpty())
-                return failure("A cut has more than one possible match for a linked sewing edge.");
+                return {{}, QStringLiteral("Cut correspondence for edge '%1' is ambiguous. The sewing or manufacturing data requires an explicit replacement.").arg(edge.draftName)};
             match = i;
+            interval = candidateInterval;
         }
         if (match < 0)
-            return failure("The cut crosses or removes a linked sewing edge.");
-        auto retained = edge;
-        retained.piece = output.entities()[match].piece;
-        output.replace(match, retained);
+            return {{}, QStringLiteral("The cut crosses or removes edge '%1'. The sewing or manufacturing data requires an explicit replacement.").arg(edge.draftName)};
+        const auto covering = output.entities()[match];
+        auto restored = edge;
+        restored.piece = covering.piece;
+        output.replace(match, restored);
+        if (covering.shape == Shape::Line) {
+            const auto chord = covering.b - covering.a;
+            const bool forward = QPointF::dotProduct(chord, edge.b - edge.a) > 0;
+            const auto start = forward ? edge.a : edge.b;
+            const auto end = forward ? edge.b : edge.a;
+            if (interval.first * length(chord) > tolerance) {
+                auto before = covering;
+                before.b = start;
+                output.insert(match++, before);
+            }
+            if ((1 - interval.second) * length(chord) > tolerance) {
+                auto after = covering;
+                after.a = end;
+                output.insert(match + 1, after);
+            }
+        }
     }
     return result;
 }
@@ -1222,7 +1267,7 @@ ContourEditResult shapeSilhouette(const PatternDocument& document, qsizetype pie
         if (entity.layer == Layer::Allowance)
             return failure("Use calculated seam allowances for the piece before shaping.");
         if (entity.shape == Shape::Rectangle && entity.layer == Layer::Main) {
-            if (entity.seamAllowanceMm || !entity.seamNotches.isEmpty())
+            if (entity.seamAllowanceMm || !entity.allowanceProfiles.isEmpty() || !entity.seamNotches.isEmpty())
                 return failure("Set rectangle allowances on the piece before shaping.");
             const auto [a, b] = std::pair(entity.a, entity.b);
             rectangularOutlines.append(QPolygonF{transform(a), transform({a.x(), b.y()}),
