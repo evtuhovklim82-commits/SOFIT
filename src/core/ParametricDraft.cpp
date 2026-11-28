@@ -1937,16 +1937,27 @@ bool PatternDocument::updateLibraryConstruction(qsizetype index, const PatternDo
             if (consumesChain && (step.contour || !step.rotationPivot.isEmpty() || !collapseSplit(step.objects, merge.targetEdges, false)))
                 return fail(QStringLiteral("A receiving procedure cannot be mapped to the merged edge."));
         }
-        const auto migrateSection = [&](auto& names, auto& spans, bool reversed, const auto& sharedWidth) {
+        const auto migrateSection = [&](auto& names, auto& spans, bool& reversed, const auto& sharedWidth) {
             if (collapseSplit(names, merge.targetEdges, true))
                 return true;
-            const auto position = merge.targetEdges.indexOf(names.front());
-            const auto last = merge.targetEdges.indexOf(names.back());
-            const auto direction = reversed ? -1 : 1;
-            if (position < 0 || last < 0 || last - position != direction * (names.size() - 1))
+            const auto first = std::ranges::find_if(names, [&](const auto& name) { return merge.targetEdges.contains(name); });
+            const auto offset = first - names.begin();
+            const auto endOfRun = std::find_if(first, names.end(), [&](const auto& name) { return !merge.targetEdges.contains(name); });
+            const auto count = endOfRun - first;
+            if (count == 0 || std::any_of(endOfRun, names.end(), [&](const auto& name) { return merge.targetEdges.contains(name); }))
                 return false;
-            for (qsizetype i = 0; i < names.size(); ++i)
-                if (names[i] != merge.targetEdges[position + direction * i])
+            const auto position = merge.targetEdges.indexOf(*first);
+            const auto last = merge.targetEdges.indexOf(*(endOfRun - 1));
+            const auto runReversed = reversedSectionEdge(*this, names, reversed, *first);
+            if (!runReversed)
+                return false;
+            const auto direction = *runReversed ? -1 : 1;
+            if (last - position != direction * (count - 1)
+                || (offset > 0 && position != (*runReversed ? merge.targetEdges.size() - 1 : 0))
+                || (endOfRun != names.end() && last != (*runReversed ? 0 : merge.targetEdges.size() - 1)))
+                return false;
+            for (qsizetype i = 0; i < count; ++i)
+                if (names[offset + i] != merge.targetEdges[position + direction * i])
                     return false;
             const auto lower = std::min(position, last);
             const auto upper = std::max(position, last);
@@ -1970,12 +1981,35 @@ bool PatternDocument::updateLibraryConstruction(qsizetype index, const PatternDo
                 const auto ends = chainEnds(graded, merge.targetEdges);
                 if (!ends)
                     return false;
-                const double start = reversed ? 1 - (*ends)[upper + 1] : (*ends)[lower];
-                const double end = reversed ? 1 - (*ends)[lower] : (*ends)[upper + 1];
+                double full = 0;
+                for (const auto& id : merge.targetEdges) {
+                    const auto edge = std::ranges::find(graded.entities(), id, &Entity::draftName);
+                    const auto length = seamLength(*edge);
+                    if (!length)
+                        return false;
+                    full += *length;
+                }
+                double oldLength = 0;
+                for (const auto& id : names) {
+                    const auto edge = std::ranges::find(graded.entities(), id, &Entity::draftName);
+                    if (edge == graded.entities().end())
+                        return false;
+                    const auto length = seamLength(*edge);
+                    if (!length)
+                        return false;
+                    oldLength += *length;
+                }
+                const double start = (*runReversed ? 1 - (*ends)[upper + 1] : (*ends)[lower]) * full;
+                const double end = (*runReversed ? (*ends)[lower] : 1 - (*ends)[upper + 1]) * full;
+                const double total = oldLength + start + end;
                 const auto before = spans.value(size, spans.value(QString{}, {0., 1.}));
-                migrated.insert(size, {std::lerp(start, end, before.first), std::lerp(start, end, before.second)});
+                migrated.insert(size, {(start + oldLength * before.first) / total,
+                                       (start + oldLength * before.second) / total});
             }
-            names = {merge.targetEdges.front()};
+            names.remove(offset, count);
+            names.insert(offset, merge.targetEdges.front());
+            if (offset == 0)
+                reversed = *runReversed;
             spans = std::move(migrated);
             return true;
         };
@@ -2067,6 +2101,23 @@ bool PatternDocument::updateLibraryConstruction(qsizetype index, const PatternDo
         mapped->end = objectNames.value(edge.end);
         mapped->control = objectNames.value(edge.control);
     }
+    QHash<QString, QString> capturedRatios;
+    const auto captureRatio = [&](const LibraryMerge& merge, qsizetype index) -> QString {
+        const auto& edgeName = merge.targetEdges[index];
+        if (capturedRatios.contains(edgeName))
+            return capturedRatios.value(edgeName);
+        const auto ratioName = reserveLibraryName(edgeName.left(48) + "_merged_ratio", usedScalars);
+        draft.measurements.append({ratioName, merge.ends[index + 1] - merge.ends[index]});
+        for (auto& size : candidate.production_.sizes) {
+            const auto grade = gradedPattern(*this, size.name, nullptr, GradeEdgeNames::Preserve);
+            const auto ends = chainEnds(grade, merge.targetEdges);
+            if (!ends)
+                return {};
+            size.measurements.insert(ratioName, (*ends)[index + 1] - (*ends)[index]);
+        }
+        capturedRatios.insert(edgeName, ratioName);
+        return ratioName;
+    };
     const auto rewriteLengths = [&](QString& formula) {
         for (const auto& split : splits) {
             QStringList lengths;
@@ -2108,11 +2159,16 @@ bool PatternDocument::updateLibraryConstruction(qsizetype index, const PatternDo
                 for (auto& part : remainder) {
                     if (!part.contains(partial))
                         continue;
-                    if (sectionLengths.isEmpty())
-                        return false;
                     // Stage substitutions so the surviving edge reference is not remapped again.
-                    part.replace(partial, QStringLiteral("(%%MERGED%% * %1 / positive(%2))")
-                        .arg(sectionLengths[i], sectionLengths.join(QStringLiteral(" + "))));
+                    if (sectionLengths.isEmpty()) {
+                        const auto ratio = captureRatio(merge, i);
+                        if (ratio.isEmpty())
+                            return false;
+                        part.replace(partial, QStringLiteral("(%%MERGED%% * %1)").arg(ratio));
+                    } else {
+                        part.replace(partial, QStringLiteral("(%%MERGED%% * %1 / positive(%2))")
+                            .arg(sectionLengths[i], sectionLengths.join(QStringLiteral(" + "))));
+                    }
                 }
             }
             formula = remainder.join(merge.targetEdges.front() + ".len");

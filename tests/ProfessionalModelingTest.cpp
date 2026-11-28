@@ -1435,10 +1435,7 @@ void checkTrackedConstruction() {
     auto withPartial = curvedInstance.parametricDraft();
     withPartial.parameters.append({"tail_share", tailName + ".len"});
     check(curvedInstance.setParametricDraft(std::move(withPartial), &error), error);
-    auto mergedDraft = curvedDraft;
-    mergedDraft.points += subdivided.points.sliced(curvedDraft.points.size());
-    const auto mergedWithLandmarks = curvedPanel(mergedDraft);
-    check(curvedInstance.updateLibraryConstruction(0, mergedWithLandmarks, &error, {}, {},
+    check(curvedInstance.updateLibraryConstruction(0, curvedSource, &error, {}, {},
           {{"right", {"curve_head", "curve_tail"}}}), error);
     for (const auto& size : {QString{}, QStringLiteral("L")}) {
         const auto partLength = curvedInstance.evaluateSizeFormula(size, "tail_share", &error);

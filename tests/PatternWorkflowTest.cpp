@@ -428,7 +428,7 @@ void testLibraryChainWorkflow() {
           "Redo restores the same split identifiers and a closed graded contour");
 
     opc::SeamLink partial;
-    partial.first = {ids.value("tail")};
+    partial.first = {ids.value("tail"), "bottom"};
     partial.second = {"left"};
     partial.notchPairs = 1;
     partial.toleranceMm = 100;
@@ -455,9 +455,9 @@ void testLibraryChainWorkflow() {
     const auto checkMerged = [&] {
         action(window, "&Save").trigger();
         check(loaded.load(partialPath) && loaded.seamLinks().size() == 1
-              && loaded.seamLinks().front().first == QVector<QString>{"right"}
-              && loaded.seamLinks().front().firstSpan.value("L").first == 15.0 / 80
-              && opc::gradedPattern(loaded, "L").inspectSeamLinks().checks.front().firstMm == 65
+              && loaded.seamLinks().front().first == QVector<QString>{"right", "bottom"}
+              && loaded.seamLinks().front().firstSpan.value("L").first == 15.0 / 200
+              && opc::gradedPattern(loaded, "L").inspectSeamLinks().checks.front().firstMm == 185
               && std::ranges::find(loaded.entities(), "right", &opc::Entity::draftName)->seamAllowanceMm == 3,
               "Save the partial sewing interval and preserve the graded length with no split point");
     };
