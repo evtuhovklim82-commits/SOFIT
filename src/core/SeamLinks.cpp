@@ -171,7 +171,7 @@ bool PatternDocument::validateSeamLinks(QString* error) const {
         }
         return true;
     };
-    if (!validate(*this, QStringLiteral("Base pattern")))
+    if (!validate(sizeCuts_.isEmpty() ? *this : gradedPattern(*this, {}), QStringLiteral("Base pattern")))
         return false;
     for (const auto& size : production_.sizes) {
         if (!validate(gradedPattern(*this, size.name), size.name))

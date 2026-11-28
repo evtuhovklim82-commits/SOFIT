@@ -811,6 +811,40 @@ void checkVariableSizeCutEvaluation() {
         check(near(total, area), "Preserve the area of the graded source piece across the cuts");
         return std::move(cut.edit->document);
     };
+    auto variableSleeve = source;
+    QString sleeveError;
+    check(variableSleeve.insertConstruction(source, &sleeveError), sleeveError);
+    const auto back = std::ranges::find_if(variableSleeve.entities(), [](const auto& item) {
+        return item.piece == 1 && item.layer == Layer::Main && item.a.y() == 0 && item.b.y() == 0;
+    });
+    check(back != variableSleeve.entities().end(), "Find the sewing edge on the second body piece");
+    const auto backIndex = back - variableSleeve.entities().begin();
+    const auto frontIndex = namedEdge(variableSleeve, "top");
+    auto markedArmhole = variableSleeve.entities()[frontIndex];
+    markedArmhole.seamAllowanceMm = 3;
+    markedArmhole.seamSymbols = {{PieceSymbol::Cross, 0.25, 3, 4}};
+    variableSleeve.replace(frontIndex, markedArmhole);
+    check(variableSleeve.appendSizeCut(0, guides, "iflt(width, 90, 0, 1)", &sleeveError), sleeveError);
+    check(addLinkedSleeve(variableSleeve, {namedEdge(variableSleeve, "top")}, {backIndex},
+                          {350, 25, 100, 3, 5, 1, true}, false, false, &sleeveError), sleeveError);
+    const auto small = gradedPattern(variableSleeve, "XS", nullptr, GradeEdgeNames::Preserve);
+    const auto large = gradedPattern(variableSleeve, "L", nullptr, GradeEdgeNames::Preserve);
+    for (const auto* grade : {&small, &large}) {
+        const auto fit = grade->inspectSeamLinks();
+        const auto& carried = grade->entities()[namedEdge(*grade, "top")];
+        check(fit.checks.size() == 4 && std::ranges::all_of(fit.checks, &SeamLinkCheck::withinTolerance)
+              && carried.seamAllowanceMm == 3 && carried.seamSymbols == markedArmhole.seamSymbols,
+              "Carry the seam identity, cap fit, allowance and manufacturing mark across different output counts");
+    }
+    check(small.entities().size() != large.entities().size()
+          && near(small.inspectSeamLinks().checks.front().firstMm, 80)
+          && near(large.inspectSeamLinks().checks.front().firstMm, 140),
+          "Retain the source sewing identity despite different output counts");
+    const auto previousCut = variableSleeve.sizeCutHistory();
+    check(!variableSleeve.editSizeCut(0, "2", &sleeveError) && variableSleeve.sizeCutHistory() == previousCut,
+          "Reject a cut crossing a linked cap source rather than selecting another output");
+    roundTripAndExport(variableSleeve, "L");
+
     checkSize("XS", 1, 6400);
     checkSize({}, 2, 8000);
     roundTripAndExport(checkSize("L", 4, 11200));

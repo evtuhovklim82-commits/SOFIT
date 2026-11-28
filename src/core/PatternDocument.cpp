@@ -1095,7 +1095,7 @@ bool PatternDocument::loadPayload(const QJsonObject& root, bool native, const QD
             loaded.sizeCuts_.append(std::move(step));
         }
         const auto storedPanels = loaded.pieces_.size();
-        if (!loaded.refreshSizeCutPanels(error))
+        if (!loaded.refreshSizeCutPanels(error) || !loaded.validateSeamLinks(error))
             return false;
         if (loaded.pieces_.size() != storedPanels)
             return fail(QStringLiteral("The variable cut history is missing panel identifiers"));

@@ -15,6 +15,13 @@ bool applyPanelSettings(ContourEdit& output, const PatternDocument& source, cons
         const auto sequence = step.silhouettes.constFind(panel);
         if (sequence != step.silhouettes.cend()) {
             for (const auto& shape : sequence.value()) {
+                if (std::ranges::any_of(output.document.entities(), [i](const auto& item) {
+                        return item.piece == i && !item.draftName.isEmpty();
+                    })) {
+                    if (error)
+                        *error = QStringLiteral("Fit linked sewing edges after reshaping the cut panel.");
+                    return false;
+                }
                 const auto bounds = analyzePiece(output.document, i).bounds;
                 auto changed = shapeSilhouette(output.document, i,
                     std::lerp(bounds.left(), bounds.right(), shape.axisFraction),
@@ -60,7 +67,7 @@ bool PatternDocument::appendSizeCut(qsizetype piece, QVector<QString> guides, QS
     auto candidate = *this;
     candidate.sizeCuts_.append(SizeCutStep{piece, std::move(guides), std::move(formula),
                                           {{QStringLiteral("root"), piece}}});
-    if (!candidate.refreshSizeCutPanels(error))
+    if (!candidate.refreshSizeCutPanels(error) || !candidate.validateSeamLinks(error))
         return false;
     *this = std::move(candidate);
     return true;
@@ -94,7 +101,7 @@ bool PatternDocument::editSizeCut(qsizetype step, QString formula, QString* erro
     }
     auto candidate = *this;
     candidate.sizeCuts_[step].countFormula = std::move(formula);
-    if (!candidate.refreshSizeCutPanels(error))
+    if (!candidate.refreshSizeCutPanels(error) || !candidate.validateSeamLinks(error))
         return false;
     *this = std::move(candidate);
     return true;

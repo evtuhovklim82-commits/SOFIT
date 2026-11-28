@@ -1113,15 +1113,11 @@ ContourEditResult evaluateSizeCuts(const PatternDocument& document, qsizetype pi
             active.append(std::move(guide));
         }
     }
-    if (std::ranges::any_of(graded.seamLinks(), [&](const auto& link) {
-        const auto affectsPiece = [&](const QString& edge) {
-            return std::ranges::any_of(graded.entities(), [&](const auto& entity) {
-                return entity.piece == piece && entity.draftName == edge;
-            });
-        };
-        return std::ranges::any_of(link.first, affectsPiece) || std::ranges::any_of(link.second, affectsPiece);
-    })) {
-        return failure("Remove seam links from the source piece before dividing its size.");
+    QSet<QString> linked;
+    for (const auto& link : graded.seamLinks()) {
+        for (const auto* section : {&link.first, &link.second})
+            for (const auto& name : *section)
+                linked.insert(name);
     }
     PatternDocument panels;
     panels.pieces().append(graded.pieces()[piece]);
@@ -1137,16 +1133,47 @@ ContourEditResult evaluateSizeCuts(const PatternDocument& document, qsizetype pi
         return invalidContour(source.error);
     if (source.allowanceFailed)
         return failure("The source piece has an invalid seam allowance.");
-    if (active.isEmpty())
-        return {ContourEdit{std::move(panels), {}, {}, {QStringLiteral("root")}}, {}};
-    QVector<qsizetype> indices;
-    for (const auto& guide : active) {
-        indices.append(panels.entities().size());
-        panels.insert(indices.back(), guide);
-    }
-    auto result = cutGuideNetwork(panels, 0, indices, false);
-    if (result.edit)
+    ContourEditResult result;
+    if (active.isEmpty()) {
+        result.edit = ContourEdit{std::move(panels), {}, {}, {QStringLiteral("root")}};
+    } else {
+        QVector<qsizetype> indices;
+        for (const auto& guide : active) {
+            indices.append(panels.entities().size());
+            panels.insert(indices.back(), guide);
+        }
+        result = cutGuideNetwork(panels, 0, indices, false);
+        if (!result.edit)
+            return result;
         result.edit->removedEntities.clear();
+    }
+
+    // Carry a source identity only across an unambiguous, unchanged full edge.
+    // A cut through that sewing edge needs an explicit correspondence.
+    auto& output = result.edit->document;
+    const auto nearPoint = [](QPointF a, QPointF b) { return QLineF(a, b).length() <= 1e-6; };
+    for (const auto& edge : graded.entities()) {
+        if (edge.piece != piece || !linked.contains(edge.draftName))
+            continue;
+        qsizetype match = -1;
+        for (qsizetype i = 0; i < output.entities().size(); ++i) {
+            const auto& candidate = output.entities()[i];
+            if (candidate.layer != edge.layer || candidate.shape != edge.shape
+                || (edge.shape == Shape::Curve && !nearPoint(candidate.control, edge.control)))
+                continue;
+            if ((!nearPoint(candidate.a, edge.a) || !nearPoint(candidate.b, edge.b))
+                && (!nearPoint(candidate.a, edge.b) || !nearPoint(candidate.b, edge.a)))
+                continue;
+            if (match >= 0 || !candidate.draftName.isEmpty())
+                return failure("A cut has more than one possible match for a linked sewing edge.");
+            match = i;
+        }
+        if (match < 0)
+            return failure("The cut crosses or removes a linked sewing edge.");
+        auto retained = edge;
+        retained.piece = output.entities()[match].piece;
+        output.replace(match, retained);
+    }
     return result;
 }
 
