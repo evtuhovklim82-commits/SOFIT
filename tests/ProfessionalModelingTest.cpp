@@ -930,6 +930,15 @@ void checkVariableSizeCutEvaluation() {
               }), "Preserve two exact quadratic fragments, disjoint sewing intervals and marks across grading");
     }
     roundTripAndExport(curved, "L");
+    auto combined = intervals;
+    check(appendMarkerModel(combined, curved, "L", "Cut model", 1, sleeveError),
+          "Import the exported cut pieces without registering their source seam names");
+    const auto combinedReport = combined.inspectSeamLinks();
+    check(combinedReport.checks.size() == 2 && combinedReport.checks.front().withinTolerance
+          && near(combinedReport.checks.front().firstMm, 50)
+          && std::ranges::none_of(combined.entities(), [](const auto& edge) { return !edge.seamSourceName.isEmpty(); }),
+          "Keep imported cutting contours and marks independent of existing links with the same names");
+    roundTripAndExport(combined, "L");
     checkSize("XS", 1, 6400);
     checkSize({}, 2, 8000);
     roundTripAndExport(checkSize("L", 4, 11200));

@@ -273,6 +273,8 @@ bool appendMarkerModel(PatternDocument& destination, const PatternDocument& sour
             continue;
         entity.piece = panelDestinations.value(entity.piece);
         entity.draftName.clear();
+        entity.seamSourceName.clear();
+        entity.seamSourceStart = 0;
         if (linked.allowances.contains(index)) {
             entity.seamAllowanceMm = linked.allowances.value(index);
             entity.allowanceProfiles.clear();
