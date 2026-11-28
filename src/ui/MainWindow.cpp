@@ -4205,6 +4205,8 @@ void MainWindow::syncLibraryDependencies() {
     QSet<QString> paths;
     for (const auto& source : watched) {
         QFileInfo info(source);
+        if (info.isFile() && QFileInfo(info.absolutePath()).isDir())
+            paths.insert(info.absolutePath());
         if (!info.isFile()) {
             info = QFileInfo(info.absolutePath());
             while (!info.isDir() && info.absolutePath() != info.absoluteFilePath())

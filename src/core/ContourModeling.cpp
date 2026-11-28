@@ -1124,6 +1124,15 @@ ContourEditResult evaluateSizeCuts(const PatternDocument& document, qsizetype pi
     for (auto entity : graded.entities()) {
         if (entity.piece != piece || names.contains(entity.draftName))
             continue;
+        if (linked.contains(entity.draftName)) {
+            // The original metadata is restored only if the complete edge survives.
+            entity.seamAllowanceMm.reset();
+            entity.seamNotches.clear();
+            entity.seamSymbols.clear();
+            entity.gradedMarks.clear();
+            entity.bevelAtStart.reset();
+            entity.bevelAtEnd.reset();
+        }
         entity.draftName.clear();
         entity.piece = 0;
         panels.insert(panels.entities().size(), entity);

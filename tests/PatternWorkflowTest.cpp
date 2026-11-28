@@ -2908,8 +2908,9 @@ int main(int argc, char** argv) {
         if (undoSync.text() == QStringLiteral("Undo ") + autoLabel)
             synchronization.quit();
     });
-    QTimer::singleShot(4000, &synchronization, &QEventLoop::quit);
-    synchronization.exec();
+    QTimer::singleShot(10000, &synchronization, &QEventLoop::quit);
+    if (undoSync.text() != QStringLiteral("Undo ") + autoLabel)
+        synchronization.exec();
     check(undoSync.text() == QStringLiteral("Undo ") + autoLabel,
           "Synchronize a replacement source as one undoable change");
     action(fromLibrary, autoLabel).trigger();

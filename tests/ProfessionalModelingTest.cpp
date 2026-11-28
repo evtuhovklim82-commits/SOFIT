@@ -824,9 +824,9 @@ void checkVariableSizeCutEvaluation() {
     markedArmhole.seamAllowanceMm = 3;
     markedArmhole.seamSymbols = {{PieceSymbol::Cross, 0.25, 3, 4}};
     variableSleeve.replace(frontIndex, markedArmhole);
-    check(variableSleeve.appendSizeCut(0, guides, "iflt(width, 90, 0, 1)", &sleeveError), sleeveError);
     check(addLinkedSleeve(variableSleeve, {namedEdge(variableSleeve, "top")}, {backIndex},
                           {350, 25, 100, 3, 5, 1, true}, false, false, &sleeveError), sleeveError);
+    check(variableSleeve.appendSizeCut(0, guides, "iflt(width, 90, 0, 1)", &sleeveError), sleeveError);
     const auto small = gradedPattern(variableSleeve, "XS", nullptr, GradeEdgeNames::Preserve);
     const auto large = gradedPattern(variableSleeve, "L", nullptr, GradeEdgeNames::Preserve);
     for (const auto* grade : {&small, &large}) {
