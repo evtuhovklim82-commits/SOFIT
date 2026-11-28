@@ -69,7 +69,8 @@ void roundTripAndExport(const PatternDocument& document, const QString& size = {
               && a.a == b.a && a.b == b.b && a.control == b.control
               && a.seamAllowanceMm == b.seamAllowanceMm && a.seamNotches == b.seamNotches
               && a.bevelAtStart == b.bevelAtStart && a.bevelAtEnd == b.bevelAtEnd
-              && a.seamSymbols == b.seamSymbols && a.gradedMarks == b.gradedMarks,
+              && a.seamSymbols == b.seamSymbols && a.gradedMarks == b.gradedMarks
+              && a.allowanceProfiles == b.allowanceProfiles,
               "Round trip geometry, construction lines and edge marks");
     }
     const auto drawing = gradedPattern(loaded, size);
@@ -336,7 +337,7 @@ void checkSeamLinks() {
           "Reject a duplicate sewing link");
     auto conflict = link;
     conflict.allowanceMm = 6;
-    check(!panel.addSeamLink(conflict, &error) && error.contains("different allowances"),
+    check(!panel.addSeamLink(conflict, &error) && error.contains("Conflicting seam allowances"),
           "Reject overlapping links with different shared widths");
     auto revised = link;
     revised.allowanceMm = 4;
@@ -840,13 +841,95 @@ void checkVariableSizeCutEvaluation() {
           && near(small.inspectSeamLinks().checks.front().firstMm, 80)
           && near(large.inspectSeamLinks().checks.front().firstMm, 140),
           "Retain the source sewing identity despite different output counts");
-    const auto previousCut = variableSleeve.sizeCutHistory();
     const auto previousSeams = variableSleeve.seamLinks();
-    check(!variableSleeve.editSizeCut(0, "2", &sleeveError) && variableSleeve.sizeCutHistory() == previousCut
-          && variableSleeve.seamLinks() == previousSeams && sleeveError.contains("explicit replacement"),
-          "Reject a cut crossing a linked cap source rather than selecting another output");
+    auto shifted = variableSleeve.parametricDraft();
+    for (auto& point : shifted.points)
+        if (point.name == "G" || point.name == "H")
+            point.x = "width * 0.4";
+    check(variableSleeve.setParametricDraft(shifted, &sleeveError), QStringLiteral("variableSleeve.setParametricDraft: ") + sleeveError);
+    check(variableSleeve.editSizeCut(0, "2", &sleeveError), QStringLiteral("variableSleeve.editSizeCut: ") + sleeveError);
+    check(variableSleeve.seamLinks() == previousSeams, "Preserve the saved sewing links");
+    for (const auto& size : {QString{}, QString("XS"), QString("L")}) {
+        const auto graded = gradedPattern(variableSleeve, size);
+        const auto report = graded.inspectSeamLinks();
+        check(report.checks.size() == 4 && std::ranges::all_of(report.checks, &SeamLinkCheck::withinTolerance)
+              && std::ranges::count_if(graded.entities(), [](const auto& edge) { return edge.seamSourceName == "top"; }) == 2
+              && std::ranges::count_if(graded.entities(), [](const auto& edge) {
+                     return edge.seamSourceName == "top" && edge.seamAllowanceMm == 3 && !edge.seamSymbols.isEmpty();
+                 }) == 1,
+              "Resolve the same seam across two panels and transfer its manufacturing data in every size");
+    }
     roundTripAndExport(variableSleeve, "L");
 
+    auto intervals = source;
+    SeamLink separated;
+    separated.first = {"top"};
+    separated.second = {"bottom"};
+    separated.firstIntervals.insert(QString{}, {{0.1, 0.3}, {0.6, 0.9}});
+    separated.secondIntervals = separated.firstIntervals;
+    separated.notchPairs = 2;
+    separated.allowanceMm = 6;
+    check(intervals.addSeamLink(separated, &sleeveError), QStringLiteral("intervals.addSeamLink: ") + sleeveError);
+    SeamLink gap;
+    gap.first = {"top"};
+    gap.second = {"bottom"};
+    gap.firstSpan.insert(QString{}, {0.3, 0.6});
+    gap.secondSpan = gap.firstSpan;
+    gap.allowanceMm = 8;
+    check(intervals.addSeamLink(gap, &sleeveError), QStringLiteral("intervals.addSeamLink: ") + sleeveError);
+    auto overlap = gap;
+    overlap.firstSpan.insert(QString{}, {0.2, 0.5});
+    const auto saved = intervals.seamLinks();
+    check(!intervals.editSeamLink(1, overlap, &sleeveError) && intervals.seamLinks() == saved
+          && sleeveError.contains("Conflicting seam allowances"), sleeveError);
+    for (const auto& size : {QString{}, QString("XS"), QString("L")}) {
+        const auto graded = gradedPattern(intervals, size);
+        const auto index = namedEdge(graded, "top");
+        const auto report = graded.inspectSeamLinks();
+        const auto profile = report.allowanceProfiles.value(index);
+        check(near(report.checks.front().firstMm, *seamLength(graded.entities()[index]) * 0.5)
+              && profile.size() == 5 && profile[1].second == 6 && profile[2].second == 8
+              && profile[3].second == 6 && report.notches.value(index).size() == 2
+              && !analyzePiece(graded, 0).allowanceFailed,
+              "Measure disjoint intervals, position their notches and apply independent adjacent widths");
+    }
+    roundTripAndExport(intervals, "L");
+    auto curvedDraft = draft;
+    curvedDraft.points.append({"TopControl", "width / 2", "-20"});
+    curvedDraft.edges.front().control = "TopControl";
+    for (auto& point : curvedDraft.points) {
+        if (point.name == "G") {
+            point.x = "width * 0.4";
+            point.y = "-9.6";
+        } else if (point.name == "H") {
+            point.x = "width * 0.4";
+        }
+    }
+    auto curved = formulaPanel(curvedDraft, {"horizontal", "vertical"});
+    curved.production().sizes = source.production().sizes;
+    curved.pieces()[0].allowanceMm = 5;
+    const auto top = namedEdge(curved, "top");
+    auto marked = curved.entities()[top];
+    marked.piece = 0;
+    marked.seamNotches = {0.25, 0.75};
+    marked.seamSymbols = {{PieceSymbol::Cross, 0.72}};
+    curved.replace(top, marked);
+    separated.allowanceMm.reset();
+    separated.toleranceMm = 20;
+    check(curved.addSeamLink(separated, &sleeveError), QStringLiteral("curved.addSeamLink: ") + sleeveError);
+    check(curved.appendSizeCut(0, {"vertical"}, "1", &sleeveError), QStringLiteral("curved.appendSizeCut: ") + sleeveError);
+    for (const auto& size : {QString{}, QString("XS"), QString("L")}) {
+        const auto graded = gradedPattern(curved, size);
+        const auto report = graded.inspectSeamLinks();
+        check(report.checks.size() == 1 && report.checks.front().withinTolerance
+              && std::ranges::count_if(graded.entities(), [](const auto& edge) {
+                  return edge.seamSourceName == "top" && edge.shape == Shape::Curve && edge.seamNotches.size() == 1;
+              }) == 2
+              && std::ranges::any_of(graded.entities(), [](const auto& edge) {
+                  return edge.seamSourceName == "top" && edge.seamSymbols.size() == 1;
+              }), "Preserve two exact quadratic fragments, disjoint sewing intervals and marks across grading");
+    }
+    roundTripAndExport(curved, "L");
     checkSize("XS", 1, 6400);
     checkSize({}, 2, 8000);
     roundTripAndExport(checkSize("L", 4, 11200));

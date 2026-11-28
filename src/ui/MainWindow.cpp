@@ -47,6 +47,7 @@
 
 #include <functional>
 #include <QLabel>
+#include <QLineEdit>
 #include <QLocale>
 #include <QMenuBar>
 #include <QMessageBox>
@@ -2279,13 +2280,15 @@ void MainWindow::diagnoseGradedPieces(const QVector<QAction*>& productionActions
                     const auto& source = doc_.entities()[sourceIndex];
                     const auto length = opc::seamLength(edge);
                     if (length && source.piece == i && opc::seamLength(source)) {
-                        const bool linked = links.allowances.contains(j);
+                        const bool linked = links.allowances.contains(j) || links.allowanceProfiles.contains(j);
                         const auto width = links.allowances.value(j, edge.seamAllowanceMm.value_or(piece.allowanceMm));
                         const auto description = linked ? tr("Length %1 mm · Linked allowance %2 mm")
                                                         : tr("Length %1 mm · Allowance %2 mm");
                         auto* edgeRow = new QTreeWidgetItem(row, {
                             source.draftName.isEmpty() ? tr("Edge %1").arg(sourceIndex + 1) : source.draftName,
-                            description.arg(*length, 0, 'f', 2).arg(width, 0, 'f', 2)
+                            links.allowanceProfiles.contains(j)
+                                ? tr("Length %1 mm · Segmented linked allowance").arg(*length, 0, 'f', 2)
+                                : description.arg(*length, 0, 'f', 2).arg(width, 0, 'f', 2)
                         });
                         if (!linked)
                             edgeRow->setData(0, Qt::UserRole + 1, QVariant::fromValue(sourceIndex));
@@ -3265,6 +3268,21 @@ void MainWindow::editSeamLink(qsizetype index) {
     form.addRow(tr("Tolerance (±)"), &tolerance);
     form.addRow(tr("Notch pairs"), &count);
     form.addRow(&share, &width);
+    QLineEdit firstIntervals, secondIntervals;
+    const auto describeIntervals = [](QLineEdit& input, const auto& intervals, const auto& span) {
+        QStringList values;
+        auto ranges = intervals.value(QString{});
+        if (ranges.isEmpty() && span.contains(QString{}))
+            ranges.append(span.value(QString{}));
+        for (const auto& [start, end] : ranges)
+            values.append(QStringLiteral("%1-%2").arg(start, 0, 'g', 15).arg(end, 0, 'g', 15));
+        input.setText(values.join(QStringLiteral(", ")));
+        input.setPlaceholderText(QStringLiteral("0-0.25, 0.5-1"));
+    };
+    describeIntervals(firstIntervals, original.firstIntervals, original.firstSpan);
+    describeIntervals(secondIntervals, original.secondIntervals, original.secondSpan);
+    form.addRow(tr("Sewing intervals A (0–1)"), &firstIntervals);
+    form.addRow(tr("Sewing intervals B (0–1)"), &secondIntervals);
     QDialogButtonBox buttons(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
     auto* remove = buttons.addButton(tr("Remove Seam Link"), QDialogButtonBox::DestructiveRole);
     form.addRow(&buttons);
@@ -3281,6 +3299,35 @@ void MainWindow::editSeamLink(qsizetype index) {
         revised.toleranceMm = tolerance.value();
         revised.notchPairs = count.value();
         revised.allowanceMm = share.isChecked() ? std::optional<double>(width.value()) : std::nullopt;
+        const auto updateIntervals = [](const QLineEdit& input, auto& intervals, auto& span) {
+            if (!input.isModified())
+                return true;
+            const auto value = input.text().trimmed();
+            if (value.isEmpty()) {
+                intervals.clear();
+                span.clear();
+                return true;
+            }
+            QVector<QPair<double, double>> entries;
+            for (const auto& item : value.split(u',')) {
+                const auto ends = item.split(u'-');
+                if (ends.size() != 2)
+                    return false;
+                bool firstOk = false, secondOk = false;
+                const auto start = ends[0].toDouble(&firstOk);
+                const auto end = ends[1].toDouble(&secondOk);
+                if (!firstOk || !secondOk)
+                    return false;
+                entries.append({start, end});
+            }
+            intervals.insert(QString{}, entries);
+            return true;
+        };
+        if (!updateIntervals(firstIntervals, revised.firstIntervals, revised.firstSpan)
+            || !updateIntervals(secondIntervals, revised.secondIntervals, revised.secondSpan)) {
+            QMessageBox::warning(&dialog, dialog.windowTitle(), tr("Use intervals such as 0-0.25, 0.5-1."));
+            return;
+        }
         if (revised != original) {
             auto updated = doc_;
             QString error;

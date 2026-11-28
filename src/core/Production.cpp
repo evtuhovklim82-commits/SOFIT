@@ -277,6 +277,8 @@ bool appendMarkerModel(PatternDocument& destination, const PatternDocument& sour
             entity.seamAllowanceMm = linked.allowances.value(index);
             entity.allowanceProfiles.clear();
         }
+        if (linked.allowanceProfiles.contains(index))
+            entity.allowanceProfiles = {{QString{}, linked.allowanceProfiles.value(index)}};
         for (const auto notch : linked.notches.value(index)) {
             if (std::ranges::none_of(entity.seamNotches, [notch](double current) {
                     return std::abs(current - notch) < 1e-9;

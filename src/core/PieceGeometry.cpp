@@ -480,7 +480,7 @@ PieceGeometry analyzePiece(const PatternDocument& document, qsizetype piece) {
                 return {ContourError::TooComplex};
             chords.append(edge);
         }
-        auto profile = source.allowanceProfiles.value(QString{});
+        auto profile = linked.allowanceProfiles.value(edge.entityIndex, source.allowanceProfiles.value(QString{}));
         if (!profile.isEmpty() && !linked.allowances.contains(edge.entityIndex)) {
             if (reversed) {
                 for (qsizetype j = 0; j < profile.size(); ++j)

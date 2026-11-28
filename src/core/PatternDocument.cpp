@@ -27,7 +27,8 @@ constexpr int bevelEnvelopeVersion = 20;
 constexpr int libraryEnvelopeVersion = 21;
 constexpr int sizeCutEnvelopeVersion = 22;
 constexpr int gradedMarksEnvelopeVersion = 23;
-constexpr int projectVersion = 24;
+constexpr int allowanceProfilesEnvelopeVersion = 24;
+constexpr int projectVersion = 25;
 constexpr qint64 maxProjectBytes = 64 * 1024 * 1024;
 
 bool validNotches(const QVector<double>& notches) {
@@ -203,6 +204,20 @@ QJsonArray PatternDocument::saveSeamLinks(const QVector<SeamLink>& seamLinks) {
         };
         saveSpans("firstSpan", link.firstSpan);
         saveSpans("secondSpan", link.secondSpan);
+        const auto saveIntervals = [&](const QString& key, const auto& sizes) {
+            if (sizes.isEmpty())
+                return;
+            QJsonObject ranges;
+            for (auto it = sizes.cbegin(); it != sizes.cend(); ++it) {
+                QJsonArray entries;
+                for (const auto& [start, end] : it.value())
+                    entries.append(QJsonArray{start, end});
+                ranges.insert(it.key(), entries);
+            }
+            record.insert(key, ranges);
+        };
+        saveIntervals("firstIntervals", link.firstIntervals);
+        saveIntervals("secondIntervals", link.secondIntervals);
         links.append(record);
     }
     return links;
@@ -505,7 +520,11 @@ bool PatternDocument::save(const QString& path, QString* error) const {
     const bool hasAllowanceProfiles = std::ranges::any_of(entities_, [](const auto& edge) {
         return !edge.allowanceProfiles.isEmpty();
     });
-    const int envelopeVersion = hasAllowanceProfiles ? projectVersion
+    const bool hasIntervals = std::ranges::any_of(seamLinks_, [](const auto& link) {
+        return !link.firstIntervals.isEmpty() || !link.secondIntervals.isEmpty();
+    });
+    const int envelopeVersion = hasIntervals ? projectVersion
+        : hasAllowanceProfiles ? allowanceProfilesEnvelopeVersion
         : hasGradedMarks ? gradedMarksEnvelopeVersion
         : !sizeCuts_.isEmpty() ? sizeCutEnvelopeVersion
         : hasAnchoredEdgeData || hasPleatTabs || !libraryInstances_.isEmpty() ? libraryEnvelopeVersion
@@ -570,7 +589,8 @@ bool PatternDocument::load(const QString& path, QString* error) {
     const auto directory = projectDirectory(path);
     const auto envelopeVersion = root.value("version").toDouble();
     if (root.value("format") != QStringLiteral("SOFIT")
-        || (envelopeVersion != projectVersion && envelopeVersion != gradedMarksEnvelopeVersion
+        || (envelopeVersion != projectVersion && envelopeVersion != allowanceProfilesEnvelopeVersion
+            && envelopeVersion != gradedMarksEnvelopeVersion
             && envelopeVersion != sizeCutEnvelopeVersion
             && envelopeVersion != libraryEnvelopeVersion && envelopeVersion != bevelEnvelopeVersion
             && envelopeVersion != pieceShrinkageEnvelopeVersion
@@ -1043,6 +1063,27 @@ bool PatternDocument::loadPayload(const QJsonObject& root, bool native, const QD
             };
             if (!readSpans("firstSpan", link.firstSpan) || !readSpans("secondSpan", link.secondSpan))
                 return fail(QStringLiteral("Invalid partial seam interval"));
+            const auto readIntervals = [&](const QString& key, auto& sizes) {
+                if (!record.contains(key))
+                    return true;
+                const auto ranges = record.value(key).toObject();
+                if (ranges.isEmpty())
+                    return false;
+                for (auto it = ranges.constBegin(); it != ranges.constEnd(); ++it) {
+                    for (const auto entry : it.value().toArray()) {
+                        const auto pair = entry.toArray();
+                        if (pair.size() != 2 || !pair[0].isDouble() || !pair[1].isDouble())
+                            return false;
+                        sizes[it.key()].append({pair[0].toDouble(), pair[1].toDouble()});
+                    }
+                    if (!sizes.contains(it.key()))
+                        return false;
+                }
+                return true;
+            };
+            if (!readIntervals("firstIntervals", link.firstIntervals)
+                || !readIntervals("secondIntervals", link.secondIntervals))
+                return fail(QStringLiteral("Invalid sewing intervals"));
             if (!loaded.addSeamLink(std::move(link), error))
                 return false;
         }

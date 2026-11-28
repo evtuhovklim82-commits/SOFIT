@@ -2,14 +2,14 @@
 
 SOFIT 4.0 opens older SOFIT projects and writes schema 14 with default production and product options. Product information and piece clearance use schema 15. A configured repeat or customized tech pack uses schema 16. Named seam repeat points, fabric flaws and finished pattern measurements use schema 17. A project contains the editable pattern and its production data. DXF carries exchange geometry and PDF carries print output. GRAFIS MDL support requires a separate analysis of actual MDL files.
 
-## Schemas 14–24
+## Schemas 14–25
 
 The file is a UTF-8 JSON object with these fields.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `format` | string | `SOFIT` |
-| `version` | integer | `14` through `24` |
+| `version` | integer | `14` through `25` |
 | `payload` | string | A serialized UTF-8 JSON project object, escaped as a JSON string |
 | `sha256` | string | Lowercase hexadecimal SHA-256 of the UTF-8 bytes of the decoded payload string |
 
@@ -23,6 +23,8 @@ weights still use the first-outlet percentage stored in `width`.
 Envelope 21 adds optional `bevelAtStart` and `bevelAtEnd` booleans on main-layer piece lines and curves. Each field addresses the corresponding endpoint of the stored edge. Omission inherits the piece setting. At a shared endpoint one explicit setting is sufficient. Conflicting overrides make the allowance invalid.
 
 Envelope 22 stores variable cuts in `sizeCutHistory`. Each step stores the source piece, ordered named guides, a count formula, panel identifiers and optional silhouette steps on those identifiers. The source contour stays editable. Panel slots persist across sizes and reopening, including slots absent at a particular size. Grading evaluates the count and geometry from the current size measurements. A saved fabric placement references the panel slot and size. Edits that would remove a panel from a size in which it is already placed require the placement to be removed first.
+
+Envelope 25 adds optional `firstIntervals` and `secondIntervals` to a seam link. Each maps size names to increasing, non-overlapping pairs of arc-length fractions measured in sewing direction. The empty key is the base value. Length and paired notches are measured over the selected intervals, skipping gaps. The older single-span fields remain readable. Shared allowance applies to the selected intervals. Differing shared widths that overlap on the same physical edge reject the edit.
 
 Envelope 24 adds `edgeAllowanceProfiles` on main-layer piece lines and curves. The empty size key is the base profile. A named size can override it. Each profile contains ordered pairs of start fraction and width in millimetres. The first start is zero, and each width applies until the next start or the end of the edge. Fractions follow arc length from the stored start.
 

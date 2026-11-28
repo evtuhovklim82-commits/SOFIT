@@ -16,7 +16,7 @@ bool applyPanelSettings(ContourEdit& output, const PatternDocument& source, cons
         if (sequence != step.silhouettes.cend()) {
             for (const auto& shape : sequence.value()) {
                 if (std::ranges::any_of(output.document.entities(), [i](const auto& item) {
-                        return item.piece == i && !item.draftName.isEmpty();
+                        return item.piece == i && (!item.draftName.isEmpty() || !item.seamSourceName.isEmpty());
                     })) {
                     if (error)
                         *error = QStringLiteral("Fit linked sewing edges after reshaping the cut panel.");

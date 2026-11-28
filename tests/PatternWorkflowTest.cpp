@@ -440,7 +440,7 @@ void testLibraryChainWorkflow() {
     opc::SeamLink detached;
     detached.first = {ids.value("head")};
     detached.second = {"top"};
-    detached.firstSpan.insert(QString{}, {0., 0.5});
+    detached.firstIntervals.insert(QString{}, {{0., 0.2}, {0.3, 0.5}});
     detached.toleranceMm = 150;
     check(loaded.addSeamLink(detached, &error), qPrintable(error));
     const auto partialPath = projects.filePath("partial.sofit");
@@ -473,8 +473,9 @@ void testLibraryChainWorkflow() {
               "Restore the two allowance widths and their grade-specific boundary after reopening");
         check(loaded.seamLinks().size() == 2
               && loaded.seamLinks().back().first == QVector<QString>{"right"}
-              && loaded.seamLinks().back().firstSpan.value("L").second == 7.5 / 80
-              && opc::gradedPattern(loaded, "L").inspectSeamLinks().checks.back().firstMm == 7.5
+              && loaded.seamLinks().back().firstIntervals.value("L")
+                  == QVector<QPair<double, double>>{{0., 3. / 80}, {4.5 / 80, 7.5 / 80}}
+              && std::abs(opc::gradedPattern(loaded, "L").inspectSeamLinks().checks.back().firstMm - 6.) < 1e-8
               && loaded.seamLinks().front().first == QVector<QString>{"right", "bottom"}
               && loaded.seamLinks().front().firstSpan.value("L").first == 15.0 / 200
               && opc::gradedPattern(loaded, "L").inspectSeamLinks().checks.front().firstMm == 185

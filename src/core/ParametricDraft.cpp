@@ -1939,7 +1939,7 @@ bool PatternDocument::updateLibraryConstruction(qsizetype index, const PatternDo
             if (consumesChain && (step.contour || !step.rotationPivot.isEmpty() || !collapseSplit(step.objects, merge.targetEdges, false)))
                 return fail(QStringLiteral("A receiving procedure cannot be mapped to the merged edge."));
         }
-        const auto migrateSection = [&](auto& names, auto& spans, bool& reversed, const auto& sharedWidth) {
+        const auto migrateSection = [&](auto& names, auto& spans, auto& intervals, bool& reversed) {
             if (collapseSplit(names, merge.targetEdges, true))
                 return true;
             const auto first = std::ranges::find_if(names, [&](const auto& name) { return merge.targetEdges.contains(name); });
@@ -1963,21 +1963,11 @@ bool PatternDocument::updateLibraryConstruction(qsizetype index, const PatternDo
                     return false;
             const auto lower = std::min(position, last);
             const auto upper = std::max(position, last);
-            // A single edge can only retain one cutting allowance.
-            if (sharedWidth) {
-                const auto widths = inspectSeamLinks().allowances;
-                for (const auto& name : merge.targetEdges) {
-                    const auto edge = std::ranges::find(entities_, name, &Entity::draftName);
-                    const auto index = edge - entities_.begin();
-                    if (widths.value(index, edge->seamAllowanceMm.value_or(pieces_[edge->piece].allowanceMm))
-                        != *sharedWidth)
-                        return false;
-                }
-            }
             QStringList sizes{QString{}};
             for (const auto& size : production_.sizes)
                 sizes.append(size.name);
             auto migrated = spans;
+            auto migratedIntervals = intervals;
             for (const auto& size : sizes) {
                 const auto graded = gradedPattern(*this, size, nullptr, GradeEdgeNames::Preserve);
                 const auto ends = chainEnds(graded, merge.targetEdges);
@@ -2005,19 +1995,29 @@ bool PatternDocument::updateLibraryConstruction(qsizetype index, const PatternDo
                 const double end = (*runReversed ? (*ends)[lower] : 1 - (*ends)[upper + 1]) * full;
                 const double total = oldLength + start + end;
                 const auto before = spans.value(size, spans.value(QString{}, {0., 1.}));
-                migrated.insert(size, {(start + oldLength * before.first) / total,
-                                       (start + oldLength * before.second) / total});
+                const auto transform = [&](const auto& interval) {
+                    return QPair{(start + oldLength * interval.first) / total,
+                                 (start + oldLength * interval.second) / total};
+                };
+                migrated.insert(size, transform(before));
+                if (!intervals.isEmpty()) {
+                    auto ranges = intervals.value(size, intervals.value(QString{}));
+                    for (auto& range : ranges)
+                        range = transform(range);
+                    migratedIntervals.insert(size, ranges);
+                }
             }
             names.remove(offset, count);
             names.insert(offset, merge.targetEdges.front());
             if (offset == 0)
                 reversed = *runReversed;
             spans = std::move(migrated);
+            intervals = std::move(migratedIntervals);
             return true;
         };
         for (auto& seam : candidate.seamLinks_) {
-            if (!migrateSection(seam.first, seam.firstSpan, seam.reverseFirst, seam.allowanceMm)
-                || !migrateSection(seam.second, seam.secondSpan, seam.reverseSecond, seam.allowanceMm))
+            if (!migrateSection(seam.first, seam.firstSpan, seam.firstIntervals, seam.reverseFirst)
+                || !migrateSection(seam.second, seam.secondSpan, seam.secondIntervals, seam.reverseSecond))
                 return fail(QStringLiteral("A partial receiving seam cannot be mapped to the merged chain."));
         }
         *head = std::move(merged);

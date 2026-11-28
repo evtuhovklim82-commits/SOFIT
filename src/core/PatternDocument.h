@@ -80,6 +80,8 @@ struct Entity {
     QMap<QString, EdgeMarks> gradedMarks;
     // Arc-length starts and widths. The empty size key holds the base profile.
     QMap<QString, QVector<QPair<double, double>>> allowanceProfiles;
+    QString seamSourceName; // Transient provenance of a projected cut fragment.
+    double seamSourceStart = 0;
 };
 
 // A step addresses its inputs by persistent formula object names.
@@ -112,6 +114,7 @@ struct SeamLink {
     std::optional<double> allowanceMm;
     QString gradedLengthMeasurement;
     QMap<QString, QPair<double, double>> firstSpan, secondSpan; // Arc-length intervals in sewing direction, by size.
+    QMap<QString, QVector<QPair<double, double>>> firstIntervals, secondIntervals;
     bool operator==(const SeamLink&) const = default;
 };
 
@@ -142,6 +145,7 @@ struct SeamLinkReport {
     QVector<SeamLinkCheck> checks;
     QHash<qsizetype, QVector<double>> notches;
     QHash<qsizetype, double> allowances;
+    QHash<qsizetype, QVector<QPair<double, double>>> allowanceProfiles;
     QSet<qsizetype> pieces;
 };
 

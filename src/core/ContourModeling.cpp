@@ -1200,13 +1200,114 @@ ContourEditResult evaluateSizeCuts(const PatternDocument& document, qsizetype pi
                            && (!near(candidate.a, edge.b) || !near(candidate.b, edge.a)))) {
                 continue;
             }
-            if (match >= 0 || !candidate.draftName.isEmpty())
+            if (match >= 0 || !candidate.draftName.isEmpty() || !candidate.seamSourceName.isEmpty())
                 return {{}, QStringLiteral("Cut correspondence for edge '%1' is ambiguous. The sewing or manufacturing data requires an explicit replacement.").arg(edge.draftName)};
             match = i;
             interval = candidateInterval;
         }
-        if (match < 0)
-            return {{}, QStringLiteral("The cut crosses or removes edge '%1'. The sewing or manufacturing data requires an explicit replacement.").arg(edge.draftName)};
+        if (match < 0) {
+            struct Fragment {
+                qsizetype index;
+                double start, end;
+                bool reversed;
+            };
+            QVector<Fragment> fragments;
+            const auto pointAt = [&](double t) {
+                if (edge.shape == Shape::Line)
+                    return edge.a + t * (edge.b - edge.a);
+                const auto u = 1 - t;
+                return u * u * edge.a + 2 * u * t * edge.control + t * t * edge.b;
+            };
+            for (qsizetype i = 0; i < output.entities().size(); ++i) {
+                const auto& part = output.entities()[i];
+                if (part.layer != edge.layer || part.shape != edge.shape)
+                    continue;
+                const auto a = contourEdgeParameter(edge, part.a);
+                const auto b = contourEdgeParameter(edge, part.b);
+                if (!a || !b || std::abs(*a - *b) <= 1e-9)
+                    continue;
+                const auto lower = std::min(*a, *b), upper = std::max(*a, *b);
+                if (edge.shape == Shape::Curve
+                    && !near(part.control, 2 * pointAt((lower + upper) / 2) - (part.a + part.b) / 2))
+                    continue;
+                fragments.append({i, lower, upper, *a > *b});
+            }
+            std::ranges::sort(fragments, {}, &Fragment::start);
+            const auto unbound = [&] {
+                return ContourEditResult{{}, QStringLiteral(
+                    "Cut fragments cannot be matched unambiguously to edge '%1'. An explicit replacement is required.").arg(edge.draftName)};
+            };
+            if (fragments.size() < 2)
+                return unbound();
+            double previous = 0;
+            QVector<double> lengths;
+            double total = 0;
+            for (const auto& fragment : fragments) {
+                const auto& part = output.entities()[fragment.index];
+                const auto measured = seamLength(part);
+                if (std::abs(previous - fragment.start) > 1e-8 || !measured || *measured <= tolerance
+                    || !part.draftName.isEmpty() || !part.seamSourceName.isEmpty())
+                    return unbound();
+                lengths.append(*measured);
+                total += *measured;
+                previous = fragment.end;
+            }
+            if (std::abs(previous - 1) > 1e-8)
+                return unbound();
+            double offset = 0;
+            for (qsizetype j = 0; j < fragments.size(); ++j) {
+                const auto& fragment = fragments[j];
+                const auto& part = output.entities()[fragment.index];
+                auto restored = edge;
+                restored.draftName.clear();
+                restored.seamSourceName = edge.draftName;
+                restored.seamSourceStart = fragment.start;
+                restored.piece = part.piece;
+                restored.a = fragment.reversed ? part.b : part.a;
+                restored.b = fragment.reversed ? part.a : part.b;
+                restored.control = part.control;
+                if (j > 0)
+                    restored.bevelAtStart.reset();
+                if (j + 1 < fragments.size())
+                    restored.bevelAtEnd.reset();
+                const auto start = offset / total;
+                offset += lengths[j];
+                const auto end = offset / total;
+                const auto local = [&](double fraction) { return (fraction - start) / (end - start); };
+                const auto interior = [&](double fraction) {
+                    return fraction > start + 1e-8 && fraction < end - 1e-8;
+                };
+                const auto junction = [&](double fraction) {
+                    return std::abs(fraction - start) <= 1e-8 || std::abs(fraction - end) <= 1e-8;
+                };
+                restored.seamNotches.clear();
+                for (const auto fraction : edge.seamNotches) {
+                    if (junction(fraction))
+                        return unbound();
+                    if (interior(fraction))
+                        restored.seamNotches.append(local(fraction));
+                }
+                restored.seamSymbols.clear();
+                for (auto symbol : edge.seamSymbols) {
+                    if (junction(symbol.fraction))
+                        return unbound();
+                    if (interior(symbol.fraction)) {
+                        symbol.fraction = local(symbol.fraction);
+                        restored.seamSymbols.append(symbol);
+                    }
+                }
+                restored.allowanceProfiles.clear();
+                for (const auto& [at, width] : edge.allowanceProfiles.value(QString{})) {
+                    auto& profile = restored.allowanceProfiles[QString{}];
+                    if (at <= start + 1e-8)
+                        profile = {{0., width}};
+                    else if (at < end - 1e-8)
+                        profile.append({local(at), width});
+                }
+                output.replace(fragment.index, restored);
+            }
+            continue;
+        }
         const auto covering = output.entities()[match];
         auto restored = edge;
         restored.piece = covering.piece;
