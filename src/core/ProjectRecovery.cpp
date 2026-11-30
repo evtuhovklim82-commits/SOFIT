@@ -1,4 +1,5 @@
 #include "ProjectRecovery.h"
+#include <QCoreApplication>
 #include "PatternDocument.h"
 
 #include <QDir>
@@ -37,7 +38,7 @@ bool ProjectRecovery::capture(const PatternDocument& document, const QString& di
     if (!lock_) {
         const QDir folder(directory);
         if (!QDir().mkpath(folder.absolutePath())) {
-            if (error) *error = QStringLiteral("Could not create the recovery directory");
+            if (error) *error = QCoreApplication::translate("ProjectRecovery", "Could not create the recovery directory");
             return false;
         }
         const auto name = projectPath.isEmpty() ? QStringLiteral("Untitled")
@@ -46,7 +47,7 @@ bool ProjectRecovery::capture(const PatternDocument& document, const QString& di
                                                   + QStringLiteral(" - ") + name + QStringLiteral(".sofit"));
         auto lock = lockSnapshot(path);
         if (!lock) {
-            if (error) *error = QStringLiteral("Could not lock the recovery snapshot");
+            if (error) *error = QCoreApplication::translate("ProjectRecovery", "Could not lock the recovery snapshot");
             return false;
         }
         path_ = path;
@@ -58,7 +59,7 @@ bool ProjectRecovery::capture(const PatternDocument& document, const QString& di
 bool ProjectRecovery::claim(const QString& snapshotPath, PatternDocument& document, QString* error) {
     auto lock = lockSnapshot(snapshotPath);
     if (!lock) {
-        if (error) *error = QStringLiteral("Recovery snapshot is already in use or cannot be locked");
+        if (error) *error = QCoreApplication::translate("ProjectRecovery", "Recovery snapshot is already in use or cannot be locked");
         return false;
     }
     if (!document.load(snapshotPath, error))

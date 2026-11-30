@@ -39,6 +39,7 @@ add_library(sofit_widgets STATIC
     src/ui/ParametricDialog.cpp
     src/ui/TemplateWizard.cpp
     src/ui/Workflow.cpp
+    src/ui/Language.cpp
     src/ui/MainWindow.cpp
     src/ui/DxfImportDialog.cpp
     src/ui/ProductionDialogs.cpp
@@ -52,6 +53,32 @@ target_include_directories(sofit_widgets PUBLIC src/ui)
 qt_add_executable(sofit src/app/main.cpp)
 target_link_libraries(sofit PRIVATE sofit_widgets)
 qt_add_resources(sofit "app_icon" PREFIX "/" BASE src/app/assets FILES src/app/assets/sofit.png)
+# lrelease is a host tool and can come from a separate Qt Linguist installation.
+find_package(Qt6 QUIET COMPONENTS LinguistTools)
+if(TARGET Qt6::lrelease)
+    set(SOFIT_LRELEASE Qt6::lrelease)
+else()
+    find_program(SOFIT_LRELEASE NAMES lrelease lrelease-qt6
+        HINTS "${Qt6_DIR}/../../../bin" "${Qt6_DIR}/../../../libexec" /usr/lib/qt6/bin REQUIRED)
+endif()
+set(SOFIT_QM_FILES)
+foreach(locale IN ITEMS en ru)
+    set(ts "${CMAKE_CURRENT_SOURCE_DIR}/translations/sofit_${locale}.ts")
+    set(qm "${CMAKE_CURRENT_BINARY_DIR}/i18n/sofit_${locale}.qm")
+    add_custom_command(OUTPUT "${qm}"
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/i18n"
+        COMMAND ${SOFIT_LRELEASE} -nounfinished "${ts}" -qm "${qm}"
+        DEPENDS "${ts}" VERBATIM)
+    list(APPEND SOFIT_QM_FILES "${qm}")
+endforeach()
+find_file(SOFIT_QTBASE_RU qtbase_ru.qm
+    HINTS "${Qt6_DIR}/../../../translations" /usr/share/qt6/translations)
+if(SOFIT_QTBASE_RU)
+    configure_file("${SOFIT_QTBASE_RU}" "${CMAKE_CURRENT_BINARY_DIR}/i18n/qtbase_ru.qm" COPYONLY)
+    list(APPEND SOFIT_QM_FILES "${CMAKE_CURRENT_BINARY_DIR}/i18n/qtbase_ru.qm")
+endif()
+qt_add_resources(sofit "sofit_catalogs" PREFIX "/i18n"
+    BASE "${CMAKE_CURRENT_BINARY_DIR}/i18n" FILES ${SOFIT_QM_FILES})
 if(WIN32)
     enable_language(RC)
     target_sources(sofit PRIVATE src/app/Sofit.rc)
@@ -105,6 +132,16 @@ if(BUILD_TESTING)
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/ProductionAutomation.cmake")
     set_tests_properties(sofit_production_automation PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
 
+    add_executable(sofit_language_tests tests/LanguageTest.cpp)
+    target_link_libraries(sofit_language_tests PRIVATE sofit_widgets)
+    qt_add_resources(sofit_language_tests "language_test_catalogs" PREFIX "/i18n"
+        BASE "${CMAKE_CURRENT_BINARY_DIR}/i18n" FILES ${SOFIT_QM_FILES})
+    foreach(scale IN ITEMS 1.0 1.25 1.5 2.0)
+        add_test(NAME sofit_language_${scale} COMMAND sofit_language_tests
+            "${CMAKE_CURRENT_SOURCE_DIR}/translations")
+        set_tests_properties(sofit_language_${scale} PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_SCALE_FACTOR=${scale}")
+    endforeach()
     add_executable(sofit_ui_tests tests/PatternWorkflowTest.cpp)
     target_link_libraries(sofit_ui_tests PRIVATE sofit_widgets)
     add_test(NAME sofit_pattern_workflow COMMAND sofit_ui_tests "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")

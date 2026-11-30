@@ -1,4 +1,5 @@
 #include "PatternDocument.h"
+#include <QCoreApplication>
 
 #include "PieceGeometry.h"
 #include "Production.h"
@@ -163,7 +164,7 @@ SeamLinkReport PatternDocument::inspectSeamLinks() const {
         const auto first = resolveSection(*this, indices, fragments, link.first, link.reverseFirst);
         const auto second = resolveSection(*this, indices, fragments, link.second, link.reverseSecond);
         if (!first || !second) {
-            check.error = QStringLiteral("A linked seam edge is missing or the sewing chain changed.");
+            check.error = QCoreApplication::translate("SeamLinks", "A linked seam edge is missing or the sewing chain changed.");
             continue;
         }
         const auto a = selected(link.firstIntervals, link.firstSpan);
@@ -178,7 +179,7 @@ SeamLinkReport PatternDocument::inspectSeamLinks() const {
             const auto left = locate(*first, a, aLength * fraction);
             const auto right = locate(*second, b, bLength * fraction);
             if (!left || !right) {
-                check.error = QStringLiteral("A linked notch falls on a seam junction. Adjust the notch count or the seam.");
+                check.error = QCoreApplication::translate("SeamLinks", "A linked notch falls on a seam junction. Adjust the notch count or the seam.");
                 break;
             }
             positions.append(*left);
@@ -251,8 +252,7 @@ SeamLinkReport PatternDocument::inspectSeamLinks() const {
             if (conflict) {
                 for (const auto& range : it.value()) {
                     if (range.start <= middle && middle < range.end)
-                        report.checks[range.link].error = QStringLiteral(
-                            "Conflicting seam allowances overlap on edge '%1'.").arg(entity.draftName);
+                        report.checks[range.link].error = QCoreApplication::translate("SeamLinks", "Conflicting seam allowances overlap on edge '%1'.").arg(entity.draftName);
                 }
             } else if (first) {
                 width = first->width;
@@ -275,18 +275,18 @@ bool PatternDocument::validateSeamLinks(QString* error) const {
         const auto report = pattern.inspectSeamLinks();
         if (report.checks.size() != seamLinks_.size()) {
             if (error)
-                *error = QStringLiteral("Size '%1': linked seams could not be recalculated.").arg(size);
+                *error = QCoreApplication::translate("SeamLinks", "Size '%1': linked seams could not be recalculated.").arg(size);
             return false;
         }
         for (qsizetype i = 0; i < report.checks.size(); ++i) {
             if (!report.checks[i].error.isEmpty()) {
                 if (error)
-                    *error = QStringLiteral("%1 · Seam link %2: %3").arg(size).arg(i + 1).arg(report.checks[i].error);
+                    *error = QCoreApplication::translate("SeamLinks", "%1 · Seam link %2: %3").arg(size).arg(i + 1).arg(report.checks[i].error);
                 return false;
             }
             if (!seamLinks_[i].gradedLengthMeasurement.isEmpty() && !report.checks[i].withinTolerance) {
                 if (error)
-                    *error = QStringLiteral("%1 · Seam link %2: the fitted curve no longer matches its driving chain.")
+                    *error = QCoreApplication::translate("SeamLinks", "%1 · Seam link %2: the fitted curve no longer matches its driving chain.")
                         .arg(size).arg(i + 1);
                 return false;
             }
@@ -298,14 +298,14 @@ bool PatternDocument::validateSeamLinks(QString* error) const {
             const auto geometry = analyzePiece(pattern, piece);
             if (geometry.error != ContourError::None || geometry.allowanceFailed) {
                 if (error)
-                    *error = QStringLiteral("%1 · %2: a linked piece has an invalid contour or cut outline.")
+                    *error = QCoreApplication::translate("SeamLinks", "%1 · %2: a linked piece has an invalid contour or cut outline.")
                         .arg(size, pattern.pieces()[piece].name);
                 return false;
             }
         }
         return true;
     };
-    if (!validate(sizeCuts_.isEmpty() ? *this : gradedPattern(*this, {}), QStringLiteral("Base pattern")))
+    if (!validate(sizeCuts_.isEmpty() ? *this : gradedPattern(*this, {}), QCoreApplication::translate("SeamLinks", "Base pattern")))
         return false;
     for (const auto& size : production_.sizes) {
         if (!validate(gradedPattern(*this, size.name), size.name))
@@ -317,7 +317,7 @@ bool PatternDocument::validateSeamLinks(QString* error) const {
 bool PatternDocument::addSeamLink(SeamLink link, QString* error) {
     if (!validLink(link) || seamLinks_.contains(link)) {
         if (error)
-            *error = QStringLiteral("A seam link needs distinct named edges and valid settings and must be unique.");
+            *error = QCoreApplication::translate("SeamLinks", "A seam link needs distinct named edges and valid settings and must be unique.");
         return false;
     }
     if (!link.gradedLengthMeasurement.isEmpty()
@@ -326,7 +326,7 @@ bool PatternDocument::addSeamLink(SeamLink link, QString* error) {
                 return previous.gradedLengthMeasurement == link.gradedLengthMeasurement;
             }))) {
         if (error)
-            *error = QStringLiteral("A graded seam needs its own existing draft measurement.");
+            *error = QCoreApplication::translate("SeamLinks", "A graded seam needs its own existing draft measurement.");
         return false;
     }
     auto candidate = *this;
@@ -343,7 +343,7 @@ bool PatternDocument::editSeamLink(qsizetype index, SeamLink link, QString* erro
     if (index < 0 || index >= seamLinks_.size()
         || !validLink(link) || (seamLinks_[index] != link && seamLinks_.contains(link))) {
         if (error)
-            *error = QStringLiteral("Choose an existing seam link and unique valid settings.");
+            *error = QCoreApplication::translate("SeamLinks", "Choose an existing seam link and unique valid settings.");
         return false;
     }
     auto candidate = *this;

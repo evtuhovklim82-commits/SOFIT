@@ -1,4 +1,5 @@
 #include "ContourModeling.h"
+#include <QCoreApplication>
 #include "Production.h"
 
 #include <algorithm>
@@ -19,7 +20,7 @@ bool applyPanelSettings(ContourEdit& output, const PatternDocument& source, cons
                         return item.piece == i && (!item.draftName.isEmpty() || !item.seamSourceName.isEmpty());
                     })) {
                     if (error)
-                        *error = QStringLiteral("Fit linked sewing edges after reshaping the cut panel.");
+                        *error = QCoreApplication::translate("SizeCutHistory", "Fit linked sewing edges after reshaping the cut panel.");
                     return false;
                 }
                 const auto bounds = analyzePiece(output.document, i).bounds;
@@ -37,7 +38,7 @@ bool applyPanelSettings(ContourEdit& output, const PatternDocument& source, cons
         const auto geometry = analyzePiece(output.document, i);
         if (geometry.error != ContourError::None || geometry.allowanceFailed) {
             if (error)
-                *error = QStringLiteral("The generated panel '%1' has an invalid contour or allowance.")
+                *error = QCoreApplication::translate("SizeCutHistory", "The generated panel '%1' has an invalid contour or allowance.")
                     .arg(source.pieces()[panel].name);
             return false;
         }
@@ -55,13 +56,13 @@ bool PatternDocument::isSizeCutPiece(qsizetype piece) const {
 bool PatternDocument::appendSizeCut(qsizetype piece, QVector<QString> guides, QString formula, QString* error) {
     if (piece < 0 || piece >= pieces_.size() || isSizeCutPiece(piece)) {
         if (error)
-            *error = QStringLiteral("Choose a source piece without a variable cut.");
+            *error = QCoreApplication::translate("SizeCutHistory", "Choose a source piece without a variable cut.");
         return false;
     }
     if (formula.size() > 4096 || std::ranges::any_of(production_.placements, [piece](const auto& copy) { return copy.piece == piece; })) {
         if (error)
-            *error = formula.size() > 4096 ? QStringLiteral("The cut formula is too long.")
-                : QStringLiteral("Remove existing placements of the source piece before dividing it.");
+            *error = formula.size() > 4096 ? QCoreApplication::translate("SizeCutHistory", "The cut formula is too long.")
+                : QCoreApplication::translate("SizeCutHistory", "Remove existing placements of the source piece before dividing it.");
         return false;
     }
     auto candidate = *this;
@@ -89,14 +90,14 @@ bool PatternDocument::appendPanelSilhouette(qsizetype piece, PanelSilhouette sil
         return true;
     }
     if (error)
-        *error = QStringLiteral("Invalid cut panel, axis or number of silhouette steps.");
+        *error = QCoreApplication::translate("SizeCutHistory", "Invalid cut panel, axis or number of silhouette steps.");
     return false;
 }
 
 bool PatternDocument::editSizeCut(qsizetype step, QString formula, QString* error) {
     if (step < 0 || step >= sizeCuts_.size() || formula.trimmed().isEmpty() || formula.size() > 4096) {
         if (error)
-            *error = QStringLiteral("Enter a valid cut formula.");
+            *error = QCoreApplication::translate("SizeCutHistory", "Enter a valid cut formula.");
         return false;
     }
     auto candidate = *this;
@@ -116,7 +117,7 @@ bool PatternDocument::refreshSizeCutPanels(QString* error) {
             return entity.piece != step.piece && std::ranges::find(step.panels, entity.piece) != step.panels.end();
         })) {
             if (error)
-                *error = QStringLiteral("Generated panel identifiers cannot own source objects.");
+                *error = QCoreApplication::translate("SizeCutHistory", "Generated panel identifiers cannot own source objects.");
             return false;
         }
         QStringList sizes{QString{}};
@@ -126,7 +127,7 @@ bool PatternDocument::refreshSizeCutPanels(QString* error) {
             auto result = evaluateSizeCuts(candidate, step.piece, step.guides, step.countFormula, size);
             if (!result.edit) {
                 if (error)
-                    *error = QStringLiteral("%1: %2").arg(size.isEmpty() ? QStringLiteral("Base pattern") : size, result.error);
+                    *error = QCoreApplication::translate("SizeCutHistory", "%1: %2").arg(size.isEmpty() ? QStringLiteral("Base pattern") : size, result.error);
                 return false;
             }
             auto& output = *result.edit;
@@ -147,7 +148,7 @@ bool PatternDocument::refreshSizeCutPanels(QString* error) {
                 if (copy.size == size && std::ranges::find(step.panels, copy.piece) != step.panels.end()
                     && !active.contains(copy.piece)) {
                     if (error)
-                        *error = QStringLiteral("A saved placement refers to a panel absent in size '%1'.").arg(size);
+                        *error = QCoreApplication::translate("SizeCutHistory", "A saved placement refers to a panel absent in size '%1'.").arg(size);
                     return false;
                 }
             }

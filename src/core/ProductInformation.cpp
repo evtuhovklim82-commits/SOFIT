@@ -23,14 +23,13 @@ std::optional<double> finishedMeasurementMm(const PatternDocument& graded, const
 }
 
 bool exportProductInformationPdf(const QString& path, const PatternDocument& document, QString& error) {
-    const auto tr = [](const char* text) { return QCoreApplication::translate("ProductInformation", text); };
     const auto& info = document.productInformation();
     QTextDocument report;
     QTextCursor cursor(&report);
     QTextCharFormat heading;
     heading.setFontPointSize(18);
     heading.setFontWeight(QFont::Bold);
-    const auto reportTitle = info.reportTitle.trimmed().isEmpty() ? tr("Product Information") : info.reportTitle;
+    const auto reportTitle = info.reportTitle.trimmed().isEmpty() ? QCoreApplication::translate("ProductInformation", "Product Information") : info.reportTitle;
     const auto section = [&](const QString& label) {
         cursor.insertBlock(QTextBlockFormat(), QTextCharFormat());
         cursor.insertText(label, heading);
@@ -42,11 +41,11 @@ bool exportProductInformationPdf(const QString& path, const PatternDocument& doc
             cursor.insertText(label + QStringLiteral(" — ") + value);
         }
     };
-    field(tr("Style code"), info.styleCode);
-    field(tr("Title"), info.title);
-    field(tr("Revision"), info.revision);
-    field(tr("Material"), info.material);
-    field(tr("Notes"), info.notes);
+    field(QCoreApplication::translate("ProductInformation", "Style code"), info.styleCode);
+    field(QCoreApplication::translate("ProductInformation", "Title"), info.title);
+    field(QCoreApplication::translate("ProductInformation", "Revision"), info.revision);
+    field(QCoreApplication::translate("ProductInformation", "Material"), info.material);
+    field(QCoreApplication::translate("ProductInformation", "Notes"), info.notes);
 
     const auto textSection = [&](const QString& label, const QString& text) {
         if (text.trimmed().isEmpty())
@@ -55,8 +54,8 @@ bool exportProductInformationPdf(const QString& path, const PatternDocument& doc
         cursor.insertBlock(QTextBlockFormat(), QTextCharFormat());
         cursor.insertText(text);
     };
-    textSection(tr("Bill of materials"), info.billOfMaterials);
-    textSection(tr("Assembly instructions"), info.assemblyInstructions);
+    textSection(QCoreApplication::translate("ProductInformation", "Bill of materials"), info.billOfMaterials);
+    textSection(QCoreApplication::translate("ProductInformation", "Assembly instructions"), info.assemblyInstructions);
 
     if (info.includeSizeMeasurements) {
         QMap<QString, double> base;
@@ -70,7 +69,7 @@ bool exportProductInformationPdf(const QString& path, const PatternDocument& doc
             rowCount += base.size();
         }
         if (rowCount > 0) {
-            section(tr("Draft input measurements (mm)"));
+            section(QCoreApplication::translate("ProductInformation", "Draft input measurements (mm)"));
             cursor.insertBlock(QTextBlockFormat(), QTextCharFormat());
             QTextTableFormat format;
             format.setHeaderRowCount(1);
@@ -79,9 +78,9 @@ bool exportProductInformationPdf(const QString& path, const PatternDocument& doc
             const auto cell = [table](int row, int column, const QString& value) {
                 table->cellAt(row, column).firstCursorPosition().insertText(value);
             };
-            cell(0, 0, tr("Size"));
-            cell(0, 1, tr("Measurement"));
-            cell(0, 2, tr("Millimetres"));
+            cell(0, 0, QCoreApplication::translate("ProductInformation", "Size"));
+            cell(0, 1, QCoreApplication::translate("ProductInformation", "Measurement"));
+            cell(0, 2, QCoreApplication::translate("ProductInformation", "Millimetres"));
             int row = 1;
             const auto measurements = [&](const QString& size, const QMap<QString, double>& values) {
                 for (auto it = values.cbegin(); it != values.cend(); ++it) {
@@ -90,7 +89,7 @@ bool exportProductInformationPdf(const QString& path, const PatternDocument& doc
                     cell(row++, 2, QString::number(it.value(), 'g', 12));
                 }
             };
-            measurements(tr("Base"), base);
+            measurements(QCoreApplication::translate("ProductInformation", "Base"), base);
             for (const auto& size : production.sizes) {
                 auto values = base;
                 for (auto it = size.measurements.cbegin(); it != size.measurements.cend(); ++it)
@@ -102,7 +101,7 @@ bool exportProductInformationPdf(const QString& path, const PatternDocument& doc
     }
 
     if (!info.finishedMeasurements.isEmpty()) {
-        section(tr("Finished pattern measurements (mm)"));
+        section(QCoreApplication::translate("ProductInformation", "Finished pattern measurements (mm)"));
         cursor.insertBlock(QTextBlockFormat(), QTextCharFormat());
         QTextTableFormat format;
         format.setHeaderRowCount(1);
@@ -114,17 +113,17 @@ bool exportProductInformationPdf(const QString& path, const PatternDocument& doc
         const auto cell = [table](int row, int column, const QString& value) {
             table->cellAt(row, column).firstCursorPosition().insertText(value);
         };
-        cell(0, 0, tr("Size"));
-        cell(0, 1, tr("Measurement"));
-        cell(0, 2, tr("Millimetres"));
+        cell(0, 0, QCoreApplication::translate("ProductInformation", "Size"));
+        cell(0, 1, QCoreApplication::translate("ProductInformation", "Measurement"));
+        cell(0, 2, QCoreApplication::translate("ProductInformation", "Millimetres"));
         int row = 1;
         for (const auto& size : sizes) {
             const auto graded = gradedPattern(document, size);
             for (const auto& measurement : info.finishedMeasurements) {
                 const auto value = finishedMeasurementMm(graded, measurement);
-                cell(row, 0, size.isEmpty() ? tr("Base") : size);
+                cell(row, 0, size.isEmpty() ? QCoreApplication::translate("ProductInformation", "Base") : size);
                 cell(row, 1, measurement.label);
-                cell(row++, 2, value ? QString::number(*value, 'f', 2) : tr("Unavailable"));
+                cell(row++, 2, value ? QString::number(*value, 'f', 2) : QCoreApplication::translate("ProductInformation", "Unavailable"));
             }
         }
         cursor.setPosition(table->lastPosition() + 1);
@@ -134,15 +133,15 @@ bool exportProductInformationPdf(const QString& path, const PatternDocument& doc
         const auto& production = document.production();
         const auto cutting = cuttingReport(document, production);
         const auto rows = cuttingKitRows(document, cutting);
-        section(tr("Parts and marker quantities"));
+        section(QCoreApplication::translate("ProductInformation", "Parts and marker quantities"));
         if (!production.placements.isEmpty()) {
             if (cutting.canExport(production.fabricWidth)) {
-                field(tr("Marker length"), tr("%L1 mm").arg(cutting.usage.length, 0, 'f', 2));
-                field(tr("Fabric width"), tr("%L1 mm").arg(production.fabricWidth, 0, 'f', 2));
+                field(QCoreApplication::translate("ProductInformation", "Marker length"), QCoreApplication::translate("ProductInformation", "%L1 mm").arg(cutting.usage.length, 0, 'f', 2));
+                field(QCoreApplication::translate("ProductInformation", "Fabric width"), QCoreApplication::translate("ProductInformation", "%L1 mm").arg(production.fabricWidth, 0, 'f', 2));
                 if (const auto utilization = cutting.usage.utilization(production.fabricWidth))
-                    field(tr("Fabric utilization"), tr("%L1%").arg(*utilization * 100, 0, 'f', 2));
+                    field(QCoreApplication::translate("ProductInformation", "Fabric utilization"), QCoreApplication::translate("ProductInformation", "%L1%").arg(*utilization * 100, 0, 'f', 2));
             } else {
-                field(tr("Marker status"), tr("The saved marker did not pass cutting checks."));
+                field(QCoreApplication::translate("ProductInformation", "Marker status"), QCoreApplication::translate("ProductInformation", "The saved marker did not pass cutting checks."));
             }
         }
         cursor.insertBlock(QTextBlockFormat(), QTextCharFormat());
@@ -150,14 +149,14 @@ bool exportProductInformationPdf(const QString& path, const PatternDocument& doc
         format.setHeaderRowCount(1);
         format.setCellPadding(3);
         auto* table = cursor.insertTable(rows.size() + 1, 8, format);
-        const QStringList labels{tr("Part"), tr("Size"), tr("Per kit"), tr("Single"), tr("Left"), tr("Right"),
-                                 tr("On fold"), tr("In marker")};
+        const QStringList labels{QCoreApplication::translate("ProductInformation", "Part"), QCoreApplication::translate("ProductInformation", "Size"), QCoreApplication::translate("ProductInformation", "Per kit"), QCoreApplication::translate("ProductInformation", "Single"), QCoreApplication::translate("ProductInformation", "Left"), QCoreApplication::translate("ProductInformation", "Right"),
+                                 QCoreApplication::translate("ProductInformation", "On fold"), QCoreApplication::translate("ProductInformation", "In marker")};
         for (int column = 0; column < labels.size(); ++column)
             table->cellAt(0, column).firstCursorPosition().insertText(labels[column]);
         for (int i = 0; i < rows.size(); ++i) {
             const auto& row = rows[i];
             const auto& piece = document.pieces()[row.piece];
-            const QStringList cells{piece.name, row.size.isEmpty() ? tr("Base") : row.size, QString::number(piece.cutCount),
+            const QStringList cells{piece.name, row.size.isEmpty() ? QCoreApplication::translate("ProductInformation", "Base") : row.size, QString::number(piece.cutCount),
                 QString::number(row.single), QString::number(row.left), QString::number(row.right),
                 QString::number(row.onFold), QString::number(row.copies())};
             for (int column = 0; column < cells.size(); ++column)
@@ -178,7 +177,7 @@ bool exportProductInformationPdf(const QString& path, const PatternDocument& doc
         report.print(&writer);
     }
     if (output.error() != QFileDevice::NoError || output.size() == 0 || !output.commit()) {
-        error = output.error() == QFileDevice::NoError ? tr("Could not write the product information PDF") : output.errorString();
+        error = output.error() == QFileDevice::NoError ? QCoreApplication::translate("ProductInformation", "Could not write the product information PDF") : output.errorString();
         return false;
     }
     error.clear();

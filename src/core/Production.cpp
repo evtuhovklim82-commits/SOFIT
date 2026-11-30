@@ -1,4 +1,5 @@
 #include "Production.h"
+#include <QCoreApplication>
 #include "EntityPath.h"
 #include "PieceMarkings.h"
 
@@ -217,14 +218,14 @@ bool appendMarkerModel(PatternDocument& destination, const PatternDocument& sour
         return false;
     };
     if (kits <= 0 || modelName.trimmed().isEmpty())
-        return fail(QStringLiteral("Укажите название модели и положительное число комплектов."));
+        return fail(QCoreApplication::translate("Production", "Укажите название модели и положительное число комплектов."));
     if (!size.isEmpty() && std::ranges::none_of(source.production().sizes, [&](const auto& entry) {
             return entry.name == size;
         }))
-        return fail(QStringLiteral("Выбранный размер отсутствует в модели."));
+        return fail(QCoreApplication::translate("Production", "Выбранный размер отсутствует в модели."));
     const auto graded = gradedPattern(source, size, nullptr, GradeEdgeNames::Preserve);
     if (graded.pieces().isEmpty())
-        return fail(QStringLiteral("В выбранном размере нет деталей или его не удалось пересчитать."));
+        return fail(QCoreApplication::translate("Production", "В выбранном размере нет деталей или его не удалось пересчитать."));
 
     auto candidate = destination;
     const auto offset = candidate.pieces().size();
@@ -243,7 +244,7 @@ bool appendMarkerModel(PatternDocument& destination, const PatternDocument& sour
             continue;
         const auto& piece = graded.pieces()[i];
         if (piece.cutCount <= 0 || kits > (maxAutomaticCopies - count) / piece.cutCount)
-            return fail(QStringLiteral("Для этой раскладки доступно не более %1 копий.").arg(maxAutomaticCopies));
+            return fail(QCoreApplication::translate("Production", "Для этой раскладки доступно не более %1 копий.").arg(maxAutomaticCopies));
         panelDestinations.insert(i, offset + panelDestinations.size());
         count += qsizetype(kits) * piece.cutCount;
     }
@@ -288,7 +289,7 @@ bool appendMarkerModel(PatternDocument& destination, const PatternDocument& sour
                 entity.seamNotches.append(notch);
         }
         if (entity.seamNotches.size() > 100)
-            return fail(QStringLiteral("На одном срезе больше 100 надсечек."));
+            return fail(QCoreApplication::translate("Production", "На одном срезе больше 100 надсечек."));
         candidate.insert(candidate.entities().size(), entity);
     }
 
@@ -296,7 +297,7 @@ bool appendMarkerModel(PatternDocument& destination, const PatternDocument& sour
         FabricPlacement placement{index, {}, {}};
         const auto cut = fabricPiece(candidate, placement, false, candidate.production().fabricShrinkagePercent).cut;
         if (cut.isEmpty())
-            return fail(QStringLiteral("Не удалось подготовить контур детали «%1».").arg(candidate.pieces()[index].name));
+            return fail(QCoreApplication::translate("Production", "Не удалось подготовить контур детали «%1».").arg(candidate.pieces()[index].name));
         const auto step = cut.boundingRect().height() + 10;
         const auto copies = candidate.pieces()[index].cutCount;
         for (int copy = 0; copy < copies; ++copy) {

@@ -12,6 +12,7 @@
 #include <QPalette>
 #include <QStyleFactory>
 #include "../ui/MainWindow.h"
+#include "../ui/Language.h"
 #include "PatternDxf.h"
 #include "PatternPdf.h"
 #include "Production.h"
@@ -136,6 +137,7 @@ int main(int argc, char** argv) {
     }
 
     MainWindow window;
+    language::select(language::initial(), false);
     if (!projects.isEmpty()) {
         QString error;
         if (!window.openProject(projects.front(), &error)) {

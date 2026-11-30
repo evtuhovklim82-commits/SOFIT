@@ -1,4 +1,7 @@
 #include "MainWindow.h"
+#include "Language.h"
+#include <QEvent>
+#include <QScreen>
 #include <QApplication>
 #include "Workflow.h"
 #include "PatternView.h"
@@ -59,6 +62,7 @@
 #include <QStandardPaths>
 #include <QStatusBar>
 #include <QToolBar>
+#include <QToolButton>
 #include <QXmlStreamWriter>
 #include <algorithm>
 #include <cmath>
@@ -72,11 +76,11 @@ QString recoveryDirectory() {
 }
 
 void fillPieceSymbolTypes(QComboBox& type) {
-    type.addItem(QStringLiteral("Крест"), int(opc::PieceSymbol::Cross));
-    type.addItem(QStringLiteral("Окружность"), int(opc::PieceSymbol::Circle));
-    type.addItem(QStringLiteral("Петля"), int(opc::PieceSymbol::Buttonhole));
-    type.addItem(QStringLiteral("Раппорт по основе"), int(opc::PieceSymbol::WarpRepeat));
-    type.addItem(QStringLiteral("Раппорт по утку"), int(opc::PieceSymbol::WeftRepeat));
+    type.addItem(QCoreApplication::translate("MainWindow", "Крест"), int(opc::PieceSymbol::Cross));
+    type.addItem(QCoreApplication::translate("MainWindow", "Окружность"), int(opc::PieceSymbol::Circle));
+    type.addItem(QCoreApplication::translate("MainWindow", "Петля"), int(opc::PieceSymbol::Buttonhole));
+    type.addItem(QCoreApplication::translate("MainWindow", "Раппорт по основе"), int(opc::PieceSymbol::WarpRepeat));
+    type.addItem(QCoreApplication::translate("MainWindow", "Раппорт по утку"), int(opc::PieceSymbol::WeftRepeat));
     type.addItem(MainWindow::tr("Straight notch mark"), int(opc::PieceSymbol::NotchStroke));
     type.addItem(MainWindow::tr("V-notch mark"), int(opc::PieceSymbol::VNotch));
     type.addItem(MainWindow::tr("U-notch mark"), int(opc::PieceSymbol::UNotch));
@@ -134,8 +138,8 @@ QString modelingStepName(const opc::ModelingStep& step) {
     case C::TransferDart:
     case C::TransferDartToOutlet: return text("Close and Transfer Dart");
     case C::MoveOpenDart: return text("Move Open Contour Dart");
-    case C::SplitDart: return QStringLiteral("Разделить вытачку");
-    case C::MergeDarts: return QStringLiteral("Объединить вытачки");
+    case C::SplitDart: return QCoreApplication::translate("MainWindow", "Разделить вытачку");
+    case C::MergeDarts: return QCoreApplication::translate("MainWindow", "Объединить вытачки");
     }
     return {};
 }
@@ -564,7 +568,19 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
     auto* undoAction = undo_.createUndoAction(this, tr("Undo"));
     undoAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Z));
     edit->addAction(undoAction);
+    undoAction->setObjectName(QStringLiteral("undoAction"));
     auto* redoAction = undo_.createRedoAction(this, tr("Redo"));
+    redoAction->setObjectName(QStringLiteral("redoAction"));
+    // Commands can outlive a language switch. Keep the action captions in
+    // the current language without using previously translated command names.
+    connect(&undo_, &QUndoStack::undoTextChanged, undoAction, [undoAction] {
+        if (language::installed())
+            undoAction->setText(tr("Undo"));
+    });
+    connect(&undo_, &QUndoStack::redoTextChanged, redoAction, [redoAction] {
+        if (language::installed())
+            redoAction->setText(tr("Redo"));
+    });
     redoAction->setShortcuts({QKeySequence(Qt::CTRL | Qt::Key_Y),
                               QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Z)});
     edit->addAction(redoAction);
@@ -591,7 +607,7 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
     auto* pieces = menuBar()->addMenu(tr("&Pieces"));
     auto* layout = menuBar()->addMenu(tr("&Layout"));
     auto* split = modeling->addAction(tr("Split Line or Curve…"), this, &MainWindow::splitSelectedEdge);
-    auto* tangent = modeling->addAction(QStringLiteral("Сопрячь кривую по касательной…"),
+    auto* tangent = modeling->addAction(QCoreApplication::translate("MainWindow", "Сопрячь кривую по касательной…"),
                                        this, &MainWindow::alignSelectedCurve);
     auto* join = modeling->addAction(tr("Join Free Endpoints"), this, &MainWindow::joinSelectedEdges);
     join->setToolTip(tr("Select two edges on the same layer and piece. Closes a gap of up to 5 mm."));
@@ -707,18 +723,18 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
     auto* spreadAction = modeling->addAction(tr("Slash and Spread…"), this, [this] {
         modelPiece(opc::ContourOperation::Spread, tr("Slash and Spread"));
     });
-    modeling->addAction(QStringLiteral("Раздвижка по нескольким направляющим…"), this, &MainWindow::drapePiece);
+    modeling->addAction(QCoreApplication::translate("MainWindow", "Раздвижка по нескольким направляющим…"), this, &MainWindow::drapePiece);
     modeling->addAction(tr("Close and Transfer Dart…"), this, [this] {
         modelPiece(opc::ContourOperation::TransferDartToOutlet, tr("Close and Transfer Dart"));
     });
     modeling->addAction(tr("Move Open Contour Dart…"), this, [this] {
         modelPiece(opc::ContourOperation::MoveOpenDart, tr("Move Open Contour Dart"));
     });
-    modeling->addAction(QStringLiteral("Разделить вытачку…"), this, [this] {
-        modelPiece(opc::ContourOperation::SplitDart, QStringLiteral("Разделить вытачку"));
+    modeling->addAction(QCoreApplication::translate("MainWindow", "Разделить вытачку…"), this, [this] {
+        modelPiece(opc::ContourOperation::SplitDart, QCoreApplication::translate("MainWindow", "Разделить вытачку"));
     });
-    modeling->addAction(QStringLiteral("Объединить вытачки…"), this, [this] {
-        modelPiece(opc::ContourOperation::MergeDarts, QStringLiteral("Объединить вытачки"));
+    modeling->addAction(QCoreApplication::translate("MainWindow", "Объединить вытачки…"), this, [this] {
+        modelPiece(opc::ContourOperation::MergeDarts, QCoreApplication::translate("MainWindow", "Объединить вытачки"));
     });
     modeling->addSeparator();
     modeling->addAction(tr("Smooth Formula Curve Chain…"), this, [this] {
@@ -1076,8 +1092,8 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
         applyPatternEdit(std::move(updated), tr("Insert Library Construction"));
         view_->fitDrawing();
     });
-    library->addAction(QStringLiteral("Вставить конструкцию с привязкой мерок…"), this, [this] {
-        const auto title = QStringLiteral("Привязка мерок конструкции");
+    library->addAction(QCoreApplication::translate("MainWindow", "Вставить конструкцию с привязкой мерок…"), this, [this] {
+        const auto title = QCoreApplication::translate("MainWindow", "Привязка мерок конструкции");
         QSettings settings;
         const auto path = QFileDialog::getOpenFileName(this, title,
             settings.value(QStringLiteral("construction/libraryFolder")).toString(), tr("SOFIT constructions (*.sofit)"));
@@ -1086,7 +1102,7 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
         opc::PatternDocument source;
         QString error;
         if (!source.load(path, &error) || source.parametricDraft().measurements.isEmpty()) {
-            QMessageBox::warning(this, title, error.isEmpty() ? QStringLiteral("У конструкции нет мерок.") : error);
+            QMessageBox::warning(this, title, error.isEmpty() ? QCoreApplication::translate("MainWindow", "У конструкции нет мерок.") : error);
             return;
         }
         QDialog dialog(this);
@@ -1094,22 +1110,22 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
         auto* layout = new QVBoxLayout(&dialog);
         auto* table = new QTableWidget(source.parametricDraft().measurements.size(), 2);
         layout->addWidget(table);
-        table->setHorizontalHeaderLabels({QStringLiteral("Мерка конструкции"), QStringLiteral("Мерка проекта")});
+        table->setHorizontalHeaderLabels({QCoreApplication::translate("MainWindow", "Мерка конструкции"), QCoreApplication::translate("MainWindow", "Мерка проекта")});
         table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
         QVector<QComboBox*> fields;
         for (qsizetype i = 0; i < source.parametricDraft().measurements.size(); ++i) {
             const auto& measurement = source.parametricDraft().measurements[i];
-            auto* label = new QTableWidgetItem(QStringLiteral("%1 · %2 мм").arg(measurement.name).arg(measurement.mm));
+            auto* label = new QTableWidgetItem(QCoreApplication::translate("MainWindow", "%1 · %2 мм").arg(measurement.name).arg(measurement.mm));
             label->setFlags(label->flags() & ~Qt::ItemIsEditable);
             table->setItem(i, 0, label);
             auto* field = new QComboBox;
-            field->addItem(QStringLiteral("Автоматически"), QString{});
+            field->addItem(QCoreApplication::translate("MainWindow", "Автоматически"), QString{});
             for (const auto& target : doc_.parametricDraft().measurements)
                 field->addItem(target.name, target.name);
             fields.append(field);
             table->setCellWidget(i, 1, field);
         }
-        auto* track = new QCheckBox(QStringLiteral("Отслеживать редакции этой конструкции"), &dialog);
+        auto* track = new QCheckBox(QCoreApplication::translate("MainWindow", "Отслеживать редакции этой конструкции"), &dialog);
         layout->addWidget(track);
         auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
         layout->addWidget(buttons);
@@ -1137,12 +1153,12 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
         dialog.resize(580, 420);
         dialog.exec();
     });
-    library->addAction(QStringLiteral("Обновить экземпляр конструкции…"), this, [this] {
-        const auto title = QStringLiteral("Обновление экземпляра конструкции");
+    library->addAction(QCoreApplication::translate("MainWindow", "Обновить экземпляр конструкции…"), this, [this] {
+        const auto title = QCoreApplication::translate("MainWindow", "Обновление экземпляра конструкции");
         const auto& instances = doc_.libraryInstances();
         if (instances.isEmpty()) {
             QMessageBox::information(this, title,
-                QStringLiteral("В проекте нет отслеживаемых экземпляров. Включите отслеживание при вставке с привязкой мерок."));
+                QCoreApplication::translate("MainWindow", "В проекте нет отслеживаемых экземпляров. Включите отслеживание при вставке с привязкой мерок."));
             return;
         }
         QStringList choices;
@@ -1150,7 +1166,7 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
             choices.append(QStringLiteral("%1 · %2 · %3").arg(i + 1)
                 .arg(instances[i].sourceName, instances[i].revision.left(12)));
         bool accepted = false;
-        const auto selected = QInputDialog::getItem(this, title, QStringLiteral("Экземпляр проекта"),
+        const auto selected = QInputDialog::getItem(this, title, QCoreApplication::translate("MainWindow", "Экземпляр проекта"),
                                                    choices, 0, false, &accepted);
         if (!accepted)
             return;
@@ -1189,7 +1205,7 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
                 return;
             }
             const auto mapping = QInputDialog::getMultiLineText(this, title,
-                QStringLiteral("%1\nЗаменяемые имена: %2. Укажите «старое = новое». Для разделения или слияния перечислите рёбра по порядку через «+».")
+                QCoreApplication::translate("MainWindow", "%1\nЗаменяемые имена: %2. Укажите «старое = новое». Для разделения или слияния перечислите рёбра по порядку через «+».")
                     .arg(error, missing.join(QStringLiteral(", "))), {}, &accepted);
             if (!accepted)
                 return;
@@ -1223,7 +1239,7 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
                     splits.insert(fields[0].trimmed(), targets);
             }
             if (!valid || (replacements.isEmpty() && splits.isEmpty() && merges.isEmpty())) {
-                QMessageBox::warning(this, title, QStringLiteral("Укажите каждую замену один раз в виде «старое = новое»."));
+                QMessageBox::warning(this, title, QCoreApplication::translate("MainWindow", "Укажите каждую замену один раз в виде «старое = новое»."));
                 return;
             }
             if (!candidate.updateLibraryConstruction(index, source, &error, replacements, splits, merges)) {
@@ -1235,10 +1251,10 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
         applyPatternEdit(std::move(candidate), title, true);
         view_->fitDrawing();
     });
-    library->addAction(QStringLiteral("Обновить цепочку конструкций"), this, [this] {
-        const auto title = QStringLiteral("Обновить цепочку конструкций");
+    library->addAction(QCoreApplication::translate("MainWindow", "Обновить цепочку конструкций"), this, [this] {
+        const auto title = QCoreApplication::translate("MainWindow", "Обновить цепочку конструкций");
         if (doc_.libraryInstances().isEmpty()) {
-            QMessageBox::information(this, title, QStringLiteral("В проекте нет отслеживаемых конструкций."));
+            QMessageBox::information(this, title, QCoreApplication::translate("MainWindow", "В проекте нет отслеживаемых конструкций."));
             return;
         }
         auto candidate = doc_;
@@ -1252,11 +1268,11 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
             view_->fitDrawing();
         }
     });
-    autoSyncLibrary_ = library->addAction(QStringLiteral("Автоматически обновлять связанные конструкции"));
+    autoSyncLibrary_ = library->addAction(QCoreApplication::translate("MainWindow", "Автоматически обновлять связанные конструкции"));
     autoSyncLibrary_->setCheckable(true);
     connect(autoSyncLibrary_, &QAction::toggled, this, [this] { syncLibraryDependencies(); });
-    library->addAction(QStringLiteral("Применить операции из проекта…"), this, [this] {
-        const auto title = QStringLiteral("Применение последовательности операций");
+    library->addAction(QCoreApplication::translate("MainWindow", "Применить операции из проекта…"), this, [this] {
+        const auto title = QCoreApplication::translate("MainWindow", "Применение последовательности операций");
         const auto path = QFileDialog::getOpenFileName(this, title, {}, tr("SOFIT (*.sofit)"));
         if (path.isEmpty())
             return;
@@ -1270,9 +1286,9 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
         applyPatternEdit(std::move(updated), title);
         view_->fitDrawing();
     });
-    library->addAction(QStringLiteral("Справка по библиотеке конструкций"), this, [this] {
-        QMessageBox::information(this, QStringLiteral("Библиотека конструкций"),
-            QStringLiteral("Для повторного применения сохраните конструкцию с нужными операциями в .sofit. "
+    library->addAction(QCoreApplication::translate("MainWindow", "Справка по библиотеке конструкций"), this, [this] {
+        QMessageBox::information(this, QCoreApplication::translate("MainWindow", "Библиотека конструкций"),
+            QCoreApplication::translate("MainWindow", "Для повторного применения сохраните конструкцию с нужными операциями в .sofit. "
                            "Откройте совместимую конструкцию и выберите «Применить операции из проекта». "
                            "Имена исходных объектов и связи направляющих должны совпадать. Если в текущем "
                            "проекте есть операции, они должны совпадать с началом исходной последовательности. "
@@ -1309,12 +1325,12 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
             applyPatternEdit(std::move(updated), tr("Edit Fabric Layout"));
         }
     });
-    layout->addAction(QStringLiteral("Многоматериальный настил…"), this,
+    layout->addAction(QCoreApplication::translate("MainWindow", "Многоматериальный настил…"), this,
                       [this] { exportMaterialLay(this, doc_); });
-    layout->addAction(QStringLiteral("Спланировать заказ по размерам…"), this,
+    layout->addAction(QCoreApplication::translate("MainWindow", "Спланировать заказ по размерам…"), this,
                       [this] { planMaterialOrder(this, doc_); });
-    layout->addAction(QStringLiteral("Открыть производственный заказ…"), this, [this] { reopenMaterialOrder(this); });
-    const auto importMarkerModels = QStringLiteral("Добавить модели в раскладку…");
+    layout->addAction(QCoreApplication::translate("MainWindow", "Открыть производственный заказ…"), this, [this] { reopenMaterialOrder(this); });
+    const auto importMarkerModels = QCoreApplication::translate("MainWindow", "Добавить модели в раскладку…");
     layout->addAction(importMarkerModels, this, [this, importMarkerModels] {
         const auto paths = QFileDialog::getOpenFileNames(this, importMarkerModels, {},
                                                         QStringLiteral("SOFIT (*.sofit)"));
@@ -1329,18 +1345,18 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
                 return;
             }
             const auto model = QFileInfo(path).completeBaseName();
-            QStringList labels{QStringLiteral("Базовый вариант")};
+            QStringList labels{QCoreApplication::translate("MainWindow", "Базовый вариант")};
             for (const auto& entry : source.production().sizes)
                 labels.append(QStringLiteral("%1. %2").arg(labels.size()).arg(entry.name));
             bool accepted = false;
             const auto label = QInputDialog::getItem(this, importMarkerModels,
-                QStringLiteral("Размер модели «%1»").arg(model), labels, 0, false, &accepted);
+                QCoreApplication::translate("MainWindow", "Размер модели «%1»").arg(model), labels, 0, false, &accepted);
             if (!accepted)
                 return;
             const auto index = labels.indexOf(label);
             const auto size = index > 0 ? source.production().sizes[index - 1].name : QString{};
             const int kits = QInputDialog::getInt(this, importMarkerModels,
-                QStringLiteral("Комплектов модели «%1»").arg(model), 1, 1,
+                QCoreApplication::translate("MainWindow", "Комплектов модели «%1»").arg(model), 1, 1,
                 int(opc::maxAutomaticCopies), 1, &accepted);
             if (!accepted)
                 return;
@@ -1355,7 +1371,7 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
         updated.production() = std::move(*production);
         applyPatternEdit(std::move(updated), importMarkerModels, true);
     });
-    pieces->addAction(QStringLiteral("Part Assistant…"), this, [=, this] {
+    pieces->addAction(tr("Part Assistant…"), this, [=, this] {
         diagnoseGradedPieces({finishedMeasurements, techPackOptions, exportTechPack});
     });
     auto* diagnoseAction = grading->addAction(tr("Diagnose Pieces by Size…"), this, [this] {
@@ -1500,9 +1516,9 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
         action->setCheckable(true);
         tools->addAction(action);
         action->setToolTip(hint);
-        connect(action, &QAction::triggered, view_, [this, tool, hint] {
+        connect(action, &QAction::triggered, view_, [this, tool, action] {
             view_->setTool(tool);
-            statusBar()->showMessage(hint);
+            statusBar()->showMessage(action->toolTip());
         });
         return action;
     };
@@ -1548,6 +1564,18 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
         context.addActions({editGeometry, deleteAction, fitAction});
         context.exec(position);
     });
+    auto* settingsMenu = menuBar()->addMenu(tr("&Settings"));
+    auto* languageMenu = settingsMenu->addMenu(tr("Interface Language"));
+    auto* languages = new QActionGroup(this);
+    languages->setExclusive(true);
+    for (const auto& [code, name] : {std::pair{"ru", "Русский"}, std::pair{"en", "English"}}) {
+        auto* action = languageMenu->addAction(QString::fromUtf8(name));
+        action->setObjectName(QStringLiteral("language-") + QString::fromLatin1(code));
+        action->setCheckable(true);
+        languages->addAction(action);
+        action->setChecked(language::current() == QString::fromLatin1(code));
+        connect(action, &QAction::triggered, this, [code] { language::select(QString::fromLatin1(code)); });
+    }
     const auto defaultWorkspace = saveState(1);
     viewMenu->addAction(tr("Reset Panel Layout"), this, [this, defaultWorkspace] {
         restoreState(defaultWorkspace, 1);
@@ -1562,6 +1590,8 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
     });
     const QSettings settings;
     restoreGeometry(settings.value(QStringLiteral("workspace/geometry")).toByteArray());
+    if (auto* display = screen())
+        resize(size().boundedTo(display->availableGeometry().size() - QSize(16, 48)));
     restoreState(settings.value(QStringLiteral("workspace/layout")).toByteArray(), 1);
     if (settings.value(QStringLiteral("workspace/showConstructionTree"), false).toBool())
         showModelingHistory();
@@ -1596,8 +1626,8 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
         zoom->setText(tr("%1 px/mm").arg(QLocale().toString(value, 'g', 4)));
     });
 
-    const QString emptyCoordinates = tr("X: — mm  Y: — mm");
-    auto* coordinates = new QLabel(emptyCoordinates, statusBar());
+    auto* coordinates = new QLabel(tr("X: — mm  Y: — mm"), statusBar());
+    coordinates->setObjectName(QStringLiteral("canvasCoordinates"));
     statusBar()->addPermanentWidget(coordinates);
     connect(view_, &PatternView::cursorPositionChanged, coordinates,
             [coordinates](const QPointF& position) {
@@ -1607,8 +1637,71 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
                                       locale.toString(position.y(), 'f', 2)));
     });
     connect(view_, &PatternView::cursorLeftCanvas, coordinates,
-            [coordinates, emptyCoordinates] { coordinates->setText(emptyCoordinates); });
+            [coordinates] { coordinates->setText(tr("X: — mm  Y: — mm")); });
+    zoom->setObjectName(QStringLiteral("canvasZoom"));
+    const auto remember = [this](QObject* object, const char* property, const QString& value) {
+        if (!value.isEmpty())
+            interfaceText_.append({object, property, value.toUtf8()});
+    };
+    for (auto* item : findChildren<QAction*>()) {
+        if (item == undoAction || item == redoAction || item->objectName().startsWith(QStringLiteral("language-")))
+            continue;
+        remember(item, "text", item->text());
+        auto defaultTip = item->text();
+        defaultTip.remove(u'&');
+        if (item->toolTip() != defaultTip)
+            remember(item, "toolTip", item->toolTip());
+    }
+    for (auto* bar : findChildren<QToolBar*>())
+        remember(bar, "windowTitle", bar->windowTitle());
+    for (auto* button : findChildren<QToolButton*>()) {
+        if (auto* menu = button->menu()) {
+            connect(menu->menuAction(), &QAction::changed, button, [button, menu] {
+                button->setText(QString(menu->title()).remove(u'&'));
+            });
+        }
+    }
+    interfaceReady_ = true;
     statusBar()->showMessage(tr("Wheel: zoom | Middle drag: pan | Drag empty space: select area | Ctrl: extend selection"));
+}
+
+void MainWindow::changeEvent(QEvent* event) {
+    QMainWindow::changeEvent(event);
+    if (interfaceReady_ && event->type() == QEvent::LanguageChange)
+        retranslateInterface();
+}
+
+void MainWindow::retranslateInterface() {
+    for (const auto& item : interfaceText_) {
+        if (!item.object)
+            continue;
+        auto text = tr(item.source.constData());
+        if (text.toUtf8() == item.source)
+            text = QCoreApplication::translate("Workflow", item.source.constData());
+        item.object->setProperty(item.property.constData(), text);
+    }
+    if (auto* dock = findChild<QDockWidget*>(QStringLiteral("drawingObjects")))
+        dock->setWindowTitle(tr("Drawing Objects"));
+    objects_->setHeaderLabels({tr("Object"), tr("Visible"), tr("Piece"), tr("Layer")});
+    if (modelingDock_) {
+        modelingDock_->setWindowTitle(tr("Construction Tree"));
+        modelingTree_->setHeaderLabels({tr("Construction"), tr("Result")});
+        removeModelingStep_->setText(tr("Remove Last Step"));
+    }
+    for (const auto& code : {QStringLiteral("ru"), QStringLiteral("en")}) {
+        if (auto* action = findChild<QAction*>(QStringLiteral("language-") + code))
+            action->setChecked(language::current() == code);
+    }
+    if (auto* undo = findChild<QAction*>(QStringLiteral("undoAction")))
+        undo->setText(tr("Undo"));
+    if (auto* redo = findChild<QAction*>(QStringLiteral("redoAction")))
+        redo->setText(tr("Redo"));
+    if (auto* zoom = findChild<QLabel*>(QStringLiteral("canvasZoom")))
+        zoom->setText(tr("%1 px/mm").arg(QLocale().toString(view_->transform().m11(), 'g', 4)));
+    if (auto* coordinates = findChild<QLabel*>(QStringLiteral("canvasCoordinates")))
+        coordinates->setText(tr("X: — mm  Y: — mm"));
+    statusBar()->showMessage(tr("Wheel: zoom | Middle drag: pan | Drag empty space: select area | Ctrl: extend selection"));
+    refreshObjects();
 }
 
 void MainWindow::refreshPieceDisplay() {
@@ -2157,7 +2250,7 @@ void MainWindow::clearEdgeNotches() {
 
 void MainWindow::diagnoseGradedPieces(const QVector<QAction*>& productionActions) {
     QDialog dialog(this);
-    dialog.setWindowTitle(productionActions.isEmpty() ? tr("Diagnose Pieces by Size") : QStringLiteral("Part Assistant"));
+    dialog.setWindowTitle(productionActions.isEmpty() ? tr("Diagnose Pieces by Size") : tr("Part Assistant"));
     QFormLayout form(&dialog);
     QComboBox sizes(&dialog);
     fillExportSizes(sizes, doc_);
@@ -2170,7 +2263,7 @@ void MainWindow::diagnoseGradedPieces(const QVector<QAction*>& productionActions
     QDialogButtonBox buttons(QDialogButtonBox::Close, &dialog);
     form.addRow(&buttons);
     connect(&buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    auto* editPiece = buttons.addButton(QStringLiteral("Свойства детали…"), QDialogButtonBox::ActionRole);
+    auto* editPiece = buttons.addButton(QCoreApplication::translate("MainWindow", "Свойства детали…"), QDialogButtonBox::ActionRole);
     editPiece->setEnabled(false);
     QPushButton* editEdge = nullptr;
     QPushButton* addDrill = nullptr;
@@ -2180,11 +2273,11 @@ void MainWindow::diagnoseGradedPieces(const QVector<QAction*>& productionActions
     if (!productionActions.isEmpty()) {
         setup = buttons.addButton(tr("Prepare for Cutting…"), QDialogButtonBox::ActionRole);
         setup->setEnabled(false);
-        derivePiece = buttons.addButton(QStringLiteral("Унаследовать контур…"), QDialogButtonBox::ActionRole);
+        derivePiece = buttons.addButton(QCoreApplication::translate("MainWindow", "Унаследовать контур…"), QDialogButtonBox::ActionRole);
         derivePiece->setEnabled(false);
-        addSymbol = buttons.addButton(QStringLiteral("Знак…"), QDialogButtonBox::ActionRole);
+        addSymbol = buttons.addButton(QCoreApplication::translate("MainWindow", "Знак…"), QDialogButtonBox::ActionRole);
         addSymbol->setEnabled(false);
-        addDrill = buttons.addButton(QStringLiteral("Точка сверления…"), QDialogButtonBox::ActionRole);
+        addDrill = buttons.addButton(QCoreApplication::translate("MainWindow", "Точка сверления…"), QDialogButtonBox::ActionRole);
         addDrill->setEnabled(false);
         editEdge = buttons.addButton(tr("Edge Allowance…"), QDialogButtonBox::ActionRole);
         editEdge->setEnabled(false);
@@ -2270,8 +2363,8 @@ void MainWindow::diagnoseGradedPieces(const QVector<QAction*>& productionActions
                         && geometry.contour.containsPoint(edge.a, Qt::OddEvenFill);
                     auto position = tr("%1, %2 mm").arg(edge.a.x(), 0, 'f', 2).arg(edge.a.y(), 0, 'f', 2);
                     if (!inside)
-                        position += QStringLiteral(" · вне контура");
-                    new QTreeWidgetItem(row, {QStringLiteral("Точка сверления"), position});
+                        position += QCoreApplication::translate("MainWindow", " · вне контура");
+                    new QTreeWidgetItem(row, {QCoreApplication::translate("MainWindow", "Точка сверления"), position});
                 }
                 if (edge.layer != opc::Layer::Main)
                     continue;
@@ -2370,11 +2463,11 @@ void MainWindow::diagnoseGradedPieces(const QVector<QAction*>& productionActions
             if (piece < 0)
                 return;
             QDialog symbols(&dialog);
-            symbols.setWindowTitle(QStringLiteral("Технологический знак"));
+            symbols.setWindowTitle(QCoreApplication::translate("MainWindow", "Технологический знак"));
             QFormLayout fields(&symbols);
             QComboBox type;
             fillPieceSymbolTypes(type);
-            fields.addRow(QStringLiteral("Вид знака"), &type);
+            fields.addRow(QCoreApplication::translate("MainWindow", "Вид знака"), &type);
             QDoubleSpinBox x, y, length, angle;
             const auto center = opc::analyzePiece(doc_, piece).bounds.center();
             for (auto* field : {&x, &y}) {
@@ -2389,10 +2482,10 @@ void MainWindow::diagnoseGradedPieces(const QVector<QAction*>& productionActions
             length.setSuffix(tr(" mm"));
             angle.setRange(-360, 360);
             angle.setSuffix(QStringLiteral("°"));
-            fields.addRow(QStringLiteral("Координата X"), &x);
-            fields.addRow(QStringLiteral("Координата Y"), &y);
-            fields.addRow(QStringLiteral("Длина"), &length);
-            fields.addRow(QStringLiteral("Поворот"), &angle);
+            fields.addRow(QCoreApplication::translate("MainWindow", "Координата X"), &x);
+            fields.addRow(QCoreApplication::translate("MainWindow", "Координата Y"), &y);
+            fields.addRow(QCoreApplication::translate("MainWindow", "Длина"), &length);
+            fields.addRow(QCoreApplication::translate("MainWindow", "Поворот"), &angle);
             QDialogButtonBox accept(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
             fields.addRow(&accept);
             connect(&accept, &QDialogButtonBox::rejected, &symbols, &QDialog::reject);
@@ -2407,7 +2500,7 @@ void MainWindow::diagnoseGradedPieces(const QVector<QAction*>& productionActions
                             return opc::symbolFitsContour(opc::entityPath(stroke), geometry.contour);
                         })) {
                         QMessageBox::warning(&symbols, symbols.windowTitle(),
-                            QStringLiteral("Знак должен лежать внутри контура в размере «%1».").arg(sizes.itemText(i)));
+                            QCoreApplication::translate("MainWindow", "Знак должен лежать внутри контура в размере «%1».").arg(sizes.itemText(i)));
                         return;
                     }
                 }
@@ -2432,7 +2525,7 @@ void MainWindow::diagnoseGradedPieces(const QVector<QAction*>& productionActions
             QDialog inherit(&dialog);
             inherit.setWindowTitle(derivePiece->text());
             QFormLayout fields(&inherit);
-            QLineEdit name(doc_.pieces()[source].name + QStringLiteral(" · Крой"), &inherit);
+            QLineEdit name(doc_.pieces()[source].name + QCoreApplication::translate("MainWindow", " · Крой"), &inherit);
             fields.addRow(tr("Piece name"), &name);
             QCheckBox include(tr("Include attached formula construction objects"), &inherit);
             fields.addRow(&include);
@@ -2460,7 +2553,7 @@ void MainWindow::diagnoseGradedPieces(const QVector<QAction*>& productionActions
             const auto base = opc::analyzePiece(doc_, piece);
             if (base.error != opc::ContourError::None) {
                 QMessageBox::warning(&dialog, addDrill->text(),
-                                     QStringLiteral("Для сверления нужен замкнутый контур детали."));
+                                     QCoreApplication::translate("MainWindow", "Для сверления нужен замкнутый контур детали."));
                 return;
             }
             QDialog drill(&dialog);
@@ -2474,8 +2567,8 @@ void MainWindow::diagnoseGradedPieces(const QVector<QAction*>& productionActions
             }
             x.setValue(base.bounds.center().x());
             y.setValue(base.bounds.center().y());
-            fields.addRow(QStringLiteral("Координата X"), &x);
-            fields.addRow(QStringLiteral("Координата Y"), &y);
+            fields.addRow(QCoreApplication::translate("MainWindow", "Координата X"), &x);
+            fields.addRow(QCoreApplication::translate("MainWindow", "Координата Y"), &y);
             QDialogButtonBox accept(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
             fields.addRow(&accept);
             connect(&accept, &QDialogButtonBox::rejected, &drill, &QDialog::reject);
@@ -2487,7 +2580,7 @@ void MainWindow::diagnoseGradedPieces(const QVector<QAction*>& productionActions
                     if (contour.error != opc::ContourError::None
                         || !contour.contour.containsPoint(point, Qt::OddEvenFill)) {
                         QMessageBox::warning(&drill, drill.windowTitle(),
-                            QStringLiteral("Точка должна лежать внутри детали для размера «%1».").arg(sizes.itemText(i)));
+                            QCoreApplication::translate("MainWindow", "Точка должна лежать внутри детали для размера «%1».").arg(sizes.itemText(i)));
                         return;
                     }
                 }
@@ -2495,7 +2588,7 @@ void MainWindow::diagnoseGradedPieces(const QVector<QAction*>& productionActions
                 opc::Entity mark{opc::Shape::Point, point, point, {}, piece, opc::Layer::Construction};
                 mark.dxfLayer = opc::drillLayer;
                 updated.insert(updated.entities().size(), mark);
-                applyPatternEdit(std::move(updated), QStringLiteral("Добавить точку сверления"), true);
+                applyPatternEdit(std::move(updated), QCoreApplication::translate("MainWindow", "Добавить точку сверления"), true);
                 drill.accept();
             });
             if (drill.exec() == QDialog::Accepted)
@@ -2798,10 +2891,10 @@ void MainWindow::managePieceAt(qsizetype piece, QWidget* parent) {
     connect(grain, &QCheckBox::toggled, angle, &QWidget::setEnabled);
     form->addRow(tr("Angle clockwise from right (°)"), angle);
 
-    auto* usePieceCompensation = new QCheckBox(QStringLiteral("Задать для этой детали"), &dialog);
+    auto* usePieceCompensation = new QCheckBox(QCoreApplication::translate("MainWindow", "Задать для этой детали"), &dialog);
     usePieceCompensation->setObjectName(QStringLiteral("pieceFabricOverride"));
     usePieceCompensation->setChecked(original.fabricShrinkageOverride.has_value());
-    form->addRow(QStringLiteral("Компенсация ткани"), usePieceCompensation);
+    form->addRow(QCoreApplication::translate("MainWindow", "Компенсация ткани"), usePieceCompensation);
     const auto compensation = original.fabricShrinkageOverride.value_or(QPointF{});
     const auto addCompensationAxis = [&](const QString& labelText, double value, const QString& objectName) {
         auto* input = new QDoubleSpinBox(&dialog);
@@ -2815,8 +2908,8 @@ void MainWindow::managePieceAt(qsizetype piece, QWidget* parent) {
         form->addRow(labelText, input);
         return input;
     };
-    const auto* weft = addCompensationAxis(QStringLiteral("По утку"), compensation.x(), QStringLiteral("pieceWeft"));
-    const auto* warp = addCompensationAxis(QStringLiteral("По основе"), compensation.y(), QStringLiteral("pieceWarp"));
+    const auto* weft = addCompensationAxis(QCoreApplication::translate("MainWindow", "По утку"), compensation.x(), QStringLiteral("pieceWeft"));
+    const auto* warp = addCompensationAxis(QCoreApplication::translate("MainWindow", "По основе"), compensation.y(), QStringLiteral("pieceWarp"));
 
     auto* notches = new QLineEdit(&dialog);
     QStringList positions;
@@ -3068,7 +3161,7 @@ void MainWindow::alignSelectedCurve() {
     const auto selection = selectedObjects();
     if (selection.size() != 2)
         return;
-    const auto title = QStringLiteral("Сопрячь кривую по касательной");
+    const auto title = QCoreApplication::translate("MainWindow", "Сопрячь кривую по касательной");
     QStringList choices;
     QVector<qsizetype> indices;
     for (const auto index : selection) {
@@ -3083,7 +3176,7 @@ void MainWindow::alignSelectedCurve() {
     auto editable = indices.first();
     if (indices.size() == 2) {
         bool accepted = false;
-        const auto name = QInputDialog::getItem(this, title, QStringLiteral("Изменяемая кривая"),
+        const auto name = QInputDialog::getItem(this, title, QCoreApplication::translate("MainWindow", "Изменяемая кривая"),
                                               choices, 0, false, &accepted);
         if (!accepted)
             return;
@@ -3093,7 +3186,7 @@ void MainWindow::alignSelectedCurve() {
     const auto& edge = doc_.entities()[editable];
     const auto curve = opc::tangentCurve(doc_.entities()[other], edge);
     if (!curve) {
-        QMessageBox::information(this, title, QStringLiteral("Нужен один общий конец и ненулевые касательные."));
+        QMessageBox::information(this, title, QCoreApplication::translate("MainWindow", "Нужен один общий конец и ненулевые касательные."));
         return;
     }
     auto updated = opc::editGeometry(doc_, editable, curve->a, curve->b, curve->control, false);
@@ -3104,7 +3197,7 @@ void MainWindow::alignSelectedCurve() {
             updated.reset();
     }
     if (!updated) {
-        QMessageBox::warning(this, title, QStringLiteral("Сопряжение нарушает контур, припуск или правила градации."));
+        QMessageBox::warning(this, title, QCoreApplication::translate("MainWindow", "Сопряжение нарушает контур, припуск или правила градации."));
         return;
     }
     applyPatternEdit(std::move(*updated), title, true);
@@ -3434,7 +3527,7 @@ void MainWindow::editModelingStep(qsizetype index) {
             weights.front() = settings.spreadMm;
         }
         dartWeights = new QLineEdit(dartWeightsText(weights), &dialog);
-        form.addRow(QStringLiteral("Веса выводов через пробел"), dartWeights);
+        form.addRow(QCoreApplication::translate("MainWindow", "Веса выводов через пробел"), dartWeights);
     } else if (settings.contour) {
         spreadFormula = new QLineEdit(settings.spreadFormula.isEmpty()
             ? QString::number(settings.spreadMm, 'g', 17) : settings.spreadFormula, &dialog);
@@ -3468,7 +3561,7 @@ void MainWindow::editModelingStep(qsizetype index) {
         } else if (dartWeights) {
             revised.outletWeights = readDartWeights(dartWeights->text());
             if (revised.outletWeights.size() != settings.guides.size() - 2) {
-                QMessageBox::warning(&dialog, dialog.windowTitle(), QStringLiteral("Введите по одному весу на каждый вывод."));
+                QMessageBox::warning(&dialog, dialog.windowTitle(), QCoreApplication::translate("MainWindow", "Введите по одному весу на каждый вывод."));
                 return;
             }
         } else {
@@ -3585,8 +3678,8 @@ void MainWindow::refreshModelingHistory() {
             item->setText(1, doc_.pieces()[step.secondPiece].name);
         else if (step.contour == opc::ContourOperation::SplitDart)
             item->setText(1, step.outletWeights.isEmpty()
-                ? QStringLiteral("Выводов %1 · первый %L2 %").arg(step.guides.size() - 2).arg(step.spreadMm)
-                : QStringLiteral("Веса выводов %1").arg(dartWeightsText(step.outletWeights)));
+                ? QCoreApplication::translate("MainWindow", "Выводов %1 · первый %L2 %").arg(step.guides.size() - 2).arg(step.spreadMm)
+                : QCoreApplication::translate("MainWindow", "Веса выводов %1").arg(dartWeightsText(step.outletWeights)));
         else if (!step.spreadFormula.isEmpty())
             item->setText(1, step.spreadFormula);
         else if (step.spreadMm > 0)
@@ -3645,7 +3738,7 @@ void MainWindow::refreshModelingHistory() {
 }
 
 void MainWindow::drapePiece() {
-    const auto title = QStringLiteral("Раздвижка по нескольким направляющим");
+    const auto title = QCoreApplication::translate("MainWindow", "Раздвижка по нескольким направляющим");
     QStringList selected;
     for (const auto index : selectedObjects()) {
         const auto& guide = doc_.entities()[index];
@@ -3657,7 +3750,7 @@ void MainWindow::drapePiece() {
         selected.append(guide.draftName);
     }
     if (selected.size() < 2) {
-        QMessageBox::information(this, title, QStringLiteral("Выберите две или более именных направляющих на слое построения."));
+        QMessageBox::information(this, title, QCoreApplication::translate("MainWindow", "Выберите две или более именных направляющих на слое построения."));
         return;
     }
     const auto piece = choosePiece(title);
@@ -3667,7 +3760,7 @@ void MainWindow::drapePiece() {
     QDialog dialog(this);
     dialog.setWindowTitle(title);
     QFormLayout form(&dialog);
-    QLabel hint(QStringLiteral("Задайте порядок, раствор и разметку каждого разреза. "
+    QLabel hint(QCoreApplication::translate("MainWindow", "Задайте порядок, раствор и разметку каждого разреза. "
                                "Направляющие должны идти от края до края без пересечений."));
     hint.setWordWrap(true);
     form.addRow(&hint);
@@ -3680,17 +3773,17 @@ void MainWindow::drapePiece() {
         guide->addItems(selected);
         guide->setCurrentIndex(i);
         auto* width = new QLineEdit(QStringLiteral("20"));
-        width->setPlaceholderText(QStringLiteral("Например: hip / 40"));
-        form.addRow(QStringLiteral("Направляющая %1").arg(i + 1), guide);
-        form.addRow(QStringLiteral("Раствор (мм или формула)"), width);
+        width->setPlaceholderText(QCoreApplication::translate("MainWindow", "Например: hip / 40"));
+        form.addRow(QCoreApplication::translate("MainWindow", "Направляющая %1").arg(i + 1), guide);
+        form.addRow(QCoreApplication::translate("MainWindow", "Раствор (мм или формула)"), width);
         guides.append(guide);
         widths.append(width);
         auto* marking = new QComboBox;
-        marking->addItem(QStringLiteral("Без разметки"), int(Spread));
-        marking->addItem(QStringLiteral("Встречная складка"), int(Pleat));
-        marking->addItem(QStringLiteral("Складка с выступами"), int(PleatWithTabs));
-        marking->addItem(QStringLiteral("Сборка"), int(Gather));
-        form.addRow(QStringLiteral("Разметка"), marking);
+        marking->addItem(QCoreApplication::translate("MainWindow", "Без разметки"), int(Spread));
+        marking->addItem(QCoreApplication::translate("MainWindow", "Встречная складка"), int(Pleat));
+        marking->addItem(QCoreApplication::translate("MainWindow", "Складка с выступами"), int(PleatWithTabs));
+        marking->addItem(QCoreApplication::translate("MainWindow", "Сборка"), int(Gather));
+        form.addRow(QCoreApplication::translate("MainWindow", "Разметка"), marking);
         markings.append(marking);
     }
     QGraphicsScene previewScene;
@@ -3702,7 +3795,7 @@ void MainWindow::drapePiece() {
     result.setWordWrap(true);
     form.addRow(&result);
     QDialogButtonBox buttons(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
-    auto* preview = buttons.addButton(QStringLiteral("Проверить контур"), QDialogButtonBox::ActionRole);
+    auto* preview = buttons.addButton(QCoreApplication::translate("MainWindow", "Проверить контур"), QDialogButtonBox::ActionRole);
     form.addRow(&buttons);
     connect(&buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
 
@@ -3739,7 +3832,7 @@ void MainWindow::drapePiece() {
         previewScene.setSceneRect(previewScene.itemsBoundingRect().adjusted(-5, -5, 5, 5));
         drawing.fitInView(previewScene.sceneRect(), Qt::KeepAspectRatio);
         const auto bounds = geometry.bounds;
-        result.setText(QStringLiteral("Габариты контура %1 × %2 мм").arg(bounds.width(), 0, 'f', 2)
+        result.setText(QCoreApplication::translate("MainWindow", "Габариты контура %1 × %2 мм").arg(bounds.width(), 0, 'f', 2)
                        .arg(bounds.height(), 0, 'f', 2));
         updated = std::move(candidate);
     };
@@ -3762,8 +3855,8 @@ void MainWindow::modelPiece(opc::ContourOperation operation, const QString& titl
     const bool dart = openDart || operation == ContourOperation::TransferDartToOutlet;
     if (split ? !opc::validDartOutletCount(guides.size()) : redistribute && guides.size() != 5) {
         QMessageBox::information(this, title, split
-            ? QStringLiteral("Выберите две ножки и от 2 до 10 выводов на слое построения. Все линии должны исходить из общей вершины.")
-            : QStringLiteral("Выберите четыре ножки и один вывод на слое построения. Все линии должны исходить из общей вершины."));
+            ? QCoreApplication::translate("MainWindow", "Выберите две ножки и от 2 до 10 выводов на слое построения. Все линии должны исходить из общей вершины.")
+            : QCoreApplication::translate("MainWindow", "Выберите четыре ножки и один вывод на слое построения. Все линии должны исходить из общей вершины."));
         return;
     }
     const bool spread = opc::usesSpreadWidth(operation);
@@ -3793,11 +3886,11 @@ void MainWindow::modelPiece(opc::ContourOperation operation, const QString& titl
         QStringList roles;
         if (split) {
             for (qsizetype i = 1; i <= guides.size() - 2; ++i)
-                roles.append(QStringLiteral("Линия вывода %1").arg(i));
+                roles.append(QCoreApplication::translate("MainWindow", "Линия вывода %1").arg(i));
         } else if (redistribute) {
-            roles = {QStringLiteral("Вывод объединённой вытачки"),
-                     QStringLiteral("Первая ножка первой вытачки"),
-                     QStringLiteral("Вторая ножка первой вытачки")};
+            roles = {QCoreApplication::translate("MainWindow", "Вывод объединённой вытачки"),
+                     QCoreApplication::translate("MainWindow", "Первая ножка первой вытачки"),
+                     QCoreApplication::translate("MainWindow", "Вторая ножка первой вытачки")};
         } else {
             roles = {tr("Choose the new outlet among the selected lines")};
         }
@@ -3847,13 +3940,13 @@ void MainWindow::modelPiece(opc::ContourOperation operation, const QString& titl
         bool accepted = false;
         const QVector<double> equalWeights(guides.size() - 2, 1);
         const auto text = QInputDialog::getText(this, title,
-            QStringLiteral("Введите веса выводов в порядке выбора через пробел. Например, 2 1 даёт доли 2/3 и 1/3."),
+            QCoreApplication::translate("MainWindow", "Введите веса выводов в порядке выбора через пробел. Например, 2 1 даёт доли 2/3 и 1/3."),
             QLineEdit::Normal, dartWeightsText(equalWeights), &accepted);
         if (!accepted)
             return;
         outletWeights = readDartWeights(text);
         if (outletWeights.size() != equalWeights.size()) {
-            QMessageBox::warning(this, title, QStringLiteral("Введите по одному весу на каждый вывод."));
+            QMessageBox::warning(this, title, QCoreApplication::translate("MainWindow", "Введите по одному весу на каждый вывод."));
             return;
         }
     }
@@ -4271,12 +4364,12 @@ void MainWindow::syncLibraryDependencies() {
     const auto failedPaths = added.isEmpty() ? QStringList{} : libraryWatcher_.addPaths(added);
     if (refreshed && candidate.libraryInstances() != doc_.libraryInstances()) {
         applyPatternEdit(std::move(candidate), autoSyncLibrary_->text(), true);
-        statusBar()->showMessage(QStringLiteral("Связанные конструкции обновлены."), 5000);
+        statusBar()->showMessage(QCoreApplication::translate("MainWindow", "Связанные конструкции обновлены."), 5000);
     }
     if (enabled && !refreshed)
         statusBar()->showMessage(error, 10000);
     else if (!failedPaths.isEmpty())
-        statusBar()->showMessage(QStringLiteral("Не удалось отслеживать: %1").arg(failedPaths.join(QStringLiteral(", "))), 10000);
+        statusBar()->showMessage(QCoreApplication::translate("MainWindow", "Не удалось отслеживать: %1").arg(failedPaths.join(QStringLiteral(", "))), 10000);
 }
 
 opc::PatternDocument MainWindow::exportPattern(const QString& size, QVector<bool>& visibility,

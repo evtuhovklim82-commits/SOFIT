@@ -1,4 +1,5 @@
 #include "BodiceDraft.h"
+#include <QCoreApplication>
 #include "PieceGeometry.h"
 #include "NeckFinish.h"
 #include "Production.h"
@@ -79,7 +80,7 @@ std::optional<PatternDocument> draftFittedSkirt(double waist, double waistEase,
     draft.measurements = {{"waist", waist}, {"waist_ease", waistEase}};
     if (!addSkirtDraft(draft, skirt, waist, waistEase, QStringLiteral("0"))) {
         if (error)
-            *error = QStringLiteral("Проверьте мерки талии и бёдер, длину юбки и вытачек.");
+            *error = QCoreApplication::translate("BodiceDraft", "Проверьте мерки талии и бёдер, длину юбки и вытачек.");
         return std::nullopt;
     }
     document.pieces().append({
@@ -100,7 +101,7 @@ std::optional<PatternDocument> draftFittedSkirt(double waist, double waistEase,
     for (qsizetype i = 0; i < document.pieces().size(); ++i) {
         if (analyzePiece(document, i).error != ContourError::None) {
             if (error)
-                *error = QStringLiteral("Не удалось построить замкнутый контур юбки.");
+                *error = QCoreApplication::translate("BodiceDraft", "Не удалось построить замкнутый контур юбки.");
             return std::nullopt;
         }
     }
@@ -127,7 +128,7 @@ static std::optional<PatternDocument> draftBodiceBlock(const BodiceMeasurements&
     const std::array sleeveLengths{m.upperArm, m.cuff, m.sleeveLength, m.capHeight};
     if (!std::ranges::all_of(bodiceLengths, positive) || !ease(m.bustEase) || !ease(m.waistEase)
         || (!skirt && (!std::ranges::all_of(sleeveLengths, positive) || !ease(m.upperArmEase))))
-        return fail(QStringLiteral("Enter positive lengths and nonnegative wearing ease within the supported ranges."));
+        return fail(QCoreApplication::translate("BodiceDraft", "Enter positive lengths and nonnegative wearing ease within the supported ranges."));
 
     const bool wide = !skirt && options.sleeveStyle == SleeveStyle::Wide;
     const bool puff = !skirt && options.sleeveStyle == SleeveStyle::Puff;
@@ -141,7 +142,7 @@ static std::optional<PatternDocument> draftBodiceBlock(const BodiceMeasurements&
         || ((wide || puff) && !inRange(options.extraWidth, 10, 500))
         || (puff && (!inRange(options.crownRise, 5, 150) || !inRange(options.gatherPerCapSection, 0, 200)
                      || m.capHeight + options.crownRise + 20 >= m.sleeveLength)))
-        return fail(QStringLiteral("Check collar, sleeve and waist dart settings."));
+        return fail(QCoreApplication::translate("BodiceDraft", "Check collar, sleeve and waist dart settings."));
 
     const double chest = (m.bust + m.bustEase) / 4;
     const double suppression = chest - (m.waist + m.waistEase) / 4;
@@ -151,7 +152,7 @@ static std::optional<PatternDocument> draftBodiceBlock(const BodiceMeasurements&
         || m.neckWidth + m.shoulderRun >= chest - 10
         || m.bodiceLength <= m.armholeDepth + m.dartLength
         || (!skirt && (m.capHeight + 20 >= m.sleeveLength || m.cuff > m.upperArm + m.upperArmEase)))
-        return fail(QStringLiteral("These measurements are outside this block's drafting range. Check the shoulder, "
+        return fail(QCoreApplication::translate("BodiceDraft", "These measurements are outside this block's drafting range. Check the shoulder, "
                                    "waist suppression, dart length and vertical proportions."));
 
     ParametricDraft draft{
@@ -299,7 +300,7 @@ static std::optional<PatternDocument> draftBodiceBlock(const BodiceMeasurements&
         }
     } else {
         if (!addSkirtDraft(draft, *skirt, m.waist, m.waistEase, QStringLiteral("bodice_length + 40")))
-            return fail(QStringLiteral("Check the skirt waist suppression, dart, hip depth and length."));
+            return fail(QCoreApplication::translate("BodiceDraft", "Check the skirt waist suppression, dart, hip depth and length."));
         document.pieces().append({
             {"Dress skirt front half (center fold)", 0, 1, {}, true, 90},
             {"Dress skirt back half (center fold)", 0, 1, {}, true, 90}
@@ -335,7 +336,7 @@ static std::optional<PatternDocument> draftBodiceBlock(const BodiceMeasurements&
     }
     for (qsizetype i = 0; i < document.pieces().size(); ++i) {
         if (analyzePiece(document, i).error != ContourError::None)
-            return fail(QStringLiteral("The measurements do not produce closed sewing contours."));
+            return fail(QCoreApplication::translate("BodiceDraft", "The measurements do not produce closed sewing contours."));
     }
     if (twoPiece && !document.addSeamLink({
             {"sleeve_front_join"}, {"sleeve_back_join"}, false, true, 0, 0.1, 2
@@ -393,13 +394,13 @@ bool addLinkedSleeve(PatternDocument& document, const QVector<qsizetype>& front,
     if (!(m.lengthMm > m.capRiseMm && m.lengthMm <= 3000 && m.capRiseMm >= 1
           && m.hemWidthMm >= 1 && m.hemWidthMm <= 1000 && m.frontEaseMm >= 0 && m.frontEaseMm <= 200
           && m.backEaseMm >= 0 && m.backEaseMm <= 200 && m.notchPairs >= 0 && m.notchPairs <= 20))
-        return fail(QStringLiteral("Check the sleeve length, cap height, hem width, ease and notch count."));
+        return fail(QCoreApplication::translate("BodiceDraft", "Check the sleeve length, cap height, hem width, ease and notch count."));
     if (front.size() > 16 || back.size() > 16)
-        return fail(QStringLiteral("Select up to 16 edges for each armhole."));
+        return fail(QCoreApplication::translate("BodiceDraft", "Select up to 16 edges for each armhole."));
     auto frontSeam = measureSeamSection(document, front);
     auto backSeam = measureSeamSection(document, back);
     if (!frontSeam || !backSeam || std::ranges::any_of(front, [&](qsizetype index) { return back.contains(index); }))
-        return fail(QStringLiteral("Select distinct open chains for the front and back armholes."));
+        return fail(QCoreApplication::translate("BodiceDraft", "Select distinct open chains for the front and back armholes."));
 
     auto draft = document.parametricDraft();
     QSet<QString> occupied;
@@ -436,7 +437,7 @@ bool addLinkedSleeve(PatternDocument& document, const QVector<qsizetype>& front,
         const bool pointGraded = std::ranges::any_of(document.production().rules,
             [piece](const auto& rule) { return rule.piece == piece; });
         if (piece < 0 || analyzePiece(document, piece).error != ContourError::None || (pointGraded && !m.twoPiece))
-            return fail(QStringLiteral("Each armhole must belong to a closed piece. Point grading needs the two-piece mode."));
+            return fail(QCoreApplication::translate("BodiceDraft", "Each armhole must belong to a closed piece. Point grading needs the two-piece mode."));
         bool measureProjected = pointGraded;
         SeamLink link;
         link.reverseFirst = section.edges.front().reversed;
@@ -449,7 +450,7 @@ bool addLinkedSleeve(PatternDocument& document, const QVector<qsizetype>& front,
             auto entity = document.entities()[entry.index];
             if (entity.draftName.isEmpty()) {
                 if (!m.twoPiece)
-                    return fail(QStringLiteral("Every armhole edge must have an original formula definition."));
+                    return fail(QCoreApplication::translate("BodiceDraft", "Every armhole edge must have an original formula definition."));
                 const auto id = prefix + side + QStringLiteral("_source_%1").arg(terms.size() + 1);
                 const auto addPoint = [&](const QString& suffix, QPointF point) {
                     const auto name = id + suffix;
@@ -465,7 +466,7 @@ bool addLinkedSleeve(PatternDocument& document, const QVector<qsizetype>& front,
                 candidate.replace(entry.index, entity);
             } else if (!definitions.contains(entity.draftName)) {
                 if (!m.twoPiece || !entity.draftName.startsWith(u'@'))
-                    return fail(QStringLiteral("The selected output cannot be tracked across sizes."));
+                    return fail(QCoreApplication::translate("BodiceDraft", "The selected output cannot be tracked across sizes."));
                 measureProjected = true;
             }
             terms.append(entity.draftName + ".len");
@@ -473,7 +474,7 @@ bool addLinkedSleeve(PatternDocument& document, const QVector<qsizetype>& front,
         }
         if (measureProjected) {
             if (!document.production().useDraftMeasurements && !document.production().sizes.isEmpty())
-                return fail(QStringLiteral("Enable formula evaluation to combine fitted sleeves with point grading."));
+                return fail(QCoreApplication::translate("BodiceDraft", "Enable formula evaluation to combine fitted sleeves with point grading."));
             link.gradedLengthMeasurement = prefix + side + "_source_length";
             draft.measurements.append({link.gradedLengthMeasurement, section.lengthMm});
             terms = {link.gradedLengthMeasurement};
@@ -572,12 +573,12 @@ bool addLinkedSleeve(PatternDocument& document, const QVector<qsizetype>& front,
         const auto sizeLabel = size.isEmpty() ? QStringLiteral("the base size") : size;
         if (report.checks.size() < links.size()
             || !std::ranges::all_of(report.checks.sliced(report.checks.size() - links.size()), &SeamLinkCheck::withinTolerance))
-            return fail(QStringLiteral("The sleeve sewing lines do not match in %1.").arg(sizeLabel));
+            return fail(QCoreApplication::translate("BodiceDraft", "The sleeve sewing lines do not match in %1.").arg(sizeLabel));
         if (m.twoPiece) {
             for (auto piece = firstPiece; piece < candidate.pieces().size(); ++piece) {
                 const auto geometry = analyzePiece(grade, piece);
                 if (geometry.error != ContourError::None || geometry.allowanceFailed)
-                    return fail(QStringLiteral("The sleeve panels or their cutting allowances are invalid in %1.").arg(sizeLabel));
+                    return fail(QCoreApplication::translate("BodiceDraft", "The sleeve panels or their cutting allowances are invalid in %1.").arg(sizeLabel));
             }
         }
     }

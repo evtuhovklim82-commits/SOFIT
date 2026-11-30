@@ -1,4 +1,5 @@
 #include "DxfImport.h"
+#include <QCoreApplication>
 
 #include <QFile>
 #include <QStringList>
@@ -326,9 +327,9 @@ std::optional<DxfDrawing> readDxf(const QString& path, QString& error) {
         return std::nullopt;
     };
     if (file.size() > 32 * 1024 * 1024)
-        return fail(QStringLiteral("DXF exceeds the 32 MiB import limit."));
+        return fail(QCoreApplication::translate("DxfImport", "DXF exceeds the 32 MiB import limit."));
     if (file.peek(22).startsWith("AutoCAD Binary DXF"))
-        return fail(QStringLiteral("Save the drawing as text (ASCII) DXF."));
+        return fail(QCoreApplication::translate("DxfImport", "Save the drawing as text (ASCII) DXF."));
     QTextStream input(&file);
     Groups groups;
     while (!input.atEnd()) {
@@ -336,13 +337,13 @@ std::optional<DxfDrawing> readDxf(const QString& path, QString& error) {
         const int code = input.readLine().trimmed().toInt(&ok);
         const QString raw = input.readLine();
         if (!ok || code < 0 || code > 1071 || raw.isNull() || raw.contains(QChar::Null))
-            return fail(QStringLiteral("Invalid DXF group at line %1.").arg(groups.size() * 2 + 1));
+            return fail(QCoreApplication::translate("DxfImport", "Invalid DXF group at line %1.").arg(groups.size() * 2 + 1));
         groups.append({code, raw.trimmed()});
         if (groups.size() > 500000)
-            return fail(QStringLiteral("DXF exceeds the 500,000 group import limit."));
+            return fail(QCoreApplication::translate("DxfImport", "DXF exceeds the 500,000 group import limit."));
     }
     if (input.status() != QTextStream::Ok || file.error() != QFileDevice::NoError)
-        return fail(QStringLiteral("Could not read the entire DXF."));
+        return fail(QCoreApplication::translate("DxfImport", "Could not read the entire DXF."));
     DxfDrawing result;
     QString section;
     bool sawEntities = false;
@@ -354,16 +355,16 @@ std::optional<DxfDrawing> readDxf(const QString& path, QString& error) {
             continue;
         if (group.code == 0 && group.value == "SECTION") {
             if (!section.isEmpty() || i == groups.size() || groups[i].code != 2 || groups[i].value.isEmpty())
-                return fail(QStringLiteral("Invalid DXF section."));
+                return fail(QCoreApplication::translate("DxfImport", "Invalid DXF section."));
             section = groups[i++].value;
             sawEntities |= section == "ENTITIES";
         } else if (group.code == 0 && group.value == "ENDSEC") {
             if (section.isEmpty())
-                return fail(QStringLiteral("Unexpected DXF ENDSEC."));
+                return fail(QCoreApplication::translate("DxfImport", "Unexpected DXF ENDSEC."));
             section.clear();
         } else if (group.code == 0 && group.value == "EOF") {
             if (!section.isEmpty() || i != groups.size())
-                return fail(QStringLiteral("Unexpected DXF EOF."));
+                return fail(QCoreApplication::translate("DxfImport", "Unexpected DXF EOF."));
             sawEof = true;
         } else if (section == "HEADER" && group.code == 9 && group.value == "$INSUNITS" &&
                    i < groups.size() && groups[i].code == 70) {
@@ -385,7 +386,7 @@ std::optional<DxfDrawing> readDxf(const QString& path, QString& error) {
                     vertices.append(fields());
                 }
                 if (i == groups.size() || groups[i].code != 0 || groups[i].value != "SEQEND")
-                    return fail(QStringLiteral("POLYLINE is missing SEQEND."));
+                    return fail(QCoreApplication::translate("DxfImport", "POLYLINE is missing SEQEND."));
                 ++i;
                 fields();
             }
@@ -395,17 +396,17 @@ std::optional<DxfDrawing> readDxf(const QString& path, QString& error) {
                 result.approximated += approximate;
                 entityCount += decoded.entities.size();
                 if (entityCount > 20000)
-                    return fail(QStringLiteral("DXF expands to more than 20,000 editable objects."));
+                    return fail(QCoreApplication::translate("DxfImport", "DXF expands to more than 20,000 editable objects."));
                 result.paths.append(std::move(decoded));
             } else {
                 ++result.skipped[group.value];
             }
         } else if (section.isEmpty() || section == "ENTITIES") {
-            return fail(QStringLiteral("Unexpected group outside a DXF entity or section."));
+            return fail(QCoreApplication::translate("DxfImport", "Unexpected group outside a DXF entity or section."));
         }
     }
     if (!sawEntities || !sawEof)
-        return fail(QStringLiteral("DXF requires an ENTITIES section and EOF."));
+        return fail(QCoreApplication::translate("DxfImport", "DXF requires an ENTITIES section and EOF."));
     identifyContours(result);
     error.clear();
     return result;

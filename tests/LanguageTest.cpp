@@ -1,0 +1,106 @@
+#include "Language.h"
+#include "MainWindow.h"
+
+#include <QApplication>
+#include <QLocale>
+#include <QDir>
+#include <QFile>
+#include <QRegularExpression>
+#include <QXmlStreamReader>
+#include <QMenuBar>
+#include <QSettings>
+#include <QTemporaryDir>
+
+namespace {
+bool completeCatalog(const QString& path) {
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return false;
+    QXmlStreamReader reader(&file);
+    const QRegularExpression placeholder(QStringLiteral("%L?[1-9][0-9]*"));
+    const auto placeholders = [&](const QString& text) {
+        QStringList result;
+        for (const auto& match : placeholder.globalMatch(text))
+            result.append(match.captured());
+        result.sort();
+        return result;
+    };
+    QString source;
+    qsizetype messages = 0;
+    while (!reader.atEnd()) {
+        reader.readNext();
+        if (!reader.isStartElement())
+            continue;
+        if (reader.name() == u"source")
+            source = reader.readElementText();
+        else if (reader.name() == u"translation") {
+            const auto type = reader.attributes().value(u"type");
+            if (type == u"unfinished")
+                return false;
+            const auto translated = reader.readElementText();
+            if (translated.isEmpty() || placeholders(translated) != placeholders(source))
+                return false;
+            ++messages;
+        }
+    }
+    return !reader.hasError() && messages > 1000;
+}
+}
+
+int main(int argc, char** argv) {
+    QApplication app(argc, argv);
+    if (argc != 2)
+        return 8;
+    const QDir catalogs(QString::fromLocal8Bit(argv[1]));
+    if (!completeCatalog(catalogs.filePath(QStringLiteral("sofit_en.ts")))
+        || !completeCatalog(catalogs.filePath(QStringLiteral("sofit_ru.ts"))))
+        return 9;
+    QTemporaryDir config;
+    if (!config.isValid())
+        return 1;
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, config.path());
+    app.setOrganizationName(QStringLiteral("SOFIT test"));
+    app.setApplicationName(QStringLiteral("Language test"));
+    const auto system = QLocale::system().language() == QLocale::Russian
+        ? QStringLiteral("ru") : QStringLiteral("en");
+    if (language::initial() != system)
+        return 2;
+
+    MainWindow window;
+    window.show();
+    const auto menuText = [&] { return window.menuBar()->actions().front()->text(); };
+    const auto toggle = [&](const QString& code) {
+        const auto* name = code == QStringLiteral("ru") ? "language-ru" : "language-en";
+        auto* action = window.findChild<QAction*>(QString::fromLatin1(name));
+        if (!action)
+            return false;
+        action->trigger();
+        app.processEvents();
+        QSettings settings;
+        settings.sync();
+        return action->isChecked() && language::current() == code
+            && language::initial() == code
+            && settings.value(QStringLiteral("interface/language")).toString() == code;
+    };
+    if (!toggle(QStringLiteral("ru")) || menuText() != QStringLiteral("&Файл"))
+        return 3;
+    if (QCoreApplication::translate("TemplateWizard", "Choose a template") != QStringLiteral("Выбор шаблона"))
+        return 4;
+    const QRegularExpression cyrillic(QStringLiteral("[А-Яа-яЁё]"));
+    for (const auto* action : window.menuBar()->actions()) {
+        if (!cyrillic.match(action->text()).hasMatch())
+            return 10;
+    }
+    if (!toggle(QStringLiteral("en")) || menuText() != QStringLiteral("&File"))
+        return 5;
+    for (const auto* action : window.menuBar()->actions()) {
+        if (cyrillic.match(action->text()).hasMatch())
+            return 11;
+    }
+    if (QCoreApplication::translate("MainWindow", "Разделить вытачку…") != QStringLiteral("Split Dart…"))
+        return 6;
+    if (!toggle(QStringLiteral("ru")) || menuText() != QStringLiteral("&Файл"))
+        return 7;
+    return 0;
+}

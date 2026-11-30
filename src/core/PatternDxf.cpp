@@ -1,4 +1,5 @@
 #include "PatternDxf.h"
+#include <QCoreApplication>
 #include "PieceMarkings.h"
 #include "Production.h"
 
@@ -121,7 +122,7 @@ bool exportPatternDxf(const QString& path, const PatternDocument& document,
                       const QVector<bool>& visibility, const QVector<PieceGeometry>& geometry,
                       QString& error) {
     if (visibility.size() != document.entities().size() || geometry.size() != document.pieces().size()) {
-        error = QStringLiteral("Export geometry does not match the document.");
+        error = QCoreApplication::translate("PatternDxf", "Export geometry does not match the document.");
         return false;
     }
     QSaveFile file(path);
@@ -204,7 +205,7 @@ bool exportPatternDxf(const QString& path, const PatternDocument& document,
         const auto marks = buildPieceMarkings(document.pieces()[i], geometry[i],
                                               document.layerVisible(Layer::Allowance));
         if (marks.invalidAnchoredSymbols) {
-            error = QStringLiteral("An edge symbol lies outside its sewing or cutting contour.");
+            error = QCoreApplication::translate("PatternDxf", "An edge symbol lies outside its sewing or cutting contour.");
             return false;
         }
         for (const auto& symbol : marks.anchoredSymbols)
@@ -237,7 +238,7 @@ bool exportFabricDxf(const QString& path, const PatternDocument& document,
     const auto report = cuttingReport(document, data);
     const auto& usage = report.usage;
     if (!report.canExport(data.fabricWidth)) {
-        error = QStringLiteral("The fabric layout must contain valid copies within the fabric and meet overlap, clearance, flaw, repeat, orientation and fold checks.");
+        error = QCoreApplication::translate("PatternDxf", "The fabric layout must contain valid copies within the fabric and meet overlap, clearance, flaw, repeat, orientation and fold checks.");
         return false;
     }
     QSaveFile file(path);
@@ -265,7 +266,7 @@ bool exportFabricDxf(const QString& path, const PatternDocument& document,
         const bool onFold = !geometry.fold.isNull();
         auto outline = onFold ? openFoldContour(geometry.cut, geometry.fold) : geometry.cut;
         if (outline.size() < 3) {
-            error = QStringLiteral("Could not separate a cutting contour from its fold line.");
+            error = QCoreApplication::translate("PatternDxf", "Could not separate a cutting contour from its fold line.");
             return false;
         }
         if (!onFold && outline.front() == outline.back())
@@ -274,14 +275,14 @@ bool exportFabricDxf(const QString& path, const PatternDocument& document,
         dxf.lines("NOTCH", geometry.notches.translated(placement.position));
         for (const auto& symbol : geometry.symbols) {
             if (!symbolFitsContour(symbol, geometry.cut)) {
-                error = QStringLiteral("A production symbol is outside its cutting contour.");
+                error = QCoreApplication::translate("PatternDxf", "A production symbol is outside its cutting contour.");
                 return false;
             }
             dxf.symbol(symbol.translated(placement.position));
         }
         for (const auto& point : geometry.drillPoints) {
             if (!geometry.cut.containsPoint(point, Qt::OddEvenFill)) {
-                error = QStringLiteral("A drill point is outside its cutting contour.");
+                error = QCoreApplication::translate("PatternDxf", "A drill point is outside its cutting contour.");
                 return false;
             }
             dxf.entity("POINT", drillLayer, "AcDbPoint");

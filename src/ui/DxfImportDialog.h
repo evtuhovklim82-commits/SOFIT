@@ -11,6 +11,7 @@ class QListWidget;
 class QPushButton;
 
 class DxfImportDialog final : public QDialog {
+    Q_OBJECT
 public:
     explicit DxfImportDialog(const opc::DxfDrawing& drawing, QWidget* parent = nullptr);
     QSet<QString> selectedLayers() const;

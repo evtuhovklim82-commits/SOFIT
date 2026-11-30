@@ -1,4 +1,5 @@
 #include "FittingBlocks.h"
+#include <QCoreApplication>
 
 #include "PieceGeometry.h"
 #include "Production.h"
@@ -22,7 +23,7 @@ std::optional<PatternDocument> draftTrousers(const TrouserMeasurements& m, QStri
     const std::array ease{m.waistEase, m.hipEase};
     if (!std::ranges::all_of(lengths, [](double v) { return std::isfinite(v) && v > 0 && v <= 3000; })
         || !std::ranges::all_of(ease, [](double v) { return std::isfinite(v) && v >= 0 && v <= 500; }))
-        return fail(QStringLiteral("Enter positive lengths and nonnegative wearing ease within the supported ranges."));
+        return fail(QCoreApplication::translate("FittingBlocks", "Enter positive lengths and nonnegative wearing ease within the supported ranges."));
 
     const double hip = (m.hip + m.hipEase) / 4;
     const double suppression = hip - (m.waist + m.waistEase) / 4;
@@ -31,7 +32,7 @@ std::optional<PatternDocument> draftTrousers(const TrouserMeasurements& m, QStri
         || m.rise + 30 >= m.kneeDepth || m.kneeDepth + 30 >= m.length
         || std::min(m.knee, m.hem) <= hip * 0.14
         || std::max(m.knee, m.hem) > hip * 2.5)
-        return fail(QStringLiteral("Check the waist suppression, dart, vertical levels and leg widths."));
+        return fail(QCoreApplication::translate("FittingBlocks", "Check the waist suppression, dart, vertical levels and leg widths."));
 
     ParametricDraft draft{
         {{"waist", m.waist}, {"hip", m.hip}, {"waist_ease", m.waistEase}, {"hip_ease", m.hipEase},
@@ -107,7 +108,7 @@ std::optional<PatternDocument> draftTrousers(const TrouserMeasurements& m, QStri
         document.replace(i, entity);
     }
     if (!checkFittingBlock(document).invalidPieces.isEmpty())
-        return fail(QStringLiteral("The measurements do not produce two closed trouser contours."));
+        return fail(QCoreApplication::translate("FittingBlocks", "The measurements do not produce two closed trouser contours."));
     return document;
 }
 

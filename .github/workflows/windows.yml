@@ -66,6 +66,22 @@ jobs:
             throw 'Windows GUI workflow timed out'
           }
           exit $process.ExitCode
+      - name: Check both interface languages at 100%, 125%, 150% and 200%
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: windows
+        run: |
+          $test = (Resolve-Path build/Release/sofit_language_tests.exe).Path
+          $catalogs = (Resolve-Path translations).Path
+          foreach ($scale in @('1.0', '1.25', '1.5', '2.0')) {
+            $env:QT_SCALE_FACTOR = $scale
+            $process = Start-Process -FilePath $test -ArgumentList ('"' + $catalogs + '"') -NoNewWindow -PassThru
+            if (!$process.WaitForExit(30000)) {
+              $process.Kill()
+              throw "Language test timed out at scale $scale"
+            }
+            if ($process.ExitCode -ne 0) { throw "Language test failed at scale ${scale}: $($process.ExitCode)" }
+          }
       - name: Bundle Qt runtime
         shell: pwsh
         run: |
@@ -132,23 +148,30 @@ jobs:
           }
           $app = Join-Path $env:RUNNER_TEMP 'SOFIT Installed'
           $setup = (Resolve-Path dist/SOFIT-Windows-x64-Setup.exe).Path
-          Run-Checked $setup @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=`"$app`"", '/TASKS=associate,desktopicon')
-          $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'SOFIT.lnk'
-          $desktop = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'SOFIT.lnk'
-          foreach ($link in @($shortcut, $desktop)) {
-            if (!(Test-Path $link)) { throw "Missing shortcut $link" }
-          }
-          $key = 'HKCU:/Software/Classes/SOFIT.Pattern/shell/open/command'
-          $expected = '"{0}" "%1"' -f (Join-Path $app 'SOFIT.exe')
-          if ((Get-Item $key).GetValue('') -ne $expected) { throw 'Invalid .sofit shell command' }
-          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
-          Remove-Item Env:QT_PLUGIN_PATH, Env:QT_QPA_PLATFORM_PLUGIN_PATH -ErrorAction SilentlyContinue
-          $env:QT_QPA_PLATFORM = 'windows'
-          $project = Join-Path $app 'examples/linked-trousers-v14.sofit'
-          Run-Checked (Join-Path $app 'SOFIT.exe') @('--packaging-smoke', ('"' + $project + '"'))
-          Run-Checked (Join-Path $app 'unins000.exe') @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')
-          foreach ($path in @((Join-Path $app 'SOFIT.exe'), $shortcut, $desktop, $key)) {
-            if (Test-Path $path) { throw "Uninstall left $path" }
+          foreach ($language in @('english', 'russian')) {
+            Run-Checked $setup @("/LANG=$language", '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=`"$app`"", '/TASKS=associate,desktopicon')
+            $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'SOFIT.lnk'
+            $desktop = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'SOFIT.lnk'
+            foreach ($link in @($shortcut, $desktop)) {
+              if (!(Test-Path $link)) { throw "Missing shortcut $link" }
+            }
+            $key = 'HKCU:/Software/Classes/SOFIT.Pattern/shell/open/command'
+            $association = 'HKCU:/Software/Classes/SOFIT.Pattern'
+            $expectedType = if ($language -eq 'russian') { 'Лекала SOFIT' } else { 'SOFIT pattern' }
+            if ((Get-Item $association).GetValue('') -ne $expectedType) { throw "Wrong file type label for $language" }
+            $expected = '"{0}" "%1"' -f (Join-Path $app 'SOFIT.exe')
+            if ((Get-Item $key).GetValue('') -ne $expected) { throw 'Invalid .sofit shell command' }
+            $fullPath = $env:PATH
+            $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+            Remove-Item Env:QT_PLUGIN_PATH, Env:QT_QPA_PLATFORM_PLUGIN_PATH -ErrorAction SilentlyContinue
+            $env:QT_QPA_PLATFORM = 'windows'
+            $project = Join-Path $app 'examples/linked-trousers-v14.sofit'
+            Run-Checked (Join-Path $app 'SOFIT.exe') @('--packaging-smoke', ('"' + $project + '"'))
+            Run-Checked (Join-Path $app 'unins000.exe') @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')
+            foreach ($path in @((Join-Path $app 'SOFIT.exe'), $shortcut, $desktop, $key)) {
+              if (Test-Path $path) { throw "Uninstall left $path" }
+            }
+            $env:PATH = $fullPath
           }
       - uses: actions/upload-artifact@v4
         with:
