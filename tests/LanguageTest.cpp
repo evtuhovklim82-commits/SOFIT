@@ -39,7 +39,7 @@ bool completeCatalog(const QString& path) {
         if (reader.name() == u"source")
             source = reader.readElementText();
         else if (reader.name() == u"translation") {
-            const auto type = reader.attributes().value(u"type");
+            const auto type = reader.attributes().value(QLatin1StringView("type"));
             if (type == u"unfinished")
                 return false;
             const auto translated = reader.readElementText();
