@@ -5,6 +5,8 @@
 #include <QLocale>
 #include <QDir>
 #include <QDialog>
+#include <QDialogButtonBox>
+#include <QPushButton>
 #include <QScreen>
 #include <QTimer>
 #include <QFile>
@@ -51,6 +53,7 @@ bool completeCatalog(const QString& path) {
 }
 
 int main(int argc, char** argv) {
+    QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
     QApplication app(argc, argv);
     if (argc != 2)
         return 8;
@@ -89,6 +92,10 @@ int main(int argc, char** argv) {
     QString projectError;
     if (!window.openProject(catalogs.filePath(QStringLiteral("../examples/graded-skirt-v14.sofit")), &projectError))
         return 12;
+    const auto cancelCaption = [] {
+        const QDialogButtonBox buttons(QDialogButtonBox::Cancel);
+        return buttons.button(QDialogButtonBox::Cancel)->text().remove(u'&');
+    };
     const auto fittedMarker = [&] {
         const auto title = QCoreApplication::translate("ProductionDialogs", "Fabric Layout");
         const auto name = QCoreApplication::translate("MainWindow", "Fabric Layout…");
@@ -112,7 +119,8 @@ int main(int argc, char** argv) {
     };
     if (!toggle(QStringLiteral("ru")) || menuText() != QStringLiteral("&Файл") || !fittedMarker())
         return 3;
-    if (QCoreApplication::translate("TemplateWizard", "Choose a template") != QStringLiteral("Выбор шаблона"))
+    if (cancelCaption() != QStringLiteral("Отмена")
+        || QCoreApplication::translate("TemplateWizard", "Choose a template") != QStringLiteral("Выбор шаблона"))
         return 4;
     const QRegularExpression cyrillic(QStringLiteral("[А-Яа-яЁё]"));
     for (const auto* action : window.menuBar()->actions()) {
@@ -125,7 +133,8 @@ int main(int argc, char** argv) {
         if (cyrillic.match(action->text()).hasMatch())
             return 11;
     }
-    if (QCoreApplication::translate("MainWindow", "Разделить вытачку…") != QStringLiteral("Split Dart…"))
+    if (cancelCaption() != QStringLiteral("Cancel")
+        || QCoreApplication::translate("MainWindow", "Разделить вытачку…") != QStringLiteral("Split Dart…"))
         return 6;
     if (!toggle(QStringLiteral("ru")) || menuText() != QStringLiteral("&Файл"))
         return 7;

@@ -70,6 +70,8 @@ int productionReport(const opc::PatternDocument& document, const QString& destin
 }
 
 int main(int argc, char** argv) {
+    // Native file dialogs follow the desktop language, rather than SOFIT's.
+    QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
     QApplication app(argc,argv);
     app.setApplicationName("SOFIT");
     app.setApplicationVersion(QStringLiteral(SOFIT_VERSION));
