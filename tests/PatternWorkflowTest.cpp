@@ -9,6 +9,7 @@
 
 #include <QApplication>
 #include <QEventLoop>
+#include <QThread>
 #include <QCheckBox>
 #include <QClipboard>
 #include <QComboBox>
@@ -2921,8 +2922,17 @@ int main(int argc, char** argv) {
     }
     check(revised.setParametricDraft(nextDraft, &updateError), qPrintable(updateError));
     action(fromLibrary, autoLabel).trigger();
-    check(revised.save(libraryPath),
-          "Replace the tracked source atomically while synchronization is enabled");
+    bool replaced = revised.save(libraryPath, &updateError);
+#ifdef Q_OS_WIN
+    // Windows can briefly deny replacement while the previous revision is
+    // being inspected. Keep QSaveFile's atomic replacement and retry the fixture.
+    for (int retry = 0; !replaced && retry < 30; ++retry) {
+        QThread::msleep(50);
+        replaced = revised.save(libraryPath, &updateError);
+    }
+#endif
+    check(replaced, qPrintable(QStringLiteral("Replace the tracked source atomically while synchronization is enabled: ")
+                              + updateError));
     QEventLoop synchronization;
     auto& undoSync = action(fromLibrary, QStringLiteral("Undo ") + updateLabel);
     QObject::connect(&undoSync, &QAction::changed, &synchronization, [&] {
