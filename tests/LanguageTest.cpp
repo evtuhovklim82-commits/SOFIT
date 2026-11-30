@@ -4,6 +4,9 @@
 #include <QApplication>
 #include <QLocale>
 #include <QDir>
+#include <QDialog>
+#include <QScreen>
+#include <QTimer>
 #include <QFile>
 #include <QRegularExpression>
 #include <QXmlStreamReader>
@@ -83,7 +86,31 @@ int main(int argc, char** argv) {
             && language::initial() == code
             && settings.value(QStringLiteral("interface/language")).toString() == code;
     };
-    if (!toggle(QStringLiteral("ru")) || menuText() != QStringLiteral("&Файл"))
+    QString projectError;
+    if (!window.openProject(catalogs.filePath(QStringLiteral("../examples/graded-skirt-v14.sofit")), &projectError))
+        return 12;
+    const auto fittedMarker = [&] {
+        const auto title = QCoreApplication::translate("ProductionDialogs", "Fabric Layout");
+        const auto name = QCoreApplication::translate("MainWindow", "Fabric Layout…");
+        for (auto* action : window.findChildren<QAction*>()) {
+            if (action->text() != name)
+                continue;
+            bool fits = false;
+            QTimer::singleShot(0, &window, [&] {
+                auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+                if (!dialog)
+                    return;
+                const auto room = dialog->screen()->availableGeometry().size();
+                fits = dialog->windowTitle() == title
+                    && dialog->width() <= room.width() && dialog->height() <= room.height();
+                dialog->reject();
+            });
+            action->trigger();
+            return fits;
+        }
+        return false;
+    };
+    if (!toggle(QStringLiteral("ru")) || menuText() != QStringLiteral("&Файл") || !fittedMarker())
         return 3;
     if (QCoreApplication::translate("TemplateWizard", "Choose a template") != QStringLiteral("Выбор шаблона"))
         return 4;
@@ -92,7 +119,7 @@ int main(int argc, char** argv) {
         if (!cyrillic.match(action->text()).hasMatch())
             return 10;
     }
-    if (!toggle(QStringLiteral("en")) || menuText() != QStringLiteral("&File"))
+    if (!toggle(QStringLiteral("en")) || menuText() != QStringLiteral("&File") || !fittedMarker())
         return 5;
     for (const auto* action : window.menuBar()->actions()) {
         if (cyrillic.match(action->text()).hasMatch())

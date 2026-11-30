@@ -40,6 +40,7 @@ add_library(sofit_widgets STATIC
     src/ui/TemplateWizard.cpp
     src/ui/Workflow.cpp
     src/ui/Language.cpp
+    src/ui/DialogLayout.cpp
     src/ui/MainWindow.cpp
     src/ui/DxfImportDialog.cpp
     src/ui/ProductionDialogs.cpp

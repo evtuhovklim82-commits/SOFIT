@@ -1,4 +1,5 @@
 #include "ProductionDialogs.h"
+#include "DialogLayout.h"
 #include "Language.h"
 #include "ChildSizeTables.h"
 #include "VerifiedChildMeasures.h"
@@ -156,7 +157,7 @@ std::optional<QVector<QRectF>> editFabricFlaws(QWidget* parent, const QVector<QR
         }
         dialog.accept();
     });
-    return dialog.exec() == QDialog::Accepted ? std::optional(std::move(result)) : std::nullopt;
+    return execFittedDialog(dialog) == QDialog::Accepted ? std::optional(std::move(result)) : std::nullopt;
 }
 
 class PlacementItem : public QGraphicsPolygonItem {
@@ -570,7 +571,7 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
         form.addRow(&buttons);
         QObject::connect(&buttons, &QDialogButtonBox::accepted, &reference, &QDialog::accept);
         QObject::connect(&buttons, &QDialogButtonBox::rejected, &reference, &QDialog::reject);
-        if (reference.exec() != QDialog::Accepted)
+        if (execFittedDialog(reference) != QDialog::Accepted)
             return;
         const int statureCm = height.currentData().toInt();
         const int bustCm = bust.currentData().toInt();
@@ -702,7 +703,7 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
         resultLayout.addWidget(&close);
         QObject::connect(&close, &QDialogButtonBox::rejected, &result, &QDialog::reject);
         result.resize(620, 380);
-        result.exec();
+        execFittedDialog(result);
     });
     QObject::connect(library, &QPushButton::clicked, &dialog, [=, &dialog] {
         QSettings settings;
@@ -748,7 +749,7 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
         });
         QObject::connect(&close, &QDialogButtonBox::rejected, &catalog, &QDialog::reject);
         refresh();
-        catalog.exec();
+        execFittedDialog(catalog);
     });
     auto* rulesHint = new QLabel(QCoreApplication::translate("ProductionDialogs", "Enter the target size and choose a point on the base piece. Enter X and Y offsets in mm. Offsets are added after formulas are recalculated, using the selected base point as the reference. Positive Y moves down. Coincident base points on the same piece share the offset."));
     rulesHint->setWordWrap(true);
@@ -915,7 +916,7 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
                 addRule({sizeName, pieceIndex, point, {x.value(), y.value()}}, true);
             group.accept();
         });
-        group.exec();
+        execFittedDialog(group);
     });
 
     auto* interpolate = new QPushButton(QCoreApplication::translate("ProductionDialogs", "Добавить промежуточный размер…"));
@@ -1147,7 +1148,7 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
             }
             interpolation.accept();
         });
-        interpolation.exec();
+        execFittedDialog(interpolation);
     };
     QObject::connect(interpolate, &QPushButton::clicked, &dialog, [&] { interpolateSize(interpolate, false); });
     QObject::connect(grid, &QPushButton::clicked, &dialog, [&] { interpolateSize(grid, true); });
@@ -1205,7 +1206,7 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
         }
         dialog.accept();
     });
-    if (dialog.exec() == QDialog::Accepted)
+    if (execFittedDialog(dialog) == QDialog::Accepted)
         return result;
     return std::nullopt;
 }
@@ -1771,7 +1772,7 @@ std::optional<opc::ProductionData> editFabricLayout(QWidget* parent, const opc::
         auto* close = new QDialogButtonBox(QDialogButtonBox::Close);
         reportLayout.addWidget(close);
         QObject::connect(close, &QDialogButtonBox::rejected, &reportDialog, &QDialog::reject);
-        reportDialog.exec();
+        execFittedDialog(reportDialog);
     });
     QObject::connect(automatic, &QPushButton::clicked, &dialog, [&] {
         QElapsedTimer timer;
@@ -1830,7 +1831,7 @@ std::optional<opc::ProductionData> editFabricLayout(QWidget* parent, const opc::
     QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     rebuild();
     QTimer::singleShot(0, &dialog, fitFabric);
-    const bool accepted = dialog.exec() == QDialog::Accepted;
+    const bool accepted = execFittedDialog(dialog) == QDialog::Accepted;
     QObject::disconnect(&scene, nullptr, &dialog, nullptr);
     view->setScene(nullptr);
     return accepted ? std::optional(std::move(data)) : std::nullopt;
@@ -1963,7 +1964,7 @@ std::optional<JointOrderResources> editJointOrderResources(QWidget* parent, int 
             QMessageBox::warning(&dialog, dialog.windowTitle(), QCoreApplication::translate("ProductionDialogs", "Проверьте строки станков и рулонов. Рабочие окна должны идти по порядку без пересечений."));
     });
     dialog.resize(660, 390);
-    if (dialog.exec() != QDialog::Accepted)
+    if (execFittedDialog(dialog) != QDialog::Accepted)
         return std::nullopt;
     return resources;
 }
@@ -2180,7 +2181,7 @@ void editMaterialOrder(QWidget* parent, const opc::PatternDocument& document, co
     });
     QObject::connect(&buttons, &QDialogButtonBox::rejected, &assignment, &QDialog::reject);
     assignment.resize(650, 420);
-    if (assignment.exec() != QDialog::Accepted)
+    if (execFittedDialog(assignment) != QDialog::Accepted)
         return;
 
     QVector<LayKey> savedAssignments(assignments.size());
@@ -2631,7 +2632,7 @@ void planMaterialOrder(QWidget* parent, const opc::PatternDocument& document) {
         materialLayout.addWidget(&materialButtons);
         QObject::connect(&materialButtons, &QDialogButtonBox::accepted, &materials, &QDialog::accept);
         QObject::connect(&materialButtons, &QDialogButtonBox::rejected, &materials, &QDialog::reject);
-        if (materials.exec() != QDialog::Accepted)
+        if (execFittedDialog(materials) != QDialog::Accepted)
             return false;
         QMap<QString, QSet<qsizetype>> partsByMaterial;
         for (qsizetype i = 0; i < names.size(); ++i) {
@@ -2938,7 +2939,7 @@ void planMaterialOrder(QWidget* parent, const opc::PatternDocument& document) {
         dialog.accept();
     });
     dialog.resize(460, 380);
-    if (dialog.exec() != QDialog::Accepted)
+    if (execFittedDialog(dialog) != QDialog::Accepted)
         return;
 
     if (strategy.currentIndex() >= 3) {

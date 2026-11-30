@@ -1,4 +1,5 @@
 #include "Workflow.h"
+#include "DialogLayout.h"
 
 #include <QAction>
 #include <QCoreApplication>
@@ -99,7 +100,7 @@ void showGuide(QMainWindow& window) {
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
     QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     layout->addWidget(buttons);
-    dialog.exec();
+    execFittedDialog(dialog);
 }
 }
 
@@ -229,6 +230,6 @@ void installWorkflow(QMainWindow& window, const std::array<QMenu*, 5>& stages, Q
                 shortcuts[i].action->setShortcut(editors[i]->keySequence());
             dialog.accept();
         });
-        dialog.exec();
+        execFittedDialog(dialog);
     });
 }

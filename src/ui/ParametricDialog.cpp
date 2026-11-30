@@ -1,4 +1,5 @@
 #include "ParametricDialog.h"
+#include "DialogLayout.h"
 
 #include <QAbstractItemModel>
 #include <QCoreApplication>
@@ -165,6 +166,6 @@ std::optional<opc::PatternDocument> editParametricDraft(QWidget* parent, const o
         QObject::connect(table, &QTableWidget::itemChanged, feedback, &QWidget::hide);
         QObject::connect(table->model(), &QAbstractItemModel::rowsRemoved, feedback, &QWidget::hide);
     }
-    dialog.exec();
+    execFittedDialog(dialog);
     return result;
 }

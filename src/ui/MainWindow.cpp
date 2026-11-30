@@ -1,4 +1,5 @@
 #include "MainWindow.h"
+#include "DialogLayout.h"
 #include "Language.h"
 #include <QEvent>
 #include <QScreen>
@@ -433,7 +434,7 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
         form.addRow(&buttons);
         connect(&buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
         connect(&buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-        if (dialog.exec() != QDialog::Accepted)
+        if (execFittedDialog(dialog) != QDialog::Accepted)
             return;
         auto info = current;
         info.styleCode = code.text();
@@ -468,7 +469,7 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
         form.addRow(&buttons);
         connect(&buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
         connect(&buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-        if (dialog.exec() != QDialog::Accepted)
+        if (execFittedDialog(dialog) != QDialog::Accepted)
             return;
         info.reportTitle = title.text().trimmed();
         info.billOfMaterials = materials.toPlainText();
@@ -547,7 +548,7 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
             }
             dialog.accept();
         });
-        if (dialog.exec() == QDialog::Accepted && measurements != doc_.productInformation().finishedMeasurements) {
+        if (execFittedDialog(dialog) == QDialog::Accepted && measurements != doc_.productInformation().finishedMeasurements) {
             auto updated = doc_;
             updated.productInformation().finishedMeasurements = std::move(measurements);
             undo_.push(new PatternCommand(doc_, std::move(updated), tr("Edit Finished Measurements"), nullptr));
@@ -637,7 +638,7 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
         form.addRow(&buttons);
         connect(&buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
         connect(&buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-        if (dialog.exec() != QDialog::Accepted)
+        if (execFittedDialog(dialog) != QDialog::Accepted)
             return;
         const QPointF offset(x.value(), y.value());
         const auto start = (reverse.isChecked() ? source.b : source.a) + offset;
@@ -792,7 +793,7 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
             applyPatternEdit(std::move(candidate), title, true);
             dialog.accept();
         });
-        dialog.exec();
+        execFittedDialog(dialog);
     });
     modeling->addAction(tr("Draft Stand from Neckline…"), this, [this] {
         const auto title = tr("Draft Stand from Neckline");
@@ -831,7 +832,7 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
             view_->fitDrawing();
             dialog.accept();
         });
-        dialog.exec();
+        execFittedDialog(dialog);
     });
     modeling->addAction(tr("Draft Sleeve from Armholes…"), this, [this] {
         const auto title = tr("Draft Sleeve from Armholes");
@@ -908,7 +909,7 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
             view_->fitDrawing();
             dialog.accept();
         });
-        dialog.exec();
+        execFittedDialog(dialog);
     });
     modeling->addAction(tr("Draft Pocket Bag from Seam…"), this, [this] {
         const auto title = tr("Draft Pocket Bag from Seam");
@@ -943,7 +944,7 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
             view_->fitDrawing();
             dialog.accept();
         });
-        dialog.exec();
+        execFittedDialog(dialog);
     });
     modeling->addAction(tr("Shape Silhouette…"), this, &MainWindow::shapeSilhouette);
     auto* constructionTreeAction = modeling->addAction(tr("Construction Tree…"), this, &MainWindow::showModelingHistory);
@@ -1053,7 +1054,7 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
         connect(&sizes, &QComboBox::currentIndexChanged, &dialog, showSize);
         dialog.resize(680, 550);
         QMetaObject::invokeMethod(&dialog, showSize, Qt::QueuedConnection);
-        dialog.exec();
+        execFittedDialog(dialog);
     });
     library->addAction(tr("New Pattern from Library…"), this, [this] {
         QSettings settings;
@@ -1151,7 +1152,7 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
             dialog.accept();
         });
         dialog.resize(580, 420);
-        dialog.exec();
+        execFittedDialog(dialog);
     });
     library->addAction(QCoreApplication::translate("MainWindow", "Обновить экземпляр конструкции…"), this, [this] {
         const auto title = QCoreApplication::translate("MainWindow", "Обновление экземпляра конструкции");
@@ -1432,7 +1433,7 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
         connect(capEase, &QDoubleSpinBox::valueChanged, &dialog, refresh);
         refresh();
         dialog.resize(680, 340);
-        dialog.exec();
+        execFittedDialog(dialog);
     });
 
     seams->addAction(tr("Match Selected Seam Sections…"), this, [this] { matchSeams(selectedObjects()); });
@@ -2175,7 +2176,7 @@ void MainWindow::matchSeams(const QVector<qsizetype>& indices, bool reverseSecon
         showModelingHistory();
     });
     refresh();
-    dialog.exec();
+    execFittedDialog(dialog);
 }
 
 void MainWindow::editEdgeAllowance(const QVector<qsizetype>& indices, QWidget* parent) {
@@ -2230,7 +2231,7 @@ void MainWindow::editEdgeAllowance(const QVector<qsizetype>& indices, QWidget* p
             applyPatternEdit(std::move(updated), tr("Edit Edge Allowances"));
         dialog.accept();
     });
-    dialog.exec();
+    execFittedDialog(dialog);
 }
 
 void MainWindow::clearEdgeNotches() {
@@ -2510,7 +2511,7 @@ void MainWindow::diagnoseGradedPieces(const QVector<QAction*>& productionActions
                 applyPatternEdit(std::move(updated), symbols.windowTitle(), true);
                 symbols.accept();
             });
-            if (symbols.exec() == QDialog::Accepted)
+            if (execFittedDialog(symbols) == QDialog::Accepted)
                 refresh();
         });
     }
@@ -2533,7 +2534,7 @@ void MainWindow::diagnoseGradedPieces(const QVector<QAction*>& productionActions
             fields.addRow(&actions);
             connect(&actions, &QDialogButtonBox::accepted, &inherit, &QDialog::accept);
             connect(&actions, &QDialogButtonBox::rejected, &inherit, &QDialog::reject);
-            if (inherit.exec() != QDialog::Accepted)
+            if (execFittedDialog(inherit) != QDialog::Accepted)
                 return;
             auto updated = doc_;
             QString error;
@@ -2614,7 +2615,7 @@ void MainWindow::diagnoseGradedPieces(const QVector<QAction*>& productionActions
     connect(&sizes, &QComboBox::currentIndexChanged, &dialog, refresh);
     refresh();
     dialog.resize(680, 420);
-    dialog.exec();
+    execFittedDialog(dialog);
 }
 
 bool MainWindow::preparePieceForCutting(qsizetype piece, QWidget* parent) {
@@ -2988,7 +2989,7 @@ void MainWindow::managePieceAt(qsizetype piece, QWidget* parent) {
         dialog.accept();
     });
 
-    const int result = dialog.exec();
+    const int result = execFittedDialog(dialog);
     if (result == QDialog::Rejected)
         return;
     auto updated = doc_;
@@ -3234,7 +3235,7 @@ void MainWindow::shapeSilhouette() {
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     form->addRow(buttons);
-    if (dialog.exec() != QDialog::Accepted)
+    if (execFittedDialog(dialog) != QDialog::Accepted)
         return;
     if (doc_.isSizeCutPiece(piece)) {
         const double fractions[]{0.5, 0, 1};
@@ -3432,7 +3433,7 @@ void MainWindow::editSeamLink(qsizetype index) {
         }
         dialog.accept();
     });
-    dialog.exec();
+    execFittedDialog(dialog);
 }
 
 void MainWindow::rotateConstruction() {
@@ -3489,7 +3490,7 @@ void MainWindow::rotateConstruction() {
         undo_.push(new PatternCommand(doc_, std::move(updated), title, view_));
         dialog.accept();
     });
-    if (dialog.exec() == QDialog::Accepted)
+    if (execFittedDialog(dialog) == QDialog::Accepted)
         showModelingHistory();
 }
 
@@ -3582,7 +3583,7 @@ void MainWindow::editModelingStep(qsizetype index) {
         }
         dialog.accept();
     });
-    dialog.exec();
+    execFittedDialog(dialog);
 }
 
 void MainWindow::setModelingError(const QString& error) {
@@ -3842,7 +3843,7 @@ void MainWindow::drapePiece() {
         if (updated)
             dialog.accept();
     });
-    if (dialog.exec() == QDialog::Accepted)
+    if (execFittedDialog(dialog) == QDialog::Accepted)
         applyPatternEdit(std::move(*updated), title, true);
 }
 
@@ -4164,7 +4165,7 @@ void MainWindow::geometryDialog(qsizetype index) {
         }
         dialog.accept();
     });
-    dialog.exec();
+    execFittedDialog(dialog);
 }
 
 MainWindow::~MainWindow() {
@@ -4398,7 +4399,7 @@ void MainWindow::importDxf() {
         return;
     }
     DxfImportDialog dialog(*drawing, this);
-    if (dialog.exec() != QDialog::Accepted)
+    if (execFittedDialog(dialog) != QDialog::Accepted)
         return;
 
     auto updated = drawing->appendTo(doc_, dialog.selectedLayers(), dialog.millimetersPerUnit());
@@ -4427,7 +4428,7 @@ void MainWindow::exportDxf() {
         form.addRow(&buttons);
         connect(&buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
         connect(&buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-        if (dialog.exec() != QDialog::Accepted)
+        if (execFittedDialog(dialog) != QDialog::Accepted)
             return;
         targetSize = sizes.currentData().toString();
     }
@@ -4474,7 +4475,7 @@ void MainWindow::exportPdf() {
     form.addRow(&buttons);
     connect(&buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     connect(&buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    if (dialog.exec() != QDialog::Accepted)
+    if (execFittedDialog(dialog) != QDialog::Accepted)
         return;
 
     auto path = QFileDialog::getSaveFileName(this, tr("Export PDF for Printing"), {}, tr("PDF (*.pdf)"));
