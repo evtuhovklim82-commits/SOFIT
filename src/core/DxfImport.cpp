@@ -766,7 +766,7 @@ std::optional<PatternDocument> DxfDrawing::appendGradedTo(PatternDocument docume
             continue;
         if (!indices.contains(path.contour)) {
             indices.insert(path.contour, pieces.size());
-            pieces.append({path.contour, {}, {}});
+            pieces.append(BoundPiece{path.contour, {}, {}});
         }
         auto& piece = pieces[indices.value(path.contour)];
         piece.paths.insert(i);
