@@ -146,7 +146,7 @@ std::optional<ExchangeGradeTable> readExchangeGradeTable(const QString& path, QS
     return table;
 }
 
-bool writeExchangeGradeTable(const QString& path, const ExchangeGradeTable& table, QString& error) {
+bool writeExchangeGradeTable(const QString& path, const ExchangeGradeTable& table, QString& error, int decimals) {
     if (!valid(table)) {
         error = QCoreApplication::translate("GradeRuleExchange", "Invalid grade table, size names, or nonzero offsets for the sample size.");
         return false;
@@ -159,7 +159,7 @@ bool writeExchangeGradeTable(const QString& path, const ExchangeGradeTable& tabl
     QTextStream out(&file);
     out.setLocale(QLocale::c());
     out.setRealNumberNotation(QTextStream::FixedNotation);
-    out.setRealNumberPrecision(2);
+    out.setRealNumberPrecision(decimals);
     const auto now = QDateTime::currentDateTimeUtc();
     out << "ASTM/D13 Proposal 1 VERSION: 04\nAUTHOR: SOFIT\nCREATION DATE: " << now.date().toString("dd-MM-yyyy")
         << "\nCREATION TIME: " << now.time().toString("hh:mm")

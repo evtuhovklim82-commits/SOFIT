@@ -83,6 +83,8 @@ private:
     enum class DxfExport { Standard, Astm, Aama };
     void exportDxf(DxfExport format = DxfExport::Standard);
     void inspectGradeRules();
+    void importDxfWithRules();
+    void exportDxfWithRules();
     void createPiece();
     void assignPiece();
     void managePiece();

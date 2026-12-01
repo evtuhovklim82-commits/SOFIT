@@ -416,6 +416,8 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
     file->addAction(tr("Export &DXF…"), this, [this] { exportDxf(); });
     file->addAction(tr("Export ASTM DXF…"), this, [this] { exportDxf(DxfExport::Astm); });
     file->addAction(tr("Export AAMA DXF…"), this, [this] { exportDxf(DxfExport::Aama); });
+    file->addAction(tr("Import DXF + RUL…"), this, &MainWindow::importDxfWithRules);
+    file->addAction(tr("Export DXF + RUL…"), this, &MainWindow::exportDxfWithRules);
     file->addAction(tr("Inspect RUL Grade Rules…"), this, &MainWindow::inspectGradeRules);
     file->addAction(tr("Export &PDF for Printing…"), this, &MainWindow::exportPdf);
 
@@ -4406,12 +4408,76 @@ void MainWindow::importDxf() {
     if (execFittedDialog(dialog) != QDialog::Accepted)
         return;
 
-    auto updated = drawing->appendTo(doc_, dialog.selectedLayers(), dialog.millimetersPerUnit(), dialog.selectedSize());
+    auto updated = drawing->appendTo(doc_, dialog.selectedLayers(), dialog.millimetersPerUnit(), dialog.selectedSize(), dialog.restoreAllowances());
     if (updated.entities().size() == doc_.entities().size())
         return;
     view_->cancelDrawing();
     undo_.push(new PatternCommand(doc_, std::move(updated), tr("Import DXF"), view_));
     view_->fitDrawing();
+}
+
+void MainWindow::importDxfWithRules() {
+    const auto title = tr("Import DXF + RUL");
+    const auto path = QFileDialog::getOpenFileName(this, title, {}, tr("DXF (*.dxf)"));
+    if (path.isEmpty())
+        return;
+    QString error;
+    const auto drawing = opc::readDxf(path, error);
+    if (!drawing) {
+        QMessageBox::warning(this, title, error);
+        return;
+    }
+    const QFileInfo dxf(path);
+    auto companion = dxf.dir().filePath(dxf.completeBaseName() + QStringLiteral(".rul"));
+    if (!QFileInfo::exists(companion)) {
+        const auto upper = dxf.dir().filePath(dxf.completeBaseName() + QStringLiteral(".RUL"));
+        companion = QFileInfo::exists(upper) ? upper
+            : QFileDialog::getOpenFileName(this, title, dxf.absolutePath(), tr("Grade rules (*.rul *.RUL)"));
+    }
+    if (companion.isEmpty())
+        return;
+    const auto rules = opc::readExchangeGradeTable(companion, error);
+    if (!rules) {
+        QMessageBox::warning(this, title, error);
+        return;
+    }
+    qsizetype stationary = 0;
+    auto updated = drawing->appendGradedTo(doc_, *rules, stationary, error);
+    if (!updated) {
+        QMessageBox::warning(this, title, error);
+        return;
+    }
+    DxfImportDialog preview(*drawing, this, true);
+    if (execFittedDialog(preview) != QDialog::Accepted)
+        return;
+    if (QMessageBox::question(this, title,
+            tr("Sample size: %1. Sizes to import: %2. Points with no applicable rule remain fixed: %3. "
+               "Grading will be editable in SOFIT. Formulas and modeling history are not transferred.")
+                .arg(rules->sampleSize, rules->sizes.join(QStringLiteral(", "))).arg(stationary),
+            QMessageBox::Ok | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Ok)
+        return;
+    view_->cancelDrawing();
+    undo_.push(new PatternCommand(doc_, std::move(*updated), title, view_));
+    view_->fitDrawing();
+}
+
+void MainWindow::exportDxfWithRules() {
+    const auto title = tr("Export DXF + RUL");
+    if (QMessageBox::question(this, title,
+            tr("Export the base and all graded sizes as a DXF and RUL pair. Keep the SOFIT project to retain formulas, "
+               "seam links and layout. Notch shape and direction are taken from the base size."),
+            QMessageBox::Ok | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Ok)
+        return;
+    auto path = QFileDialog::getSaveFileName(this, title, {}, tr("DXF (*.dxf)"));
+    if (path.isEmpty())
+        return;
+    if (!path.endsWith(QStringLiteral(".dxf"), Qt::CaseInsensitive))
+        path += QStringLiteral(".dxf");
+    QString error;
+    if (!opc::exportGradedApparelDxf(path, doc_, error))
+        QMessageBox::warning(this, title, error);
+    else
+        statusBar()->showMessage(tr("DXF and RUL exported"), 3000);
 }
 
 void MainWindow::inspectGradeRules() {

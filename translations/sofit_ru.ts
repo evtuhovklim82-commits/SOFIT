@@ -425,6 +425,42 @@
             <source>No closed apparel piece boundaries could be imported.</source>
             <translation>Не удалось импортировать замкнутые контуры деталей.</translation>
         </message>
+        <message>
+            <source>DXF and RUL must identify the same sample size and grade table, and declare their units.</source>
+            <translation>В DXF и RUL должны совпадать базовый размер и таблица градации. Единицы измерения обязательны.</translation>
+        </message>
+        <message>
+            <source>The DXF has missing or invalid grade bindings or piece contours.</source>
+            <translation>В DXF отсутствуют или некорректны привязки градации либо контуры деталей.</translation>
+        </message>
+        <message>
+            <source>The DXF sample pieces could not be imported.</source>
+            <translation>Не удалось импортировать детали базового размера из DXF.</translation>
+        </message>
+        <message>
+            <source>Unresolved point, reference axis or RUL identifier %1 on piece %2.</source>
+            <translation>Не найдена точка, ось градации или правило RUL %1 у детали %2.</translation>
+        </message>
+        <message>
+            <source>Graded coordinates exceed the import limit.</source>
+            <translation>Координаты после градации выходят за допустимые пределы импорта.</translation>
+        </message>
+        <message>
+            <source>A shared DXF point has incompatible grade rules on piece %1.</source>
+            <translation>В общей точке DXF у детали %1 заданы несовместимые правила градации.</translation>
+        </message>
+        <message>
+            <source>No grade bindings refer to the sample pieces.</source>
+            <translation>У деталей базового размера отсутствуют привязки правил градации.</translation>
+        </message>
+        <message>
+            <source>The graded contour is invalid for piece %1, size %2.</source>
+            <translation>Некорректный контур после градации у детали %1, размер %2.</translation>
+        </message>
+        <message>
+            <source>Combined grading exceeds the import limit.</source>
+            <translation>Совместная градация превышает предел импорта.</translation>
+        </message>
     </context>
     <context>
         <name>DxfImportDialog</name>
@@ -499,12 +535,28 @@ Scaled coordinates exceed the import limit.</source>
             <translation>Размер</translation>
         </message>
         <message>
-            <source>The cutting outline becomes an editable piece. Sewing outlines, notches and internal lines import as construction geometry.</source>
-            <translation>Контур среза становится редактируемой деталью. Контуры швов, надсечки и внутренние линии импортируются как вспомогательные объекты.</translation>
+            <source>The cutting outline becomes an editable piece. Sewing outlines and marks remain separate unless a uniform allowance can be reconstructed.</source>
+            <translation>Контур среза становится редактируемой деталью. Контур шва и обозначения сохраняются отдельно, если равномерный припуск восстановить не удаётся.</translation>
         </message>
         <message>
             <source>Only the selected size is imported. Grade rules and parametric dependencies are not reconstructed.</source>
             <translation>Импортируется выбранный размер. Правила градации и параметрические зависимости не восстанавливаются.</translation>
+        </message>
+        <message>
+            <source>Reconstruct a uniform seam allowance when the contours match</source>
+            <translation>Восстанавливать равномерный припуск при совпадении контуров</translation>
+        </message>
+        <message>
+            <source>The preview shows the sample size. Import applies the entire RUL size range to the DXF sample pieces.</source>
+            <translation>В предпросмотре показан базовый размер. При импорте к базовым деталям DXF применяется весь размерный ряд RUL.</translation>
+        </message>
+        <message>
+            <source>Notch directions inferred from a unique boundary normal: %1.</source>
+            <translation>Направление надсечек восстановлено по однозначной нормали к контуру: %1.</translation>
+        </message>
+        <message>
+            <source>Shaped notches imported as editable strokes: %1.</source>
+            <translation>Фигурные надсечки импортированы в виде редактируемых штрихов: %1.</translation>
         </message>
     </context>
     <context>
@@ -3086,6 +3138,38 @@ Notches require closed pieces with valid cut outlines.</source>
             <source>Export AAMA DXF…</source>
             <translation>Экспорт AAMA DXF…</translation>
         </message>
+        <message>
+            <source>Import DXF + RUL…</source>
+            <translation>Импорт DXF + RUL…</translation>
+        </message>
+        <message>
+            <source>Export DXF + RUL…</source>
+            <translation>Экспорт DXF + RUL…</translation>
+        </message>
+        <message>
+            <source>Import DXF + RUL</source>
+            <translation>Импорт DXF + RUL</translation>
+        </message>
+        <message>
+            <source>Export DXF + RUL</source>
+            <translation>Экспорт DXF + RUL</translation>
+        </message>
+        <message>
+            <source>Grade rules (*.rul *.RUL)</source>
+            <translation>Правила градации (*.rul *.RUL)</translation>
+        </message>
+        <message>
+            <source>Sample size: %1. Sizes to import: %2. Points with no applicable rule remain fixed: %3. Grading will be editable in SOFIT. Formulas and modeling history are not transferred.</source>
+            <translation>Базовый размер — %1. Импортируемые размеры — %2. Число неподвижных точек без правила — %3. Градацию можно редактировать в SOFIT. Формулы и история моделирования при обмене теряются.</translation>
+        </message>
+        <message>
+            <source>Export the base and all graded sizes as a DXF and RUL pair. Keep the SOFIT project to retain formulas, seam links and layout. Notch shape and direction are taken from the base size.</source>
+            <translation>Экспорт базового и всех производных размеров в пару DXF и RUL. Сохраните проект SOFIT, чтобы сохранить формулы, шовные связи и раскладку. Форма и направление надсечек берутся из базового размера.</translation>
+        </message>
+        <message>
+            <source>DXF and RUL exported</source>
+            <translation>DXF и RUL экспортированы</translation>
+        </message>
     </context>
     <context>
         <name>ModelingHistory</name>
@@ -4275,6 +4359,34 @@ Notches require closed pieces with valid cut outlines.</source>
         <message>
             <source>Cannot place an export mark on the contour: %1.</source>
             <translation>Не удалось разместить обозначение на контуре: %1.</translation>
+        </message>
+        <message>
+            <source>Choose a new name. The DXF or RUL file already exists.</source>
+            <translation>Выберите новое имя. Файл DXF или RUL уже существует.</translation>
+        </message>
+        <message>
+            <source>DXF + RUL export requires between 1 and 99 graded sizes.</source>
+            <translation>Для экспорта DXF + RUL нужен размерный ряд от 1 до 99 производных размеров.</translation>
+        </message>
+        <message>
+            <source>Cannot match the contours of every piece across sizes.</source>
+            <translation>Не удалось сопоставить контуры всех деталей по размерам.</translation>
+        </message>
+        <message>
+            <source>Cannot match geometry across sizes on piece %1. Use individual DXF files.</source>
+            <translation>Не удалось сопоставить геометрию по размерам у детали %1. Экспортируйте размеры в отдельные DXF.</translation>
+        </message>
+        <message>
+            <source>Combined grading exceeds the DXF vertex limit. Export fewer sizes.</source>
+            <translation>Совместная градация превышает предел числа вершин DXF. Уменьшите число размеров.</translation>
+        </message>
+        <message>
+            <source>Could not publish the grade rule file.</source>
+            <translation>Не удалось сохранить файл правил градации.</translation>
+        </message>
+        <message>
+            <source>Could not publish the DXF file.</source>
+            <translation>Не удалось сохранить файл DXF.</translation>
         </message>
     </context>
     <context>

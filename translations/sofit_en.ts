@@ -425,6 +425,42 @@
             <source>No closed apparel piece boundaries could be imported.</source>
             <translation>No closed apparel piece boundaries could be imported.</translation>
         </message>
+        <message>
+            <source>DXF and RUL must identify the same sample size and grade table, and declare their units.</source>
+            <translation>DXF and RUL must identify the same sample size and grade table, and declare their units.</translation>
+        </message>
+        <message>
+            <source>The DXF has missing or invalid grade bindings or piece contours.</source>
+            <translation>The DXF has missing or invalid grade bindings or piece contours.</translation>
+        </message>
+        <message>
+            <source>The DXF sample pieces could not be imported.</source>
+            <translation>The DXF sample pieces could not be imported.</translation>
+        </message>
+        <message>
+            <source>Unresolved point, reference axis or RUL identifier %1 on piece %2.</source>
+            <translation>Unresolved point, reference axis or RUL identifier %1 on piece %2.</translation>
+        </message>
+        <message>
+            <source>Graded coordinates exceed the import limit.</source>
+            <translation>Graded coordinates exceed the import limit.</translation>
+        </message>
+        <message>
+            <source>A shared DXF point has incompatible grade rules on piece %1.</source>
+            <translation>A shared DXF point has incompatible grade rules on piece %1.</translation>
+        </message>
+        <message>
+            <source>No grade bindings refer to the sample pieces.</source>
+            <translation>No grade bindings refer to the sample pieces.</translation>
+        </message>
+        <message>
+            <source>The graded contour is invalid for piece %1, size %2.</source>
+            <translation>The graded contour is invalid for piece %1, size %2.</translation>
+        </message>
+        <message>
+            <source>Combined grading exceeds the import limit.</source>
+            <translation>Combined grading exceeds the import limit.</translation>
+        </message>
     </context>
     <context>
         <name>DxfImportDialog</name>
@@ -499,12 +535,28 @@ Scaled coordinates exceed the import limit.</translation>
             <translation>Size</translation>
         </message>
         <message>
-            <source>The cutting outline becomes an editable piece. Sewing outlines, notches and internal lines import as construction geometry.</source>
-            <translation>The cutting outline becomes an editable piece. Sewing outlines, notches and internal lines import as construction geometry.</translation>
+            <source>The cutting outline becomes an editable piece. Sewing outlines and marks remain separate unless a uniform allowance can be reconstructed.</source>
+            <translation>The cutting outline becomes an editable piece. Sewing outlines and marks remain separate unless a uniform allowance can be reconstructed.</translation>
         </message>
         <message>
             <source>Only the selected size is imported. Grade rules and parametric dependencies are not reconstructed.</source>
             <translation>Only the selected size is imported. Grade rules and parametric dependencies are not reconstructed.</translation>
+        </message>
+        <message>
+            <source>Reconstruct a uniform seam allowance when the contours match</source>
+            <translation>Reconstruct a uniform seam allowance when the contours match</translation>
+        </message>
+        <message>
+            <source>The preview shows the sample size. Import applies the entire RUL size range to the DXF sample pieces.</source>
+            <translation>The preview shows the sample size. Import applies the entire RUL size range to the DXF sample pieces.</translation>
+        </message>
+        <message>
+            <source>Notch directions inferred from a unique boundary normal: %1.</source>
+            <translation>Notch directions inferred from a unique boundary normal: %1.</translation>
+        </message>
+        <message>
+            <source>Shaped notches imported as editable strokes: %1.</source>
+            <translation>Shaped notches imported as editable strokes: %1.</translation>
         </message>
     </context>
     <context>
@@ -3086,6 +3138,38 @@ Notches require closed pieces with valid cut outlines.</translation>
             <source>Export AAMA DXF…</source>
             <translation>Export AAMA DXF…</translation>
         </message>
+        <message>
+            <source>Import DXF + RUL…</source>
+            <translation>Import DXF + RUL…</translation>
+        </message>
+        <message>
+            <source>Export DXF + RUL…</source>
+            <translation>Export DXF + RUL…</translation>
+        </message>
+        <message>
+            <source>Import DXF + RUL</source>
+            <translation>Import DXF + RUL</translation>
+        </message>
+        <message>
+            <source>Export DXF + RUL</source>
+            <translation>Export DXF + RUL</translation>
+        </message>
+        <message>
+            <source>Grade rules (*.rul *.RUL)</source>
+            <translation>Grade rules (*.rul *.RUL)</translation>
+        </message>
+        <message>
+            <source>Sample size: %1. Sizes to import: %2. Points with no applicable rule remain fixed: %3. Grading will be editable in SOFIT. Formulas and modeling history are not transferred.</source>
+            <translation>Sample size: %1. Sizes to import: %2. Points with no applicable rule remain fixed: %3. Grading will be editable in SOFIT. Formulas and modeling history are not transferred.</translation>
+        </message>
+        <message>
+            <source>Export the base and all graded sizes as a DXF and RUL pair. Keep the SOFIT project to retain formulas, seam links and layout. Notch shape and direction are taken from the base size.</source>
+            <translation>Export the base and all graded sizes as a DXF and RUL pair. Keep the SOFIT project to retain formulas, seam links and layout. Notch shape and direction are taken from the base size.</translation>
+        </message>
+        <message>
+            <source>DXF and RUL exported</source>
+            <translation>DXF and RUL exported</translation>
+        </message>
     </context>
     <context>
         <name>ModelingHistory</name>
@@ -4275,6 +4359,34 @@ Notches require closed pieces with valid cut outlines.</translation>
         <message>
             <source>Cannot place an export mark on the contour: %1.</source>
             <translation>Cannot place an export mark on the contour: %1.</translation>
+        </message>
+        <message>
+            <source>Choose a new name. The DXF or RUL file already exists.</source>
+            <translation>Choose a new name. The DXF or RUL file already exists.</translation>
+        </message>
+        <message>
+            <source>DXF + RUL export requires between 1 and 99 graded sizes.</source>
+            <translation>DXF + RUL export requires between 1 and 99 graded sizes.</translation>
+        </message>
+        <message>
+            <source>Cannot match the contours of every piece across sizes.</source>
+            <translation>Cannot match the contours of every piece across sizes.</translation>
+        </message>
+        <message>
+            <source>Cannot match geometry across sizes on piece %1. Use individual DXF files.</source>
+            <translation>Cannot match geometry across sizes on piece %1. Use individual DXF files.</translation>
+        </message>
+        <message>
+            <source>Combined grading exceeds the DXF vertex limit. Export fewer sizes.</source>
+            <translation>Combined grading exceeds the DXF vertex limit. Export fewer sizes.</translation>
+        </message>
+        <message>
+            <source>Could not publish the grade rule file.</source>
+            <translation>Could not publish the grade rule file.</translation>
+        </message>
+        <message>
+            <source>Could not publish the DXF file.</source>
+            <translation>Could not publish the DXF file.</translation>
         </message>
     </context>
     <context>

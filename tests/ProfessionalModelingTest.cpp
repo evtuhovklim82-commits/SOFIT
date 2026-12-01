@@ -2366,6 +2366,55 @@ void checkApparelExchange(const QString& name, const PatternDocument& pattern, c
           name + ": reopen imported geometry: " + error);
 }
 
+void checkRulExchange(const QString& name, const PatternDocument& pattern) {
+    QTemporaryDir directory;
+    const auto path = directory.filePath("range.dxf");
+    QString error;
+    const bool written = exportGradedApparelDxf(path, pattern, error);
+    check(written, name + ": export DXF + RUL: " + error);
+    const auto dxf = readDxf(path, error);
+    const auto rul = readExchangeGradeTable(directory.filePath("range.rul"), error);
+    check(dxf && rul && rul->sizes.size() == pattern.production().sizes.size() + 1,
+          name + ": reopen DXF and RUL from disk: " + error);
+    qsizetype fixed = 0;
+    auto model = dxf->appendGradedTo({}, *rul, fixed, error);
+    check(model && fixed == 0 && !model->production().rules.isEmpty(), name + ": reconstruct the complete grade: " + error);
+    for (qsizetype j = 0; j < rul->sizes.size(); ++j) {
+        const auto original = gradedPattern(pattern, j == 0 ? QString{} : rul->sizes[j]);
+        const auto imported = gradedPattern(*model, rul->sizes[j]);
+        for (qsizetype i = 0; i < original.pieces().size(); ++i) {
+            const auto before = analyzePiece(original, i);
+            const auto expected = before.allowance.isEmpty() ? before.bounds : before.allowance.boundingRect();
+            const auto after = analyzePiece(imported, i);
+            const auto count = [&](const QString& layer) {
+                return std::ranges::count_if(imported.entities(), [&](const auto& edge) {
+                    return edge.piece == i && edge.dxfLayer == layer;
+                });
+            };
+            check(after.error == ContourError::None && QLineF(after.bounds.topLeft(), expected.topLeft()).length() < 0.02
+                  && QLineF(after.bounds.bottomRight(), expected.bottomRight()).length() < 0.02,
+                  name + ": preserve full size geometry " + rul->sizes[j]);
+            if (!before.allowance.isEmpty())
+                check(count("14") > 0, name + ": preserve the graded sewing contour separately");
+            if (!buildPieceMarkings(original.pieces()[i], before, !before.allowance.isEmpty()).notches.isEmpty())
+                check(count("4") > 0, name + ": retain graded notch anchors");
+        }
+    }
+    auto& editable = model->production().rules.front();
+    const auto size = editable.size;
+    editable.offset.rx() += 0.2;
+    const auto changed = gradedPattern(*model, size);
+    check(std::ranges::any_of(changed.entities(), [&](const auto& entity) {
+        return entity.piece == editable.piece && entity.a == editable.point + editable.offset;
+    }), name + ": edit a DXF/RUL rule through the native grading model");
+    const auto native = directory.filePath("range.sofit");
+    PatternDocument restored;
+    check(model->save(native, &error) && restored.load(native, &error)
+          && restored.production().rules.front().offset == editable.offset
+          && restored.production().sizes.size() == rul->sizes.size(),
+          name + ": save and reopen the edited grade");
+}
+
 void checkGarmentProduction(const QString& name, std::optional<PatternDocument> draft,
                             PatternSize larger, PatternSize taller) {
     check(draft.has_value(), name + ": construct base");
@@ -2377,6 +2426,7 @@ void checkGarmentProduction(const QString& name, std::optional<PatternDocument> 
     check(draft->validateParametricSizes(data, &error), name + ": validate size and height changes: " + error);
     checkApparelExchange(name, gradedPattern(*draft, larger.name), larger.name, true);
     checkApparelExchange(name, gradedPattern(*draft, taller.name), taller.name, false);
+    checkRulExchange(name, *draft);
     for (const auto& size : {QString{}, larger.name, taller.name}) {
         const auto fitting = checkFittingBlock(*draft, size);
         check(fitting.invalidPieces.isEmpty() && fitting.missingSeams.isEmpty(),

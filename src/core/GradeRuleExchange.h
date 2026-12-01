@@ -17,5 +17,5 @@ struct ExchangeGradeTable {
 };
 
 std::optional<ExchangeGradeTable> readExchangeGradeTable(const QString& path, QString& error);
-bool writeExchangeGradeTable(const QString& path, const ExchangeGradeTable& table, QString& error);
+bool writeExchangeGradeTable(const QString& path, const ExchangeGradeTable& table, QString& error, int decimals = 2);
 }

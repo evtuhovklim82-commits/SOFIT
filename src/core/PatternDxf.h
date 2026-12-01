@@ -8,6 +8,7 @@ bool exportPatternDxf(const QString& path, const PatternDocument& document,
                       QString& error);
 bool exportApparelDxf(const QString& path, const PatternDocument& document,
                       const QString& size, QString& error, bool astm = true);
+bool exportGradedApparelDxf(const QString& path, const PatternDocument& document, QString& error);
 bool exportFabricDxf(const QString& path, const PatternDocument& document,
                      const ProductionData& data, QString& error);
 }

@@ -4,7 +4,7 @@ Free/open-source clothing-pattern editor targeting Windows 10/11 x64. The native
 
 ## GRAFIS 26 file exchange
 
-**File → Import DXF** previews ordinary text DXF and supported apparel blocks. Select one size and the layers to import. **File → Export AAMA DXF** and **Export ASTM DXF** write the selected size. **File → Inspect RUL Grade Rules** previews a DELTA table and can save a metric copy. The preview installer uses a separate directory and registration from SOFIT 5.0.0. For the supported fields, limitations, and the GRAFIS 26 verification procedure, see [File exchange](docs/GRAFIS-26-file-exchange.md).
+**File → Import DXF** previews ordinary text DXF and supported apparel blocks. Select one size and the layers to import. **File → Export AAMA DXF** and **Export ASTM DXF** write the selected size. **File → Import DXF + RUL** opens the whole size range as editable point offsets. **File → Export DXF + RUL** writes compatible geometry projections and their DELTA rules. **File → Inspect RUL Grade Rules** previews a standalone table and can save a metric copy. The preview installer uses a separate directory and registration from SOFIT 5.0.0. For the supported fields, limitations, and the GRAFIS 26 verification procedure, see [File exchange](docs/GRAFIS-26-file-exchange.md).
 
 ## Professional workflows
 
@@ -84,7 +84,7 @@ After an interruption, use **File → Recover Unsaved Project** to open the late
 
 **DXF scope.** SOFIT reads planar model-space `LINE`, `POINT`, `LWPOLYLINE`, legacy 2D `POLYLINE`/`VERTEX`, `ARC`, `CIRCLE`, and clamped non-rational quadratic `SPLINE` with three control points and six knots. Arcs and polyline bulges become editable quadratic curves in spans of at most 15°. Independent closed polylines and simple endpoint chains with exact joins become candidate pieces. Check these for self-intersections and other contour errors. Standalone circles remain editable geometry. Layer names survive save and DXF re-export. The SOFIT canvas maps `CONSTRUCTION` to its construction layer and uses the main layer for other imported geometry.
 
-DXF carries geometric output only. Binary DXF, nonplanar or paper-space entities, block inserts, text, polyline widths, general splines, parametric history, AAMA/ASTM grade rules (RUL), and semantic notch and grainline data are outside this exchange. Layer display properties and legacy code pages are outside import scope. The preview reports skipped entities. The installation and portable launch are covered by the Windows MSVC 2022 x64 and Qt 6.8.3 workflow.
+The plain AutoCAD DXF workflow carries geometry. Binary DXF, nonplanar or paper-space entities, generic block inserts, editable text, polyline widths, general splines and parametric history are outside the plain DXF reader. Use the separate apparel workflow for supported AAMA/ASTM blocks and grade rules. Layer display properties and legacy code pages are outside import scope. The preview reports skipped entities. The installation and portable launch are covered by the Windows MSVC 2022 x64 and Qt 6.8.3 workflow.
 
 ## Arch Linux — native (recommended)
 ```bash
@@ -474,4 +474,4 @@ edge when the outward projection intersects it.
 Markings are saved in SOFIT files and included in the canvas, printing PDF and DXF.
 Choose **File → Export DXF…** for a millimeter drawing with separate layers for
 geometry and markings. The DXF uses standard CAD entities, including quadratic
-splines and editable text. Apparel-specific AAMA/ASTM export is outside this format.
+splines and editable text. Apparel-specific AAMA/ASTM export uses the separate operations described in File exchange.

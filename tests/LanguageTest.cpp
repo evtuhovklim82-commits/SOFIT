@@ -13,6 +13,7 @@
 #include <QRegularExpression>
 #include <QXmlStreamReader>
 #include <QMenuBar>
+#include <QMenu>
 #include <QMessageBox>
 #include <QSettings>
 #include <QTemporaryDir>
@@ -135,8 +136,17 @@ int main(int argc, char** argv) {
         }
         return false;
     };
+    const auto hasCommand = [&](const QString& name) {
+        const auto actions = window.menuBar()->actions().front()->menu()->actions();
+        for (const auto* action : actions)
+            if (action->text() == name)
+                return true;
+        return false;
+    };
     if (!toggle(QStringLiteral("ru")) || menuText() != QStringLiteral("&Файл") || !fittedMarker() || !checkAbout(QStringLiteral("О программе SOFIT")))
         return 3;
+    if (!hasCommand(QStringLiteral("Импорт DXF + RUL…")) || !hasCommand(QStringLiteral("Экспорт DXF + RUL…")))
+        return 13;
     if (cancelCaption() != QStringLiteral("Отмена")
         || QCoreApplication::translate("TemplateWizard", "Choose a template") != QStringLiteral("Выбор шаблона"))
         return 4;
@@ -151,6 +161,8 @@ int main(int argc, char** argv) {
         if (cyrillic.match(action->text()).hasMatch())
             return 11;
     }
+    if (!hasCommand(QStringLiteral("Import DXF + RUL…")) || !hasCommand(QStringLiteral("Export DXF + RUL…")))
+        return 14;
     if (cancelCaption() != QStringLiteral("Cancel")
         || QCoreApplication::translate("MainWindow", "Разделить вытачку…") != QStringLiteral("Split Dart…"))
         return 6;
