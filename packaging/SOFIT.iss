@@ -6,6 +6,9 @@
 AppId=SOFIT.PatternEditor
 AppName=SOFIT
 AppVersion={#AppVersion}
+VersionInfoVersion={#AppVersion}
+VersionInfoProductVersion={#AppVersion}
+VersionInfoProductName=SOFIT
 DefaultDirName={localappdata}\Programs\SOFIT
 DefaultGroupName=SOFIT
 UninstallDisplayIcon={app}\SOFIT.exe

@@ -6217,6 +6217,14 @@ Open this fitting block?</translation>
     <context>
         <name>Workflow</name>
         <message>
+            <source>About SOFIT</source>
+            <translation>About SOFIT</translation>
+        </message>
+        <message>
+            <source>About SOFIT…</source>
+            <translation>About SOFIT…</translation>
+        </message>
+        <message>
             <source>GRAFIS ⇄ SOFIT</source>
             <translation>GRAFIS ⇄ SOFIT</translation>
         </message>

@@ -1,8 +1,8 @@
-# SOFIT 4.0 Professional
+# SOFIT 5.0.0
 
-Free/open-source clothing-pattern editor targeting Windows 10/11 x64. The native Linux build remains available.
+Free/open-source clothing-pattern editor targeting Windows 10/11 x64. The native Linux build remains available. Choose **Settings → Interface Language** for English or Russian. **Help → About SOFIT** displays the installed version.
 
-## Professional workflows in 4.0
+## Professional workflows
 
 - **Product → Product Information** stores a style code, title, revision, material and notes in the project. **Export Product Information PDF** adds a parts list with the current marker quantities.
 - **Construction → New Pattern from Template → Rounded patch pocket** drafts a pocket with adjustable width, height, rounded corners and top turnback. The finished size is measured below the construction fold line. The cutting outline includes an 8 mm allowance.

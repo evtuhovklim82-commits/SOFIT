@@ -13,6 +13,7 @@
 #include <QRegularExpression>
 #include <QXmlStreamReader>
 #include <QMenuBar>
+#include <QMessageBox>
 #include <QSettings>
 #include <QTemporaryDir>
 
@@ -55,6 +56,7 @@ bool completeCatalog(const QString& path) {
 int main(int argc, char** argv) {
     QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
     QApplication app(argc, argv);
+    app.setApplicationVersion(QStringLiteral(SOFIT_VERSION));
     if (argc != 2)
         return 8;
     const QDir catalogs(QString::fromLocal8Bit(argv[1]));
@@ -92,6 +94,22 @@ int main(int argc, char** argv) {
     QString projectError;
     if (!window.openProject(catalogs.filePath(QStringLiteral("../examples/graded-skirt-v14.sofit")), &projectError))
         return 12;
+    const auto checkAbout = [&](const QString& title) {
+        auto* action = window.findChild<QAction*>(QStringLiteral("aboutSofit"));
+        if (!action)
+            return false;
+        bool matched = false;
+        QTimer::singleShot(0, &window, [&] {
+            auto* dialog = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+            if (!dialog)
+                return;
+            matched = dialog->windowTitle() == title
+                && dialog->text() == QStringLiteral("SOFIT " SOFIT_VERSION);
+            dialog->accept();
+        });
+        action->trigger();
+        return matched;
+    };
     const auto cancelCaption = [] {
         const QDialogButtonBox buttons(QDialogButtonBox::Cancel);
         return buttons.button(QDialogButtonBox::Cancel)->text().remove(u'&');
@@ -117,7 +135,7 @@ int main(int argc, char** argv) {
         }
         return false;
     };
-    if (!toggle(QStringLiteral("ru")) || menuText() != QStringLiteral("&Файл") || !fittedMarker())
+    if (!toggle(QStringLiteral("ru")) || menuText() != QStringLiteral("&Файл") || !fittedMarker() || !checkAbout(QStringLiteral("О программе SOFIT")))
         return 3;
     if (cancelCaption() != QStringLiteral("Отмена")
         || QCoreApplication::translate("TemplateWizard", "Choose a template") != QStringLiteral("Выбор шаблона"))
@@ -127,7 +145,7 @@ int main(int argc, char** argv) {
         if (!cyrillic.match(action->text()).hasMatch())
             return 10;
     }
-    if (!toggle(QStringLiteral("en")) || menuText() != QStringLiteral("&File") || !fittedMarker())
+    if (!toggle(QStringLiteral("en")) || menuText() != QStringLiteral("&File") || !fittedMarker() || !checkAbout(QStringLiteral("About SOFIT")))
         return 5;
     for (const auto* action : window.menuBar()->actions()) {
         if (cyrillic.match(action->text()).hasMatch())

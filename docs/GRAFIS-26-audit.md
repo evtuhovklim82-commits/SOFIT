@@ -1,4 +1,4 @@
-# SOFIT 4.0 Professional and GRAFIS 26
+# SOFIT 5.0.0 and GRAFIS 26
 
 The SOFIT 3.0 comparison baseline is `5901543`. The second SOFIT 4.0 update builds on `ee88ae1`. This cycle starts from `0043f5a` and expands the comparison below. The comparison uses GRAFIS vendor documentation and the SOFIT source and tests. The GRAFIS application and production hardware were outside the verification setup. The table describes coverage by workflow.
 
@@ -274,7 +274,7 @@ The remaining 4.1 scope includes a broader set of professional base construction
 | Windows 10/11 | Существующий GitHub Actions описывает сборку MSVC 2022 / Qt 6.8.3 и Portable ZIP, а также установку, запуск и удаление Inno Setup на `windows-2022`. В этой среде подходящих систем Windows 10/11 не обнаружено, GitHub по SSH/HTTPS недоступен, новый запуск CI не подтверждён. | Проверить обе клиентские ОС при 150% и пройти заявленную матрицу на собранном кандидате. [GitHub-hosted runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) |
 | Профессиональная приёмка | Пять редактируемых проектов с базой и двумя размерами, контрольные DXF/PDF и диагностика, старые файлы и DXF с дюймовыми единицами, инструкция и незаполненный протокол. | Реальный конструктор GRAFIS 26, сравнение результатов, печать и макеты, замечания, повторный прогон и решение о приёмке. |
 
-Обычная Linux-сборка использует версию из базового CMake, `4.0.0`. Обновление номера пакета относится к выпуску. MDL вне запрошенного объёма.
+На описанном этапе обычная Linux-сборка использовала версию `4.0.0`. Выпускные сборки используют `5.0.0` из CMake. MDL вне запрошенного объёма.
 
 | Проверка текущего дерева | Результат |
 | --- | --- |

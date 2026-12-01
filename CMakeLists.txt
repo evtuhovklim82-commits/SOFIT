@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(SOFIT VERSION 4.0.0 LANGUAGES CXX)
+project(SOFIT VERSION 5.0.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
@@ -82,9 +82,13 @@ if(WIN32)
     enable_language(RC)
     target_sources(sofit PRIVATE src/app/Sofit.rc)
     target_include_directories(sofit PRIVATE src/app/assets)
+    target_compile_definitions(sofit PRIVATE
+        SOFIT_VERSION_COMPONENTS=${PROJECT_VERSION_MAJOR},${PROJECT_VERSION_MINOR},${PROJECT_VERSION_PATCH},0)
 endif()
 target_compile_definitions(sofit PRIVATE SOFIT_VERSION="${PROJECT_VERSION}")
-set_target_properties(sofit PROPERTIES WIN32_EXECUTABLE TRUE MACOSX_BUNDLE TRUE)
+set_target_properties(sofit PROPERTIES WIN32_EXECUTABLE TRUE MACOSX_BUNDLE TRUE
+    MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
+    MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}")
 install(TARGETS sofit BUNDLE DESTINATION . RUNTIME DESTINATION bin)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     install(FILES LICENSE-NOTICE.txt README.md DESTINATION share/doc/sofit)
@@ -97,6 +101,11 @@ endif()
 
 include(CTest)
 if(BUILD_TESTING)
+    if(NOT WIN32)
+        add_test(NAME sofit_version COMMAND sofit --version)
+        set_tests_properties(sofit_version PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+            PASS_REGULAR_EXPRESSION "SOFIT ${PROJECT_VERSION}")
+    endif()
     add_executable(sofit_project_tests tests/ProjectPersistenceTest.cpp)
     target_link_libraries(sofit_project_tests PRIVATE sofit_core)
     add_test(NAME sofit_project_persistence COMMAND sofit_project_tests "${CMAKE_CURRENT_SOURCE_DIR}/examples")
@@ -133,6 +142,7 @@ if(BUILD_TESTING)
 
     add_executable(sofit_language_tests tests/LanguageTest.cpp)
     target_link_libraries(sofit_language_tests PRIVATE sofit_widgets)
+    target_compile_definitions(sofit_language_tests PRIVATE SOFIT_VERSION="${PROJECT_VERSION}")
     qt_add_resources(sofit_language_tests "language_test_catalogs" PREFIX "/i18n"
         BASE "${CMAKE_CURRENT_BINARY_DIR}/i18n" FILES ${SOFIT_QM_FILES})
     foreach(scale IN ITEMS 1.0 1.25 1.5 2.0)

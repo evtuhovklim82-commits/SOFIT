@@ -10,6 +10,7 @@
 #include <QLabel>
 #include <QMainWindow>
 #include <QMenuBar>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QSettings>
 #include <QTextBrowser>
@@ -165,6 +166,11 @@ void installWorkflow(QMainWindow& window, const std::array<QMenu*, 5>& stages, Q
 
     auto* help = window.menuBar()->addMenu(QCoreApplication::translate("Workflow", "&Help"));
     help->addAction(QCoreApplication::translate("Workflow", "GRAFIS ⇄ SOFIT"), &window, [&window] { showGuide(window); });
+    auto* about = help->addAction(QCoreApplication::translate("Workflow", "About SOFIT…"), &window, [&window] {
+        QMessageBox::about(&window, QCoreApplication::translate("Workflow", "About SOFIT"),
+                           QStringLiteral("SOFIT %1").arg(QCoreApplication::applicationVersion()));
+    });
+    about->setObjectName(QStringLiteral("aboutSofit"));
     viewMenu.addAction(QCoreApplication::translate("Workflow", "Keyboard Shortcuts…"), &window, [&window, shortcuts, defaults, fixed] {
         QDialog dialog(&window);
         dialog.setWindowTitle(QCoreApplication::translate("Workflow", "SOFIT Keyboard Shortcuts"));
