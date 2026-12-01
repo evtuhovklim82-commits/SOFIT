@@ -2400,6 +2400,11 @@ void checkRulExchange(const QString& name, const PatternDocument& pattern) {
                 check(count("4") > 0, name + ": retain graded notch anchors");
         }
     }
+    const bool exportedAgain = exportGradedApparelDxf(directory.filePath("re-export.dxf"), *model, error);
+    check(exportedAgain, name + ": re-export the imported size range: " + error);
+    const auto secondTable = readExchangeGradeTable(directory.filePath("re-export.rul"), error);
+    check(secondTable && secondTable->sizes == rul->sizes && secondTable->sampleSize == rul->sampleSize,
+          name + ": retain all labels and order without adding a sample size");
     auto& editable = model->production().rules.front();
     const auto size = editable.size;
     editable.offset.rx() += 0.2;

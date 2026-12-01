@@ -7,6 +7,7 @@
 #include <optional>
 
 namespace opc {
+inline const QString exchangeSampleSource = QStringLiteral("DXF/RUL sample");
 struct ExchangeGradeTable {
     QString name;
     QString sampleSize;

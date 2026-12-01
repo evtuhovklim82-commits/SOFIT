@@ -780,7 +780,7 @@ std::optional<PatternDocument> DxfDrawing::appendGradedTo(PatternDocument docume
     auto& production = result.production();
     for (const auto& size : table.sizes) {
         if (std::ranges::none_of(production.sizes, [&](const auto& row) { return row.name == size; }))
-            production.sizes.append({size});
+            production.sizes.append({size, {}, size == sampleSize ? exchangeSampleSource : QString{}});
     }
     qsizetype applied = 0;
     for (qsizetype i = 0; i < pieces.size(); ++i) {

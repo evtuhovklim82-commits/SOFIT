@@ -291,21 +291,40 @@ bool exportGradedApparelDxf(const QString& path, const PatternDocument& document
         return fail(QCoreApplication::translate("PatternDxf", "DXF + RUL export requires between 1 and 99 graded sizes."));
     ExchangeGradeTable table;
     table.name = QStringLiteral("SOFIT-GRADE");
-    table.sampleSize = QStringLiteral("BASE");
-    while (std::ranges::any_of(sizes, [&](const auto& size) { return size.name == table.sampleSize; }))
-        table.sampleSize += u'_';
-    table.sizes.append(table.sampleSize);
+    const auto sample = std::ranges::find_if(sizes, [&](const auto& size) {
+        return size.source == exchangeSampleSource && !document.pieces().isEmpty()
+            && std::ranges::all_of(document.pieces(), [&](const auto& piece) { return piece.size == size.name; });
+    });
+    if (sample == sizes.cend()) {
+        table.sampleSize = QStringLiteral("BASE");
+        while (std::ranges::any_of(sizes, [&](const auto& size) { return size.name == table.sampleSize; }))
+            table.sampleSize += u'_';
+        table.sizes.append(table.sampleSize);
+    } else {
+        table.sampleSize = sample->name;
+    }
     for (const auto& size : sizes)
         table.sizes.append(size.name);
+    if (table.sizes.size() < 2)
+        return fail(QCoreApplication::translate("PatternDxf", "DXF + RUL export requires between 1 and 99 graded sizes."));
+
+    QStringList projectionOrder{table.sampleSize};
+    for (const auto& size : table.sizes) {
+        if (size != table.sampleSize)
+            projectionOrder.append(size);
+    }
+    QVector<qsizetype> tableOrder;
+    for (const auto& size : table.sizes)
+        tableOrder.append(projectionOrder.indexOf(size));
 
     QTemporaryDir staging(target.absolutePath() + QStringLiteral("/.sofit-exchange-XXXXXX"));
     if (!staging.isValid())
         return fail(staging.errorString());
     QVector<DxfDrawing> drawings;
     const auto projection = staging.filePath(QStringLiteral("projection.dxf"));
-    for (qsizetype i = 0; i < table.sizes.size(); ++i) {
-        const auto size = i == 0 ? QString{} : table.sizes[i];
-        if (!exportApparelDxf(projection, gradedPattern(document, size), table.sizes[i], error))
+    for (qsizetype i = 0; i < projectionOrder.size(); ++i) {
+        const auto size = i == 0 && sample == sizes.cend() ? QString{} : projectionOrder[i];
+        if (!exportApparelDxf(projection, gradedPattern(document, size), projectionOrder[i], error))
             return false;
         auto drawing = readDxf(projection, error);
         if (!drawing)
@@ -376,8 +395,8 @@ bool exportGradedApparelDxf(const QString& path, const PatternDocument& document
             const auto first = positions.front();
             const auto key = PointKey{first.x(), first.y()};
             QVector<QPointF> offsets;
-            for (const auto& point : positions)
-                offsets.append(point - first);
+            for (const auto index : tableOrder)
+                offsets.append(positions[index] - first);
             auto it = assigned.find(key);
             if (it != assigned.end()) {
                 const auto& existing = table.deltas[it->second];

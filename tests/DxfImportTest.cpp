@@ -72,6 +72,12 @@ int main(int argc, char** argv) {
         check(qAbs(large.entities()[1].b.x() - 107.95) < 1e-8
               && qAbs(large.entities()[1].b.y() + 88.9) < 1e-8,
               "Rotate RUL offsets in the DXF axis and convert units independently");
+        const auto reexport = rulesDirectory.filePath("bound-copy.dxf");
+        check(opc::exportGradedApparelDxf(reexport, *model, ruleError),
+              "Export an imported grade without duplicating its named sample size");
+        const auto finalRules = opc::readExchangeGradeTable(rulesDirectory.filePath("bound-copy.rul"), ruleError);
+        check(finalRules && finalRules->sizes == gradeTable->sizes && finalRules->sampleSize == "M",
+              "Preserve the external size order and named middle sample on repeated exchange");
         auto unbound = *gradeTable;
         unbound.deltas[99] = unbound.deltas.take(17);
         check(!drawing->appendGradedTo({}, unbound, stationary, ruleError),
