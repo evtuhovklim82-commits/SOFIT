@@ -80,7 +80,9 @@ private:
     void exportSvg();
     void exportPdf();
     void importDxf();
-    void exportDxf();
+    enum class DxfExport { Standard, Astm, Aama };
+    void exportDxf(DxfExport format = DxfExport::Standard);
+    void inspectGradeRules();
     void createPiece();
     void assignPiece();
     void managePiece();

@@ -417,6 +417,14 @@
             <source>DXF requires an ENTITIES section and EOF.</source>
             <translation>DXF requires an ENTITIES section and EOF.</translation>
         </message>
+        <message>
+            <source>Apparel DXF declares conflicting units.</source>
+            <translation>Apparel DXF declares conflicting units.</translation>
+        </message>
+        <message>
+            <source>No closed apparel piece boundaries could be imported.</source>
+            <translation>No closed apparel piece boundaries could be imported.</translation>
+        </message>
     </context>
     <context>
         <name>DxfImportDialog</name>
@@ -473,6 +481,30 @@
 Scaled coordinates exceed the import limit.</source>
             <translation>
 Scaled coordinates exceed the import limit.</translation>
+        </message>
+        <message>
+            <source>Detected format</source>
+            <translation>Detected format</translation>
+        </message>
+        <message>
+            <source>ASTM DXF</source>
+            <translation>ASTM DXF</translation>
+        </message>
+        <message>
+            <source>Apparel DXF</source>
+            <translation>Apparel DXF</translation>
+        </message>
+        <message>
+            <source>Size</source>
+            <translation>Size</translation>
+        </message>
+        <message>
+            <source>The cutting outline becomes an editable piece. Sewing outlines, notches and internal lines import as construction geometry.</source>
+            <translation>The cutting outline becomes an editable piece. Sewing outlines, notches and internal lines import as construction geometry.</translation>
+        </message>
+        <message>
+            <source>Only the selected size is imported. Grade rules and parametric dependencies are not reconstructed.</source>
+            <translation>Only the selected size is imported. Grade rules and parametric dependencies are not reconstructed.</translation>
         </message>
     </context>
     <context>
@@ -3010,6 +3042,50 @@ Notches require closed pieces with valid cut outlines.</translation>
             <source>SVG (*.svg)</source>
             <translation>SVG (*.svg)</translation>
         </message>
+        <message>
+            <source>Export ASTM DXF…</source>
+            <translation>Export ASTM DXF…</translation>
+        </message>
+        <message>
+            <source>Inspect RUL Grade Rules…</source>
+            <translation>Inspect RUL Grade Rules…</translation>
+        </message>
+        <message>
+            <source>Inspect RUL Grade Rules</source>
+            <translation>Inspect RUL Grade Rules</translation>
+        </message>
+        <message>
+            <source>Grade rules (*.rul)</source>
+            <translation>Grade rules (*.rul)</translation>
+        </message>
+        <message>
+            <source>%1 · Sample size %2 · %3 rules. Offsets are in millimeters, with Y pointing up. No changes are made to the project.</source>
+            <translation>%1 · Sample size %2 · %3 rules. Offsets are in millimeters, with Y pointing up. No changes are made to the project.</translation>
+        </message>
+        <message>
+            <source>Rule</source>
+            <translation>Rule</translation>
+        </message>
+        <message>
+            <source>X (mm)</source>
+            <translation>X (mm)</translation>
+        </message>
+        <message>
+            <source>Y (mm)</source>
+            <translation>Y (mm)</translation>
+        </message>
+        <message>
+            <source>The preview shows the first 500 rules.</source>
+            <translation>The preview shows the first 500 rules.</translation>
+        </message>
+        <message>
+            <source>Save RUL Copy…</source>
+            <translation>Save RUL Copy…</translation>
+        </message>
+        <message>
+            <source>Export AAMA DXF…</source>
+            <translation>Export AAMA DXF…</translation>
+        </message>
     </context>
     <context>
         <name>ModelingHistory</name>
@@ -4187,6 +4263,18 @@ Notches require closed pieces with valid cut outlines.</translation>
         <message>
             <source>A drill point is outside its cutting contour.</source>
             <translation>A drill point is outside its cutting contour.</translation>
+        </message>
+        <message>
+            <source>Cannot export an invalid cutting or sewing contour: %1.</source>
+            <translation>Cannot export an invalid cutting or sewing contour: %1.</translation>
+        </message>
+        <message>
+            <source>The project has no pieces to export.</source>
+            <translation>The project has no pieces to export.</translation>
+        </message>
+        <message>
+            <source>Cannot place an export mark on the contour: %1.</source>
+            <translation>Cannot place an export mark on the contour: %1.</translation>
         </message>
     </context>
     <context>
@@ -6275,6 +6363,53 @@ Open this fitting block?</translation>
         <message>
             <source>Could not save the shortcuts in user settings.</source>
             <translation>Could not save the shortcuts in user settings.</translation>
+        </message>
+    </context>
+    <context>
+        <name>GradeRuleExchange</name>
+        <message>
+            <source>The grade rule file could not be read within the 16 MiB limit.</source>
+            <translation>The grade rule file could not be read within the 16 MiB limit.</translation>
+        </message>
+        <message>
+            <source>The grade rule file must be ASCII text.</source>
+            <translation>The grade rule file must be ASCII text.</translation>
+        </message>
+        <message>
+            <source>Duplicate header or misplaced grade rule record.</source>
+            <translation>Duplicate header or misplaced grade rule record.</translation>
+        </message>
+        <message>
+            <source>Unexpected line in the grade rule file.</source>
+            <translation>Unexpected line in the grade rule file.</translation>
+        </message>
+        <message>
+            <source>The grade rule file is empty or has too many rules.</source>
+            <translation>The grade rule file is empty or has too many rules.</translation>
+        </message>
+        <message>
+            <source>Grade rule units must be METRIC or ENGLISH.</source>
+            <translation>Grade rule units must be METRIC or ENGLISH.</translation>
+        </message>
+        <message>
+            <source>The grade rule size count does not match the size list.</source>
+            <translation>The grade rule size count does not match the size list.</translation>
+        </message>
+        <message>
+            <source>Each DELTA rule must provide one X and Y offset per size.</source>
+            <translation>Each DELTA rule must provide one X and Y offset per size.</translation>
+        </message>
+        <message>
+            <source>Invalid or duplicate grade rule identifier.</source>
+            <translation>Invalid or duplicate grade rule identifier.</translation>
+        </message>
+        <message>
+            <source>A grade rule contains an invalid offset.</source>
+            <translation>A grade rule contains an invalid offset.</translation>
+        </message>
+        <message>
+            <source>Invalid grade table, size names, or nonzero offsets for the sample size.</source>
+            <translation>Invalid grade table, size names, or nonzero offsets for the sample size.</translation>
         </message>
     </context>
 </TS>

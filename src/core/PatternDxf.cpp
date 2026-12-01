@@ -1,6 +1,7 @@
 #include "PatternDxf.h"
 #include <QCoreApplication>
 #include "PieceMarkings.h"
+#include "EntityPath.h"
 #include "Production.h"
 
 #include <QLineF>
@@ -116,6 +117,154 @@ QString dxfText(const QString& text) {
     }
     return escaped;
 }
+}
+
+bool exportApparelDxf(const QString& path, const PatternDocument& document,
+                      const QString& size, QString& error, bool astm) {
+    QVector<PieceGeometry> outlines;
+    for (qsizetype i = 0; i < document.pieces().size(); ++i) {
+        const auto outline = analyzePiece(document, i);
+        if (outline.error != ContourError::None || outline.allowanceFailed) {
+            error = QCoreApplication::translate("PatternDxf", "Cannot export an invalid cutting or sewing contour: %1.")
+                .arg(document.pieces()[i].name);
+            return false;
+        }
+        outlines.append(outline);
+    }
+    if (outlines.isEmpty()) {
+        error = QCoreApplication::translate("PatternDxf", "The project has no pieces to export.");
+        return false;
+    }
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly)) {
+        error = file.errorString();
+        return false;
+    }
+    QTextStream stream(&file);
+    stream.setRealNumberPrecision(16);
+    DxfWriter dxf(stream);
+    writeHeader(dxf, {"0", "1", "4", "5", "7", "8", "11", "13", "14"});
+    const auto text = [&](const QString& value, double y = 0) {
+        dxf.entity("TEXT", QStringLiteral("1"), "AcDbText");
+        dxf.point(10, {0, y});
+        dxf.group(40, 2.5);
+        dxf.group(1, dxfText(value));
+    };
+    const auto apparelPolygon = [&](const QString& layer, const QPolygonF& points, bool closed) {
+        if (points.size() < 2)
+            return;
+        dxf.entity("POLYLINE", layer, "AcDb2dPolyline");
+        dxf.group(66, 1);
+        dxf.point(10, {});
+        dxf.group(70, closed ? 1 : 0);
+        for (const auto& vertex : points) {
+            dxf.entity("VERTEX", layer, "AcDbVertex");
+            dxf.group(100, "AcDb2dVertex");
+            dxf.point(10, vertex);
+            dxf.group(70, 0);
+        }
+        dxf.group(0, "SEQEND");
+        dxf.group(8, layer);
+    };
+    const auto blockName = [](qsizetype i) { return QStringLiteral("SOFIT_%1").arg(i + 1); };
+    const auto pieceSize = [&](const Piece& piece) {
+        return size.isEmpty() ? (piece.size.isEmpty() ? QStringLiteral("BASE") : piece.size) : size;
+    };
+    const auto polygon = [&](const QString& layer, QPolygonF points, bool closed) {
+        if (closed && points.size() > 1 && points.first() == points.last())
+            points.removeLast();
+        apparelPolygon(layer, points, closed);
+    };
+    const auto flatten = [&](const QString& layer, const QPainterPath& geometry) {
+        const auto zoom = QTransform::fromScale(100, 100);
+        const auto unzoom = QTransform::fromScale(0.01, 0.01);
+        for (const auto& stroke : geometry.toSubpathPolygons(zoom))
+            polygon(layer, unzoom.map(stroke), false);
+    };
+    dxf.section("BLOCKS");
+    for (qsizetype i = 0; i < outlines.size(); ++i) {
+        const auto& outline = outlines[i];
+        const auto& piece = document.pieces()[i];
+        const bool hasAllowance = !outline.allowance.isEmpty();
+        const auto marks = buildPieceMarkings(piece, outline, hasAllowance);
+        if (marks.invalidAnchoredSymbols || marks.notchesMissingCutOutline) {
+            error = QCoreApplication::translate("PatternDxf", "Cannot place an export mark on the contour: %1.").arg(piece.name);
+            return false;
+        }
+        dxf.entity("BLOCK", "0", "AcDbBlockBegin");
+        dxf.group(2, blockName(i));
+        dxf.group(70, 0);
+        dxf.point(10, {});
+        dxf.group(3, blockName(i));
+        text(QStringLiteral("Piece Name: ") + piece.name, 0);
+        text(QStringLiteral("Size: ") + pieceSize(piece), 4);
+        text(QStringLiteral("Quantity: %1").arg(piece.cutCount) + (astm ? QStringLiteral(",0") : QString{}), 8);
+        polygon("1", hasAllowance ? outline.allowance : outline.contour, true);
+        if (hasAllowance)
+            polygon("14", outline.contour, true);
+        if (marks.grainline.elementCount() >= 2)
+            dxf.line("7", marks.grainline.elementAt(0), marks.grainline.elementAt(1));
+        for (qsizetype point = 1; point < marks.notches.elementCount(); ++point) {
+            if (!marks.notches.elementAt(point).isLineTo())
+                continue;
+            const QPointF a = marks.notches.elementAt(point - 1);
+            const QPointF b = marks.notches.elementAt(point);
+            dxf.entity("POINT", "4", "AcDbPoint");
+            // The on-screen tick straddles the boundary. An exchange slit starts
+            // on the cutting outline and points into the fabric.
+            const QLineF slit((2 * a + b) / 3, a);
+            dxf.point(10, slit.p1(), true);
+            dxf.group(30, slit.length());
+            dxf.group(50, slit.angle());
+        }
+        for (const auto& entity : document.entities()) {
+            if (entity.piece != i || entity.layer != Layer::Construction || entity.dxfLayer == "7"
+                || (entity.dxfLayer == "14" && hasAllowance))
+                continue;
+            if (entity.shape == Shape::Point) {
+                // SKETCH construction points are not instructions to drill.
+                if (entity.dxfLayer == "DRILL" || entity.dxfLayer == "13") {
+                    dxf.entity("POINT", "13", "AcDbPoint");
+                    dxf.point(10, entity.a);
+                }
+            } else {
+                const auto layer = QStringList{"4", "5", "11", "14"}.contains(entity.dxfLayer)
+                    ? entity.dxfLayer : QStringLiteral("8");
+                if (layer == "4" && entity.shape == Shape::Line) {
+                    dxf.entity("POINT", "4", "AcDbPoint");
+                    dxf.point(10, entity.a, true);
+                    dxf.group(30, QLineF(entity.a, entity.b).length());
+                    dxf.group(50, QLineF(entity.a, entity.b).angle());
+                } else if (layer == "5" && entity.shape == Shape::Line) {
+                    dxf.line(layer, entity.a, entity.b);
+                } else {
+                    flatten(layer, entityPath(entity));
+                }
+            }
+        }
+        for (const auto& stroke : marks.anchoredSymbols)
+            flatten("8", stroke);
+        dxf.entity("ENDBLK", "0", "AcDbBlockEnd");
+    }
+    dxf.group(0, "ENDSEC");
+    dxf.section("ENTITIES");
+    text(astm ? QStringLiteral("ASTM/D13Proposal 1 Version: D 6673-04") : QStringLiteral("Product: SOFIT"), 0);
+    text(QStringLiteral("Units: METRIC"), 4);
+    text(QStringLiteral("Sample Size: ") + pieceSize(document.pieces().front()), 8);
+    for (qsizetype i = 0; i < outlines.size(); ++i) {
+        dxf.entity("INSERT", "1", "AcDbBlockReference");
+        dxf.group(2, blockName(i));
+        dxf.point(10, {});
+    }
+    dxf.group(0, "ENDSEC");
+    dxf.group(0, "EOF");
+    stream.flush();
+    if (stream.status() == QTextStream::Ok && file.commit()) {
+        error.clear();
+        return true;
+    }
+    error = file.errorString();
+    return false;
 }
 
 bool exportPatternDxf(const QString& path, const PatternDocument& document,

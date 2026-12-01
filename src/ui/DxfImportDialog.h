@@ -4,6 +4,7 @@
 #include <QDialog>
 
 class QCheckBox;
+class QComboBox;
 class QDoubleSpinBox;
 class QGraphicsView;
 class QLabel;
@@ -16,6 +17,7 @@ public:
     explicit DxfImportDialog(const opc::DxfDrawing& drawing, QWidget* parent = nullptr);
     QSet<QString> selectedLayers() const;
     double millimetersPerUnit() const;
+    QString selectedSize() const;
 
 protected:
     void resizeEvent(QResizeEvent* event) override;
@@ -28,6 +30,7 @@ private:
     QDoubleSpinBox* scale_;
     QGraphicsView* preview_ = nullptr;
     QLabel* summary_;
+    QComboBox* sizes_ = nullptr;
     QCheckBox* confirmUnits_ = nullptr;
     QPushButton* import_;
 };

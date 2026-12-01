@@ -1,6 +1,10 @@
-# SOFIT 5.0.0
+# SOFIT 6.0.0 development preview
 
 Free/open-source clothing-pattern editor targeting Windows 10/11 x64. The native Linux build remains available. Choose **Settings → Interface Language** for English or Russian. **Help → About SOFIT** displays the installed version.
+
+## GRAFIS 26 file exchange
+
+**File → Import DXF** previews ordinary text DXF and supported apparel blocks. Select one size and the layers to import. **File → Export AAMA DXF** and **Export ASTM DXF** write the selected size. **File → Inspect RUL Grade Rules** previews a DELTA table and can save a metric copy. The preview installer uses a separate directory and registration from SOFIT 5.0.0. For the supported fields, limitations, and the GRAFIS 26 verification procedure, see [File exchange](docs/GRAFIS-26-file-exchange.md).
 
 ## Professional workflows
 

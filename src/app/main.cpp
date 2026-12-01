@@ -75,7 +75,7 @@ int main(int argc, char** argv) {
     QApplication app(argc,argv);
     app.setApplicationName("SOFIT");
     app.setApplicationVersion(QStringLiteral(SOFIT_VERSION));
-    app.setOrganizationName("SOFIT Community");
+    app.setOrganizationName("SOFIT Community 6 Preview");
     app.setWindowIcon(QIcon(QStringLiteral(":/sofit.png")));
     app.setStyle(QStyleFactory::create("Fusion"));
     QPalette palette;

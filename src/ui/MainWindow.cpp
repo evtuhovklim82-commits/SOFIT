@@ -10,6 +10,7 @@
 #include "PatternPdf.h"
 #include "PatternDxf.h"
 #include "DxfImportDialog.h"
+#include "GradeRuleExchange.h"
 #include "PieceMarkings.h"
 #include "Production.h"
 #include "ProductionDialogs.h"
@@ -412,7 +413,10 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
     file->addSeparator();
     file->addAction(tr("Export &SVG"), this, &MainWindow::exportSvg);
     file->addAction(tr("Import DXF…"), this, &MainWindow::importDxf);
-    file->addAction(tr("Export &DXF…"), this, &MainWindow::exportDxf);
+    file->addAction(tr("Export &DXF…"), this, [this] { exportDxf(); });
+    file->addAction(tr("Export ASTM DXF…"), this, [this] { exportDxf(DxfExport::Astm); });
+    file->addAction(tr("Export AAMA DXF…"), this, [this] { exportDxf(DxfExport::Aama); });
+    file->addAction(tr("Inspect RUL Grade Rules…"), this, &MainWindow::inspectGradeRules);
     file->addAction(tr("Export &PDF for Printing…"), this, &MainWindow::exportPdf);
 
     auto* product = menuBar()->addMenu(tr("P&roduct"));
@@ -4402,7 +4406,7 @@ void MainWindow::importDxf() {
     if (execFittedDialog(dialog) != QDialog::Accepted)
         return;
 
-    auto updated = drawing->appendTo(doc_, dialog.selectedLayers(), dialog.millimetersPerUnit());
+    auto updated = drawing->appendTo(doc_, dialog.selectedLayers(), dialog.millimetersPerUnit(), dialog.selectedSize());
     if (updated.entities().size() == doc_.entities().size())
         return;
     view_->cancelDrawing();
@@ -4410,7 +4414,69 @@ void MainWindow::importDxf() {
     view_->fitDrawing();
 }
 
-void MainWindow::exportDxf() {
+void MainWindow::inspectGradeRules() {
+    const auto title = tr("Inspect RUL Grade Rules");
+    const auto filter = tr("Grade rules (*.rul)");
+    const auto path = QFileDialog::getOpenFileName(this, title, {}, filter);
+    if (path.isEmpty())
+        return;
+    QString error;
+    const auto rules = opc::readExchangeGradeTable(path, error);
+    if (!rules) {
+        QMessageBox::warning(this, title, error);
+        return;
+    }
+
+    QDialog dialog(this);
+    dialog.setWindowTitle(title);
+    QVBoxLayout layout(&dialog);
+    QLabel description(tr("%1 · Sample size %2 · %3 rules. Offsets are in millimeters, with Y pointing up. No changes are made to the project.")
+        .arg(rules->name, rules->sampleSize).arg(rules->deltas.size()));
+    description.setWordWrap(true);
+    layout.addWidget(&description);
+    // Keep the preview bounded for large rule tables. Saving always writes the entire table.
+    QComboBox sizes;
+    sizes.addItems(rules->sizes);
+    sizes.setCurrentIndex(rules->sizes.indexOf(rules->sampleSize));
+    layout.addWidget(&sizes);
+    QTableWidget table(qMin<qsizetype>(rules->deltas.size(), 500), 3);
+    table.setHorizontalHeaderLabels({tr("Rule"), tr("X (mm)"), tr("Y (mm)")});
+    table.setEditTriggers(QAbstractItemView::NoEditTriggers);
+    layout.addWidget(&table);
+    if (rules->deltas.size() > table.rowCount())
+        layout.addWidget(new QLabel(tr("The preview shows the first 500 rules."), &dialog));
+    const auto fill = [&](int size) {
+        int row = 0;
+        for (auto it = rules->deltas.cbegin(); it != rules->deltas.cend() && row < table.rowCount(); ++it, ++row) {
+            table.setItem(row, 0, new QTableWidgetItem(QString::number(it.key())));
+            table.setItem(row, 1, new QTableWidgetItem(QLocale().toString(it.value()[size].x())));
+            table.setItem(row, 2, new QTableWidgetItem(QLocale().toString(it.value()[size].y())));
+        }
+    };
+    fill(sizes.currentIndex());
+    connect(&sizes, &QComboBox::currentIndexChanged, &dialog, fill);
+    QDialogButtonBox buttons(QDialogButtonBox::Close);
+    auto* save = buttons.addButton(tr("Save RUL Copy…"), QDialogButtonBox::ActionRole);
+    layout.addWidget(&buttons);
+    connect(&buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    connect(save, &QPushButton::clicked, &dialog, [&] {
+        auto destination = QFileDialog::getSaveFileName(&dialog, title, {}, filter);
+        if (destination.isEmpty())
+            return;
+        if (!destination.endsWith(".rul", Qt::CaseInsensitive)) {
+            destination += ".rul";
+            if (QFileInfo::exists(destination)
+                && QMessageBox::question(&dialog, title, tr("Replace the existing file %1?")
+                    .arg(QFileInfo(destination).fileName())) != QMessageBox::Yes)
+                return;
+        }
+        if (!opc::writeExchangeGradeTable(destination, *rules, error))
+            QMessageBox::warning(&dialog, title, error);
+    });
+    execFittedDialog(dialog);
+}
+
+void MainWindow::exportDxf(DxfExport format) {
     if (QMessageBox::question(this, tr("Export DXF"),
             tr("DXF contains exchange geometry for one size. Keep a SOFIT project to preserve "
                "formulas, grading rules, modeling history, seam links and fabric layout."),
@@ -4446,7 +4512,10 @@ void MainWindow::exportDxf() {
     QVector<opc::PieceGeometry> geometry;
     const auto pattern = exportPattern(targetSize, visibility, geometry);
     QString error;
-    if (!opc::exportPatternDxf(path, pattern, visibility, geometry, error))
+    const bool saved = format == DxfExport::Standard
+        ? opc::exportPatternDxf(path, pattern, visibility, geometry, error)
+        : opc::exportApparelDxf(path, pattern, targetSize, error, format == DxfExport::Astm);
+    if (!saved)
         QMessageBox::warning(this, tr("Export failed"), error);
     else
         statusBar()->showMessage(tr("DXF exported"), 3000);

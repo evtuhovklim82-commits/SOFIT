@@ -417,6 +417,14 @@
             <source>DXF requires an ENTITIES section and EOF.</source>
             <translation>В DXF необходим раздел ENTITIES и маркер EOF.</translation>
         </message>
+        <message>
+            <source>Apparel DXF declares conflicting units.</source>
+            <translation>В DXF лекал указаны противоречивые единицы измерения.</translation>
+        </message>
+        <message>
+            <source>No closed apparel piece boundaries could be imported.</source>
+            <translation>Не удалось импортировать замкнутые контуры деталей.</translation>
+        </message>
     </context>
     <context>
         <name>DxfImportDialog</name>
@@ -473,6 +481,30 @@
 Scaled coordinates exceed the import limit.</source>
             <translation>
 Координаты после масштабирования выходят за пределы импорта.</translation>
+        </message>
+        <message>
+            <source>Detected format</source>
+            <translation>Обнаруженный формат</translation>
+        </message>
+        <message>
+            <source>ASTM DXF</source>
+            <translation>ASTM DXF</translation>
+        </message>
+        <message>
+            <source>Apparel DXF</source>
+            <translation>DXF лекал</translation>
+        </message>
+        <message>
+            <source>Size</source>
+            <translation>Размер</translation>
+        </message>
+        <message>
+            <source>The cutting outline becomes an editable piece. Sewing outlines, notches and internal lines import as construction geometry.</source>
+            <translation>Контур среза становится редактируемой деталью. Контуры швов, надсечки и внутренние линии импортируются как вспомогательные объекты.</translation>
+        </message>
+        <message>
+            <source>Only the selected size is imported. Grade rules and parametric dependencies are not reconstructed.</source>
+            <translation>Импортируется выбранный размер. Правила градации и параметрические зависимости не восстанавливаются.</translation>
         </message>
     </context>
     <context>
@@ -3010,6 +3042,50 @@ Notches require closed pieces with valid cut outlines.</source>
             <source>SVG (*.svg)</source>
             <translation>SVG (*.svg)</translation>
         </message>
+        <message>
+            <source>Export ASTM DXF…</source>
+            <translation>Экспорт ASTM DXF…</translation>
+        </message>
+        <message>
+            <source>Inspect RUL Grade Rules…</source>
+            <translation>Просмотр правил градации RUL…</translation>
+        </message>
+        <message>
+            <source>Inspect RUL Grade Rules</source>
+            <translation>Просмотр правил градации RUL</translation>
+        </message>
+        <message>
+            <source>Grade rules (*.rul)</source>
+            <translation>Правила градации (*.rul)</translation>
+        </message>
+        <message>
+            <source>%1 · Sample size %2 · %3 rules. Offsets are in millimeters, with Y pointing up. No changes are made to the project.</source>
+            <translation>%1 · Базовый размер %2 · Правила (%3). Приращения в миллиметрах, ось Y направлена вверх. Просмотр не изменяет проект.</translation>
+        </message>
+        <message>
+            <source>Rule</source>
+            <translation>Правило</translation>
+        </message>
+        <message>
+            <source>X (mm)</source>
+            <translation>X (мм)</translation>
+        </message>
+        <message>
+            <source>Y (mm)</source>
+            <translation>Y (мм)</translation>
+        </message>
+        <message>
+            <source>The preview shows the first 500 rules.</source>
+            <translation>В окне предпросмотра показаны первые 500 правил.</translation>
+        </message>
+        <message>
+            <source>Save RUL Copy…</source>
+            <translation>Сохранить копию RUL…</translation>
+        </message>
+        <message>
+            <source>Export AAMA DXF…</source>
+            <translation>Экспорт AAMA DXF…</translation>
+        </message>
     </context>
     <context>
         <name>ModelingHistory</name>
@@ -4187,6 +4263,18 @@ Notches require closed pieces with valid cut outlines.</source>
         <message>
             <source>A drill point is outside its cutting contour.</source>
             <translation>Точка сверления находится вне контура кроя.</translation>
+        </message>
+        <message>
+            <source>Cannot export an invalid cutting or sewing contour: %1.</source>
+            <translation>Невозможно экспортировать некорректный контур среза или шва: %1.</translation>
+        </message>
+        <message>
+            <source>The project has no pieces to export.</source>
+            <translation>В проекте нет деталей для экспорта.</translation>
+        </message>
+        <message>
+            <source>Cannot place an export mark on the contour: %1.</source>
+            <translation>Не удалось разместить обозначение на контуре: %1.</translation>
         </message>
     </context>
     <context>
@@ -6275,6 +6363,53 @@ Open this fitting block?</source>
         <message>
             <source>Could not save the shortcuts in user settings.</source>
             <translation>Не удалось сохранить горячие клавиши в настройках пользователя.</translation>
+        </message>
+    </context>
+    <context>
+        <name>GradeRuleExchange</name>
+        <message>
+            <source>The grade rule file could not be read within the 16 MiB limit.</source>
+            <translation>Не удалось прочитать файл правил градации в пределах 16 МиБ.</translation>
+        </message>
+        <message>
+            <source>The grade rule file must be ASCII text.</source>
+            <translation>Файл правил градации должен содержать текст ASCII.</translation>
+        </message>
+        <message>
+            <source>Duplicate header or misplaced grade rule record.</source>
+            <translation>Повторяющийся заголовок или запись правила градации расположена вне своего раздела.</translation>
+        </message>
+        <message>
+            <source>Unexpected line in the grade rule file.</source>
+            <translation>Неожиданная строка в файле правил градации.</translation>
+        </message>
+        <message>
+            <source>The grade rule file is empty or has too many rules.</source>
+            <translation>Файл правил градации пуст или содержит слишком много правил.</translation>
+        </message>
+        <message>
+            <source>Grade rule units must be METRIC or ENGLISH.</source>
+            <translation>Укажите единицы градации METRIC (мм) или ENGLISH (дюймы).</translation>
+        </message>
+        <message>
+            <source>The grade rule size count does not match the size list.</source>
+            <translation>Число размеров не соответствует списку размеров.</translation>
+        </message>
+        <message>
+            <source>Each DELTA rule must provide one X and Y offset per size.</source>
+            <translation>Каждое правило DELTA должно содержать по одному приращению X и Y для каждого размера.</translation>
+        </message>
+        <message>
+            <source>Invalid or duplicate grade rule identifier.</source>
+            <translation>Недопустимый или повторяющийся идентификатор правила градации.</translation>
+        </message>
+        <message>
+            <source>A grade rule contains an invalid offset.</source>
+            <translation>Правило градации содержит недопустимое приращение.</translation>
+        </message>
+        <message>
+            <source>Invalid grade table, size names, or nonzero offsets for the sample size.</source>
+            <translation>Некорректная таблица, недопустимые названия размеров или ненулевые приращения для базового размера.</translation>
         </message>
     </context>
 </TS>

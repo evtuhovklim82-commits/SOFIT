@@ -2,6 +2,7 @@
 
 #include <QDialogButtonBox>
 #include <QCheckBox>
+#include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QFormLayout>
 #include <QGraphicsScene>
@@ -22,6 +23,19 @@ DxfImportDialog::DxfImportDialog(const opc::DxfDrawing& drawing, QWidget* parent
     auto* layout = new QVBoxLayout(this);
     auto* form = new QFormLayout;
     layout->addLayout(form);
+    if (drawing.profile != opc::DxfDrawing::Profile::Planar) {
+        form->addRow(tr("Detected format"), new QLabel(drawing.profile == opc::DxfDrawing::Profile::Astm
+            ? tr("ASTM DXF") : tr("Apparel DXF"), this));
+        if (!drawing.sizes().isEmpty()) {
+            sizes_ = new QComboBox(this);
+            sizes_->addItems(drawing.sizes());
+            const int sample = sizes_->findText(drawing.sampleSize);
+            if (sample >= 0)
+                sizes_->setCurrentIndex(sample);
+            form->addRow(tr("Size"), sizes_);
+            connect(sizes_, &QComboBox::currentIndexChanged, this, &DxfImportDialog::updatePreview);
+        }
+    }
     units_ = new QDoubleSpinBox(this);
     units_->setObjectName(QStringLiteral("dxfUnits"));
     units_->setDecimals(9);
@@ -73,6 +87,9 @@ DxfImportDialog::DxfImportDialog(const opc::DxfDrawing& drawing, QWidget* parent
                                "CONSTRUCTION uses the SOFIT construction layer; other geometry uses the main layer."),
                             tr("Closed polylines and loops with exactly matching endpoints become pieces. "
                                "Inspect pieces for gaps, crossings and overlaps before grading.")};
+    if (drawing.profile != opc::DxfDrawing::Profile::Planar)
+        diagnostics = {tr("The cutting outline becomes an editable piece. Sewing outlines, notches and internal lines import as construction geometry."),
+                       tr("Only the selected size is imported. Grade rules and parametric dependencies are not reconstructed.")};
     if (drawing.approximated)
         diagnostics.append(tr("Entities with circular arcs approximated by editable curves: %1.").arg(drawing.approximated));
     for (auto it = drawing.skipped.cbegin(); it != drawing.skipped.cend(); ++it)
@@ -109,14 +126,21 @@ double DxfImportDialog::millimetersPerUnit() const {
     return units_->value() * scale_->value();
 }
 
+QString DxfImportDialog::selectedSize() const {
+    return sizes_ ? sizes_->currentText() : QString{};
+}
+
 void DxfImportDialog::updatePreview() {
     const auto selected = selectedLayers();
     qsizetype open = 0;
     qsizetype count = 0;
     QPainterPath closedPaths, openPaths;
     QPainterPath points;
+    const auto size = selectedSize();
+    const bool apparel = drawing_.profile != opc::DxfDrawing::Profile::Planar;
     for (const auto& path : drawing_.paths) {
-        if (!selected.contains(path.layer))
+        if (!selected.contains(path.layer) || (apparel && !selected.contains(QStringLiteral("1")))
+            || (!size.isEmpty() && drawing_.pieceMetadata.value(path.contour).size != size))
             continue;
         count += path.entities.size();
         const bool isOpen = path.contour < 0 && !path.closed &&

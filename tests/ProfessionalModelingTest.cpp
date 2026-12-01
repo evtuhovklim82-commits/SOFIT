@@ -5,6 +5,7 @@
 #include "NeckFinish.h"
 #include "PieceMarkings.h"
 #include "PatternDxf.h"
+#include "DxfImport.h"
 #include "PatternPdf.h"
 #include "PatternTemplates.h"
 #include "Production.h"
@@ -2318,6 +2319,53 @@ void checkTemplates() {
           "Add facings to the sleeveless dress without losing the skirt seam checks");
 }
 
+void checkApparelExchange(const QString& name, const PatternDocument& pattern, const QString& size, bool astm) {
+    QTemporaryDir directory;
+    const auto path = directory.filePath("exchange.dxf");
+    QString error;
+    check(exportApparelDxf(path, pattern, size, error, astm), name + " / " + size + ": write apparel DXF: " + error);
+    const auto drawing = readDxf(path, error);
+    check(drawing && drawing->profile == (astm ? DxfDrawing::Profile::Astm : DxfDrawing::Profile::Apparel)
+          && drawing->insertionUnits == 4 && drawing->sizes() == QStringList{size},
+          name + ": detect apparel DXF, millimetres and size: " + error);
+    const QSet<QString> layers{"1", "4", "5", "7", "8", "11", "13", "14"};
+    check(drawing->appendTo({}, layers, 1, "unlisted").pieces().isEmpty(),
+          name + ": filter by requested size");
+    const auto imported = drawing->appendTo({}, layers, 1, size);
+    check(imported.pieces().size() == pattern.pieces().size(), name + ": recover every piece");
+    for (qsizetype i = 0; i < imported.pieces().size(); ++i) {
+        const auto& originalPiece = pattern.pieces()[i];
+        const auto& copy = imported.pieces()[i];
+        const auto original = analyzePiece(pattern, i);
+        const auto outline = original.allowance.isEmpty() ? original.contour : original.allowance;
+        const auto actual = analyzePiece(imported, i);
+        check(originalPiece.name == copy.name && originalPiece.cutCount == copy.cutCount && copy.size == size,
+              name + ": preserve piece name, count and size");
+        check(actual.error == ContourError::None
+              && std::abs(actual.bounds.width() - outline.boundingRect().width()) < 0.02
+              && std::abs(actual.bounds.height() - outline.boundingRect().height()) < 0.02,
+              name + ": preserve closed cutting contour and 1:1 dimensions");
+        const auto count = [&](const QString& layer) {
+            return std::ranges::count_if(imported.entities(), [&](const auto& item) {
+                return item.piece == i && item.dxfLayer == layer && item.layer == Layer::Construction;
+            });
+        };
+        if (!original.allowance.isEmpty())
+            check(count("14") > 0, name + ": preserve separate sewing outline");
+        const auto marks = buildPieceMarkings(originalPiece, original, !original.allowance.isEmpty());
+        if (!marks.notches.isEmpty())
+            check(count("4") > 0, name + ": preserve notch strokes");
+        if (!marks.grainline.isEmpty())
+            check(count("7") > 0 && std::abs(std::remainder(copy.grainAngle.value_or(-1000.) - originalPiece.grainAngle.value_or(0.), 180.)) < 0.01,
+                  name + ": preserve grain direction");
+    }
+    PatternDocument restored;
+    const auto nativePath = directory.filePath("reimport.sofit");
+    check(imported.save(nativePath, &error) && restored.load(nativePath, &error)
+          && restored.pieces() == imported.pieces() && restored.entities().size() == imported.entities().size(),
+          name + ": reopen imported geometry: " + error);
+}
+
 void checkGarmentProduction(const QString& name, std::optional<PatternDocument> draft,
                             PatternSize larger, PatternSize taller) {
     check(draft.has_value(), name + ": construct base");
@@ -2327,6 +2375,8 @@ void checkGarmentProduction(const QString& name, std::optional<PatternDocument> 
     data.directionalFabric = true;
     QString error;
     check(draft->validateParametricSizes(data, &error), name + ": validate size and height changes: " + error);
+    checkApparelExchange(name, gradedPattern(*draft, larger.name), larger.name, true);
+    checkApparelExchange(name, gradedPattern(*draft, taller.name), taller.name, false);
     for (const auto& size : {QString{}, larger.name, taller.name}) {
         const auto fitting = checkFittingBlock(*draft, size);
         check(fitting.invalidPieces.isEmpty() && fitting.missingSeams.isEmpty(),

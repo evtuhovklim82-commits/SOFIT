@@ -97,8 +97,10 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force dist/SOFIT | Out-Null
           Copy-Item build/Release/sofit.exe dist/SOFIT/SOFIT.exe
+          $version = [regex]::Match((Get-Content CMakeLists.txt -Raw), 'project\(SOFIT VERSION ([0-9.]+)').Groups[1].Value
+          if (!$version) { throw "Missing SOFIT version" }
           $appVersion = (Get-Item dist/SOFIT/SOFIT.exe).VersionInfo
-          if ($appVersion.FileVersion -ne '5.0.0' -or $appVersion.ProductVersion -ne '5.0.0') {
+          if ($appVersion.FileVersion -ne $version -or $appVersion.ProductVersion -ne $version) {
             throw "Unexpected application version $($appVersion.FileVersion) / $($appVersion.ProductVersion)"
           }
           windeployqt --release --no-translations --no-compiler-runtime dist/SOFIT/SOFIT.exe
@@ -116,7 +118,7 @@ jobs:
           Copy-Item README.md, LICENSE-NOTICE.txt dist/SOFIT
           Copy-Item -Recurse examples dist/SOFIT/examples
           New-Item -ItemType Directory -Force dist/SOFIT/docs | Out-Null
-          Copy-Item docs/SOFIT-format.md, docs/GRAFIS-26-audit.md dist/SOFIT/docs
+          Copy-Item docs/SOFIT-format.md, docs/GRAFIS-26-audit.md, docs/GRAFIS-26-file-exchange.md dist/SOFIT/docs
           Compress-Archive -Path dist/SOFIT -DestinationPath SOFIT-Windows-x64.zip
       - name: Launch the extracted portable package
         shell: pwsh
@@ -161,9 +163,11 @@ jobs:
             if ($process.ExitCode -ne 0) { throw "$file exited with $($process.ExitCode)" }
           }
           $setup = (Resolve-Path dist/SOFIT-Windows-x64-Setup.exe).Path
+          $version = [regex]::Match((Get-Content CMakeLists.txt -Raw), 'project\(SOFIT VERSION ([0-9.]+)').Groups[1].Value
+          if (!$version) { throw "Missing SOFIT version" }
           $setupVersion = (Get-Item $setup).VersionInfo
-          if ("$($setupVersion.FileMajorPart).$($setupVersion.FileMinorPart).$($setupVersion.FileBuildPart)" -ne '5.0.0' -or
-              "$($setupVersion.ProductMajorPart).$($setupVersion.ProductMinorPart).$($setupVersion.ProductBuildPart)" -ne '5.0.0') {
+          if ("$($setupVersion.FileMajorPart).$($setupVersion.FileMinorPart).$($setupVersion.FileBuildPart)" -ne $version -or
+              "$($setupVersion.ProductMajorPart).$($setupVersion.ProductMinorPart).$($setupVersion.ProductBuildPart)" -ne $version) {
             throw "Unexpected installer version $($setupVersion.FileVersion) / $($setupVersion.ProductVersion)"
           }
           $fullPath = $env:PATH
@@ -172,13 +176,13 @@ jobs:
             $log = Join-Path $env:RUNNER_TEMP "sofit-setup-$language.log"
             try {
               Run-Checked $setup @("/LANG=$language", '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=`"$app`"", "/LOG=`"$log`"", '/TASKS=associate,desktopicon')
-              $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'SOFIT.lnk'
-              $desktop = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'SOFIT.lnk'
+              $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'SOFIT 6 Preview.lnk'
+              $desktop = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'SOFIT 6 Preview.lnk'
               foreach ($link in @($shortcut, $desktop)) {
                 if (!(Test-Path $link)) { throw "Missing shortcut $link" }
               }
-              $key = 'HKCU:/Software/Classes/SOFIT.Pattern/shell/open/command'
-              $association = 'HKCU:/Software/Classes/SOFIT.Pattern'
+              $key = 'HKCU:/Software/Classes/SOFIT.6Preview.Pattern/shell/open/command'
+              $association = 'HKCU:/Software/Classes/SOFIT.6Preview.Pattern'
               $expectedType = if ($language -eq 'russian') { 'Лекала SOFIT' } else { 'SOFIT pattern' }
               $actualType = (Get-Item $association).GetValue('')
               if ($actualType -ne $expectedType) { throw "Expected file type '$expectedType', found '$actualType'" }

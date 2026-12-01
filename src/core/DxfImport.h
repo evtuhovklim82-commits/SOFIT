@@ -12,13 +12,18 @@ struct DxfPath {
 };
 
 struct DxfDrawing {
+    enum class Profile { Planar, Apparel, Astm };
+    Profile profile = Profile::Planar;
+    QMap<qsizetype, Piece> pieceMetadata;
+    QString sampleSize;
+    QStringList sizes() const;
     QVector<DxfPath> paths;
     QMap<QString, qsizetype> skipped;
     int insertionUnits = 0;
     qsizetype approximated = 0;
 
     PatternDocument appendTo(PatternDocument document, const QSet<QString>& layers,
-                             double millimetersPerUnit) const;
+                             double millimetersPerUnit, const QString& size = {}) const;
 };
 
 std::optional<DxfDrawing> readDxf(const QString& path, QString& error);

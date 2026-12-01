@@ -1,4 +1,5 @@
 #include "DxfImport.h"
+#include "PieceGeometry.h"
 #include <QCoreApplication>
 
 #include <QFile>
@@ -344,6 +345,17 @@ std::optional<DxfDrawing> readDxf(const QString& path, QString& error) {
     }
     if (input.status() != QTextStream::Ok || file.error() != QFileDevice::NoError)
         return fail(QCoreApplication::translate("DxfImport", "Could not read the entire DXF."));
+    struct Block {
+        Piece piece;
+        QVector<DxfPath> paths;
+        bool named = false;
+        bool counted = false;
+        int grainlines = 0;
+    };
+    QVector<Block> blocks;
+    bool astm = false;
+    bool inBlock = false;
+    int styleUnits = 0;
     DxfDrawing result;
     QString section;
     bool sawEntities = false;
@@ -371,7 +383,7 @@ std::optional<DxfDrawing> readDxf(const QString& path, QString& error) {
             const double units = number(groups[i++].value);
             if (units >= 0 && units <= 65535 && std::floor(units) == units)
                 result.insertionUnits = static_cast<int>(units);
-        } else if (section == "ENTITIES" && group.code == 0) {
+        } else if ((section == "ENTITIES" || section == "BLOCKS") && group.code == 0) {
             const auto fields = [&]() {
                 Groups values;
                 while (i < groups.size() && groups[i].code != 0)
@@ -390,6 +402,96 @@ std::optional<DxfDrawing> readDxf(const QString& path, QString& error) {
                 ++i;
                 fields();
             }
+            const auto codeText = [&](int code) {
+                for (const auto& pair : body) {
+                    if (pair.code != code)
+                        continue;
+                    static const QRegularExpression unicode(QStringLiteral(R"(\\U\+([0-9A-Fa-f]{4}))"));
+                    QString decoded;
+                    qsizetype start = 0;
+                    auto matches = unicode.globalMatch(pair.value);
+                    while (matches.hasNext()) {
+                        const auto match = matches.next();
+                        decoded += pair.value.sliced(start, match.capturedStart() - start);
+                        decoded += QChar(match.capturedView(1).toUShort(nullptr, 16));
+                        start = match.capturedEnd();
+                    }
+                    return decoded + pair.value.sliced(start);
+                }
+                return QString{};
+            };
+            const auto entityLayer = layer(body);
+            if (section == "BLOCKS" && group.value == "BLOCK") {
+                blocks.append(Block{});
+                inBlock = true;
+                continue;
+            }
+            if (section == "BLOCKS" && group.value == "ENDBLK") {
+                inBlock = false;
+                continue;
+            }
+            if (group.value == "TEXT" && entityLayer == "1") {
+                const auto content = codeText(1);
+                const auto colon = content.indexOf(u':');
+                if (colon >= 0) {
+                    const auto key = content.left(colon).trimmed().toUpper();
+                    const auto argument = content.sliced(colon + 1).trimmed();
+                    if (section == "ENTITIES") {
+                        astm |= key.startsWith(QStringLiteral("ASTM/D13"));
+                        if (key == "UNITS")
+                            styleUnits = argument.compare("METRIC", Qt::CaseInsensitive) == 0 ? 4
+                                : argument.compare("ENGLISH", Qt::CaseInsensitive) == 0 ? 1 : 0;
+                        if (key == "SAMPLE SIZE")
+                            result.sampleSize = argument;
+                    } else if (inBlock) {
+                        auto& block = blocks.back();
+                        if (key == "PIECE NAME" && !argument.isEmpty()) {
+                            block.piece.name = argument;
+                            block.named = true;
+                        } else if (key == "SIZE NAME" || key == "SIZE") {
+                            block.piece.size = argument;
+                        } else if (key == "QUANTITY") {
+                            const auto counts = argument.split(u',');
+                            bool rightOk = false, leftOk = true;
+                            const auto right = counts.value(0).toInt(&rightOk);
+                            const auto left = counts.size() == 2 ? counts[1].toInt(&leftOk) : 0;
+                            if (counts.size() <= 2 && rightOk && leftOk && right >= 0 && left >= 0
+                                && right <= 9999 && left <= 9999 && right + left > 0 && right + left <= 9999) {
+                                block.piece.cutCount = right + left;
+                                block.counted = true;
+                                if (left)
+                                    ++result.skipped[QStringLiteral("R/L")];
+                            } else {
+                                ++result.skipped[QStringLiteral("QUANTITY")];
+                            }
+                        } else {
+                            ++result.skipped[QStringLiteral("TEXT 1")];
+                        }
+                    }
+                    continue;
+                }
+            }
+            if (section == "BLOCKS" && !inBlock)
+                continue;
+            if (section == "BLOCKS" && entityLayer == "4" && group.value == "POINT") {
+                // In apparel DXF these fields describe a planar notch, not Z coordinates.
+                const QPointF base(value(body, 10), value(body, 20));
+                const auto depth = value(body, 30);
+                const auto angle = value(body, 50) * pi / 180;
+                if (valid(base) && depth > 0 && std::isfinite(angle) && value(body, 39, 0) == 0) {
+                    const auto end = base + depth * QPointF(std::cos(angle), std::sin(angle));
+                    if (valid(end)) {
+                        if (++entityCount > 20000)
+                            return fail(QCoreApplication::translate("DxfImport", "DXF expands to more than 20,000 editable objects."));
+                        blocks.back().paths.append({entityLayer, {line(base, end)}, false});
+                        continue;
+                    }
+                }
+            }
+            if (section == "BLOCKS" && entityLayer == "4" && group.value == "POINT") {
+                ++result.skipped[QStringLiteral("NOTCH 4")];
+                continue;
+            }
             DxfPath decoded{layer(body), {}, false};
             bool approximate = false;
             if (decode(group.value, body, vertices, decoded, approximate)) {
@@ -397,8 +499,11 @@ std::optional<DxfDrawing> readDxf(const QString& path, QString& error) {
                 entityCount += decoded.entities.size();
                 if (entityCount > 20000)
                     return fail(QCoreApplication::translate("DxfImport", "DXF expands to more than 20,000 editable objects."));
-                result.paths.append(std::move(decoded));
-            } else {
+                if (section == "BLOCKS")
+                    blocks.back().paths.append(std::move(decoded));
+                else
+                    result.paths.append(std::move(decoded));
+            } else if (section != "BLOCKS") {
                 ++result.skipped[group.value];
             }
         } else if (section.isEmpty() || section == "ENTITIES") {
@@ -407,20 +512,106 @@ std::optional<DxfDrawing> readDxf(const QString& path, QString& error) {
     }
     if (!sawEntities || !sawEof)
         return fail(QCoreApplication::translate("DxfImport", "DXF requires an ENTITIES section and EOF."));
-    identifyContours(result);
+    const bool apparel = std::any_of(blocks.begin(), blocks.end(), [](const auto& block) {
+        return block.named && std::any_of(block.paths.begin(), block.paths.end(), [](const auto& path) {
+            return path.layer == "1";
+        });
+    });
+    if (apparel || astm) {
+        result.profile = astm ? DxfDrawing::Profile::Astm : DxfDrawing::Profile::Apparel;
+        if (styleUnits && result.insertionUnits && styleUnits != result.insertionUnits)
+            return fail(QCoreApplication::translate("DxfImport", "Apparel DXF declares conflicting units."));
+        if (styleUnits)
+            result.insertionUnits = styleUnits;
+        result.skipped.remove(QStringLiteral("INSERT"));
+        result.paths.clear();
+        QMap<QString, int> sampleQuantities;
+        for (const auto& block : blocks) {
+            if (!block.named || !block.counted || block.piece.size != result.sampleSize)
+                continue;
+            const auto previous = sampleQuantities.value(block.piece.name, block.piece.cutCount);
+            sampleQuantities.insert(block.piece.name, previous == block.piece.cutCount ? previous : 0);
+        }
+        for (auto& block : blocks) {
+            if (!block.named)
+                continue;
+            const auto id = result.paths.size();
+            PatternDocument outline;
+            outline.pieces().append(block.piece);
+            for (const auto& item : block.paths) {
+                if (item.layer != "1")
+                    continue;
+                for (auto edge : item.entities) {
+                    edge.piece = 0;
+                    outline.insert(outline.entities().size(), edge);
+                }
+            }
+            if (analyzePiece(outline, 0).error != ContourError::None) {
+                ++result.skipped[QStringLiteral("BLOCK 1")];
+                continue;
+            }
+            if (block.piece.size.isEmpty())
+                block.piece.size = result.sampleSize;
+            if (!block.counted) {
+                const auto quantity = sampleQuantities.value(block.piece.name);
+                if (quantity > 0)
+                    block.piece.cutCount = quantity;
+                else
+                    ++result.skipped[QStringLiteral("QUANTITY")];
+            }
+            for (auto& item : block.paths) {
+                if (item.layer == "7" && item.entities.size() == 1 && item.entities.front().shape == Shape::Line) {
+                    const auto direction = item.entities.front().b - item.entities.front().a;
+                    if (++block.grainlines == 1 && direction != QPointF{}) {
+                        auto angle = std::fmod(-std::atan2(direction.y(), direction.x()) * 180 / pi + 360, 360);
+                        block.piece.grainAngle = angle;
+                    } else {
+                        ++result.skipped[QStringLiteral("GRAINLINE")];
+                    }
+                }
+                if (item.layer == "1" || item.layer == "4" || item.layer == "5" || item.layer == "7"
+                    || item.layer == "8" || item.layer == "11" || item.layer == "13" || item.layer == "14") {
+                    item.contour = id;
+                    result.paths.append(std::move(item));
+                } else if (item.layer != "2" && item.layer != "3" && item.layer != "84"
+                           && item.layer != "85" && item.layer != "86" && item.layer != "87") {
+                    ++result.skipped[item.layer];
+                }
+            }
+            result.pieceMetadata.insert(id, block.piece);
+        }
+        if (result.paths.isEmpty())
+            return fail(QCoreApplication::translate("DxfImport", "No closed apparel piece boundaries could be imported."));
+    } else {
+        identifyContours(result);
+    }
     error.clear();
     return result;
 }
 
+QStringList DxfDrawing::sizes() const {
+    QStringList result;
+    for (const auto& piece : pieceMetadata)
+        if (!piece.size.isEmpty() && !result.contains(piece.size))
+            result.append(piece.size);
+    return result;
+}
+
 PatternDocument DxfDrawing::appendTo(PatternDocument document, const QSet<QString>& layers,
-                                     double millimetersPerUnit) const {
+                                     double millimetersPerUnit, const QString& size) const {
     if (!std::isfinite(millimetersPerUnit) || millimetersPerUnit <= 0)
         return document;
     const auto transform = [millimetersPerUnit](QPointF p) {
         return QPointF(p.x(), -p.y()) * millimetersPerUnit;
     };
-    for (const auto& path : paths) {
+    const auto included = [&](const DxfPath& path) {
         if (!layers.contains(path.layer))
+            return false;
+        return profile == Profile::Planar || (layers.contains(QStringLiteral("1"))
+            && (size.isEmpty() || pieceMetadata.value(path.contour).size == size));
+    };
+    for (const auto& path : paths) {
+        if (!included(path))
             continue;
         for (const auto& entity : path.entities) {
             if (!valid(transform(entity.a)) || !valid(transform(entity.b)) || !valid(transform(entity.control)))
@@ -435,12 +626,12 @@ PatternDocument DxfDrawing::appendTo(PatternDocument document, const QSet<QStrin
     }
     QHash<qsizetype, qsizetype> pieces;
     for (const auto& path : paths) {
-        if (!layers.contains(path.layer))
+        if (!included(path))
             continue;
         if (path.contour >= 0 && !pieces.contains(path.contour)) {
             const auto index = document.pieces().size();
             pieces.insert(path.contour, index);
-            document.pieces().append(Piece{path.layer + QStringLiteral(" · %1").arg(index + 1)});
+            document.pieces().append(pieceMetadata.value(path.contour, Piece{path.layer + QStringLiteral(" · %1").arg(index + 1)}));
         }
         const auto piece = pieces.value(path.contour, -1);
         for (auto entity : path.entities) {
@@ -449,7 +640,10 @@ PatternDocument DxfDrawing::appendTo(PatternDocument document, const QSet<QStrin
             entity.control = transform(entity.control);
             entity.piece = piece;
             entity.dxfLayer = path.layer;
-            if (path.layer.compare(QStringLiteral("CONSTRUCTION"), Qt::CaseInsensitive) == 0)
+            if (profile != Profile::Planar && path.layer == "13")
+                entity.dxfLayer = QStringLiteral("DRILL");
+            if ((profile != Profile::Planar && path.layer != "1") ||
+                path.layer.compare(QStringLiteral("CONSTRUCTION"), Qt::CaseInsensitive) == 0)
                 entity.layer = Layer::Construction;
             document.insert(document.entities().size(), entity);
         }

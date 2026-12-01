@@ -1,4 +1,5 @@
 #include "DxfImport.h"
+#include "GradeRuleExchange.h"
 #include "PatternDxf.h"
 #include "Production.h"
 
@@ -19,6 +20,28 @@ void check(bool condition, const char* message) {
 int main(int argc, char** argv) {
     check(argc == 2, "Fixture directory is required");
     const QString fixtures = QString::fromLocal8Bit(argv[1]);
+    QTemporaryDir rulesDirectory;
+    check(rulesDirectory.isValid(), "Create RUL test directory");
+    const auto rulPath = rulesDirectory.filePath("inches.rul");
+    QFile input(rulPath);
+    check(input.open(QIODevice::WriteOnly), "Create English-units RUL");
+    const QByteArray content = "UNITS: ENGLISH\r\nGRADE RULE TABLE: Bodice\r\nSAMPLE SIZE: M\r\n"
+        "NUMBER OF SIZES: 3\r\nSIZE LIST: S M L\r\nRULE: DELTA 17\r\n-0.50,0.25 0,0 0.50,-0.25\r\n";
+    check(input.write(content) == content.size(), "Write English RUL");
+    input.close();
+    QString ruleError;
+    const auto gradeTable = opc::readExchangeGradeTable(rulPath, ruleError);
+    check(gradeTable && gradeTable->sizes == QStringList{"S", "M", "L"}
+          && gradeTable->deltas.value(17) == QVector<QPointF>{{-12.7, 6.35}, {}, {12.7, -6.35}},
+          "Read ordered grade rules and convert inches to millimetres");
+    const auto outputRul = rulesDirectory.filePath("metric.rul");
+    check(opc::writeExchangeGradeTable(outputRul, *gradeTable, ruleError)
+          && opc::readExchangeGradeTable(outputRul, ruleError) == gradeTable,
+          "Write and reopen an equivalent metric RUL");
+    check(input.open(QIODevice::WriteOnly | QIODevice::Append), "Open RUL to test duplicate rules");
+    check(input.write("RULE: DELTA 17\n0,0 0,0 0,0\n") > 0, "Write duplicate identifier");
+    input.close();
+    check(!opc::readExchangeGradeTable(rulPath, ruleError) && !ruleError.isEmpty(), "Reject duplicate rule");
     QString error;
     auto drawing = opc::readDxf(fixtures + "/exchange-inches.dxf", error);
     check(drawing && error.isEmpty() && drawing->paths.size() == 7, "Parse supported DXF entities");
