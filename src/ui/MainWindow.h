@@ -2,6 +2,7 @@
 #include <QGraphicsScene>
 #include <QAction>
 #include <QSet>
+#include <QPointer>
 #include "../core/PieceGeometry.h"
 #include <QMainWindow>
 #include <QUndoStack>
@@ -19,6 +20,7 @@ class QLabel;
 class QPushButton;
 
 class MainWindow : public QMainWindow {
+    Q_OBJECT
 public:
     MainWindow();
     ~MainWindow() override;
@@ -26,9 +28,18 @@ public:
     void offerProjectRecovery();
 
 protected:
+    void changeEvent(QEvent* event) override;
     void closeEvent(QCloseEvent* event) override;
 
 private:
+    struct TextBinding {
+        QPointer<QObject> object;
+        QByteArray property;
+        QByteArray source;
+    };
+    QVector<TextBinding> interfaceText_;
+    bool interfaceReady_ = false;
+    void retranslateInterface();
     void recoverProject();
     void autosaveProject();
     void syncLibraryDependencies();
@@ -69,7 +80,11 @@ private:
     void exportSvg();
     void exportPdf();
     void importDxf();
-    void exportDxf();
+    enum class DxfExport { Standard, Astm, Aama };
+    void exportDxf(DxfExport format = DxfExport::Standard);
+    void inspectGradeRules();
+    void importDxfWithRules();
+    void exportDxfWithRules();
     void createPiece();
     void assignPiece();
     void managePiece();

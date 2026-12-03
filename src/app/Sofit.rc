@@ -1,1 +1,27 @@
+#include <winver.h>
+
 IDI_SOFIT ICON "sofit.ico"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION SOFIT_VERSION_COMPONENTS
+PRODUCTVERSION SOFIT_VERSION_COMPONENTS
+FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "FileDescription", "SOFIT"
+            VALUE "FileVersion", SOFIT_VERSION
+            VALUE "ProductName", "SOFIT"
+            VALUE "ProductVersion", SOFIT_VERSION
+            VALUE "OriginalFilename", "SOFIT.exe"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END

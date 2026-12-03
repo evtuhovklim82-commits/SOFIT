@@ -78,6 +78,10 @@ struct Entity {
     std::optional<bool> bevelAtEnd;
     QVector<EdgeSymbol> seamSymbols;
     QMap<QString, EdgeMarks> gradedMarks;
+    // Arc-length starts and widths. The empty size key holds the base profile.
+    QMap<QString, QVector<QPair<double, double>>> allowanceProfiles;
+    QString seamSourceName; // Transient provenance of a projected cut fragment.
+    double seamSourceStart = 0;
 };
 
 // A step addresses its inputs by persistent formula object names.
@@ -108,6 +112,9 @@ struct SeamLink {
     double toleranceMm = 1;
     int notchPairs = 0;
     std::optional<double> allowanceMm;
+    QString gradedLengthMeasurement;
+    QMap<QString, QPair<double, double>> firstSpan, secondSpan; // Arc-length intervals in sewing direction, by size.
+    QMap<QString, QVector<QPair<double, double>>> firstIntervals, secondIntervals;
     bool operator==(const SeamLink&) const = default;
 };
 
@@ -138,6 +145,7 @@ struct SeamLinkReport {
     QVector<SeamLinkCheck> checks;
     QHash<qsizetype, QVector<double>> notches;
     QHash<qsizetype, double> allowances;
+    QHash<qsizetype, QVector<QPair<double, double>>> allowanceProfiles;
     QSet<qsizetype> pieces;
 };
 
@@ -216,7 +224,7 @@ public:
     bool removeLastModelingStep(QString* error = nullptr);
     const QVector<SeamLink>& seamLinks() const { return seamLinks_; }
     bool addSeamLink(SeamLink link, QString* error = nullptr);
-    bool fitFormulaPieceToSeam(SeamLink link, QString* error = nullptr);
+    bool fitFormulaPieceToSeam(SeamLink link, QString* error = nullptr, bool reshapeCurve = false);
     bool editSeamLink(qsizetype index, SeamLink link, QString* error = nullptr);
     bool removeSeamLink(qsizetype index);
     SeamLinkReport inspectSeamLinks() const;
@@ -225,6 +233,7 @@ public:
     bool load(const QString& path, QString* error = nullptr);
 
 private:
+    QString projectedSize_;
     static QJsonArray saveSeamLinks(const QVector<SeamLink>& seamLinks);
     static QJsonArray saveModelingHistory(const QVector<ModelingStep>& history);
     QString libraryStructureDigest() const;

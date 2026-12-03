@@ -1,4 +1,5 @@
 #include "ParametricDialog.h"
+#include "DialogLayout.h"
 
 #include <QAbstractItemModel>
 #include <QCoreApplication>
@@ -18,9 +19,7 @@
 #include <utility>
 
 namespace {
-QString tr(const char* text) {
-    return QCoreApplication::translate("ParametricDialog", text);
-}
+
 
 void appendRow(QTableWidget& table, const QStringList& values) {
     const auto row = table.rowCount();
@@ -38,8 +37,8 @@ QTableWidget& addTable(QTabWidget& tabs, const QString& title, const QStringList
     table->setAlternatingRowColors(true);
     layout->addWidget(table);
     auto* buttons = new QHBoxLayout;
-    auto* add = new QPushButton(tr("Add row"), page);
-    auto* remove = new QPushButton(tr("Remove current row"), page);
+    auto* add = new QPushButton(QCoreApplication::translate("ParametricDialog", "Add row"), page);
+    auto* remove = new QPushButton(QCoreApplication::translate("ParametricDialog", "Remove current row"), page);
     buttons->addWidget(add);
     buttons->addWidget(remove);
     buttons->addStretch();
@@ -72,10 +71,10 @@ void readRows(const QTableWidget& table, const std::function<void(const QStringL
 std::optional<opc::PatternDocument> editParametricDraft(QWidget* parent, const opc::PatternDocument& document,
                                                          QString* calculationError) {
     QDialog dialog(parent);
-    dialog.setWindowTitle(tr("Parametric Draft"));
+    dialog.setWindowTitle(QCoreApplication::translate("ParametricDialog", "Parametric Draft"));
     dialog.resize(760, 480);
     auto* layout = new QVBoxLayout(&dialog);
-    auto* help = new QLabel(tr("Names are case-sensitive. Use A–Z, digits and underscores. Start with a letter or underscore. "
+    auto* help = new QLabel(QCoreApplication::translate("ParametricDialog", "Names are case-sensitive. Use A–Z, digits and underscores. Start with a letter or underscore. "
                                "Formulas support +, -, *, / and parentheses. Use a decimal point in formulas. "
                                "Example: chest / 4 + ease or A.x + 10. "
                                "Enter a control point for a quadratic curve, or leave it empty for a line. "
@@ -87,11 +86,11 @@ std::optional<opc::PatternDocument> editParametricDraft(QWidget* parent, const o
 
     auto* tabs = new QTabWidget(&dialog);
     layout->addWidget(tabs, 1);
-    auto& measurements = addTable(*tabs, tr("Measurements"), {tr("Name"), tr("Value (mm)")});
-    auto& parameters = addTable(*tabs, tr("Parameters"), {tr("Name"), tr("Formula")});
-    auto& points = addTable(*tabs, tr("Points"), {tr("Name"), tr("X formula (mm)"), tr("Y formula (mm)")});
-    auto& edges = addTable(*tabs, tr("Lines and curves"),
-                           {tr("Name"), tr("Start point"), tr("End point"), tr("Control point (optional)")});
+    auto& measurements = addTable(*tabs, QCoreApplication::translate("ParametricDialog", "Measurements"), {QCoreApplication::translate("ParametricDialog", "Name"), QCoreApplication::translate("ParametricDialog", "Value (mm)")});
+    auto& parameters = addTable(*tabs, QCoreApplication::translate("ParametricDialog", "Parameters"), {QCoreApplication::translate("ParametricDialog", "Name"), QCoreApplication::translate("ParametricDialog", "Formula")});
+    auto& points = addTable(*tabs, QCoreApplication::translate("ParametricDialog", "Points"), {QCoreApplication::translate("ParametricDialog", "Name"), QCoreApplication::translate("ParametricDialog", "X formula (mm)"), QCoreApplication::translate("ParametricDialog", "Y formula (mm)")});
+    auto& edges = addTable(*tabs, QCoreApplication::translate("ParametricDialog", "Lines and curves"),
+                           {QCoreApplication::translate("ParametricDialog", "Name"), QCoreApplication::translate("ParametricDialog", "Start point"), QCoreApplication::translate("ParametricDialog", "End point"), QCoreApplication::translate("ParametricDialog", "Control point (optional)")});
 
     const auto& original = document.parametricDraft();
     QLocale locale;
@@ -113,8 +112,8 @@ std::optional<opc::PatternDocument> editParametricDraft(QWidget* parent, const o
     feedback->setVisible(false);
     layout->addWidget(feedback);
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, &dialog);
-    auto* validate = buttons->addButton(tr("Validate"), QDialogButtonBox::ActionRole);
-    buttons->button(QDialogButtonBox::Save)->setText(tr("Apply"));
+    auto* validate = buttons->addButton(QCoreApplication::translate("ParametricDialog", "Validate"), QDialogButtonBox::ActionRole);
+    buttons->button(QDialogButtonBox::Save)->setText(QCoreApplication::translate("ParametricDialog", "Apply"));
     layout->addWidget(buttons);
     QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
 
@@ -131,7 +130,7 @@ std::optional<opc::PatternDocument> editParametricDraft(QWidget* parent, const o
             if (!ok)
                 mm = decimalPointLocale.toDouble(row[1], &ok);
             if (!ok && error.isEmpty())
-                error = tr("Enter a numeric value in mm for measurement row %1.").arg(draft.measurements.size() + 1);
+                error = QCoreApplication::translate("ParametricDialog", "Enter a numeric value in mm for measurement row %1.").arg(draft.measurements.size() + 1);
             draft.measurements.append({row[0], mm});
         });
         readRows(parameters, [&](const QStringList& row) {
@@ -155,7 +154,7 @@ std::optional<opc::PatternDocument> editParametricDraft(QWidget* parent, const o
                 dialog.accept();
                 return;
             }
-            feedback->setText(tr("All measurements, formulas and point references are valid."));
+            feedback->setText(QCoreApplication::translate("ParametricDialog", "All measurements, formulas and point references are valid."));
         } else {
             feedback->setText(error);
         }
@@ -167,6 +166,6 @@ std::optional<opc::PatternDocument> editParametricDraft(QWidget* parent, const o
         QObject::connect(table, &QTableWidget::itemChanged, feedback, &QWidget::hide);
         QObject::connect(table->model(), &QAbstractItemModel::rowsRemoved, feedback, &QWidget::hide);
     }
-    dialog.exec();
+    execFittedDialog(dialog);
     return result;
 }

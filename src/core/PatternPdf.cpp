@@ -19,9 +19,7 @@ constexpr int dpi = 254;
 constexpr double pixelsPerMm = dpi / 25.4;
 constexpr int maxPages = 200;
 
-QString tr(const char* text) {
-    return QCoreApplication::translate("PatternPdf", text);
-}
+
 
 struct Stroke {
     QPainterPath path;
@@ -70,10 +68,10 @@ void drawFooter(QPainter& painter, const QRectF& frame, int row, int column,
     painter.scale(1 / pixelsPerMm, 1 / pixelsPerMm);
     painter.setFont(font);
     painter.drawText(QPointF(left + 60, top + 7) * pixelsPerMm,
-                     tr("Row %1/%2, column %3/%4").arg(row + 1).arg(rows).arg(column + 1).arg(columns));
+                     QCoreApplication::translate("PatternPdf", "Row %1/%2, column %3/%4").arg(row + 1).arg(rows).arg(column + 1).arg(columns));
     painter.drawText(QPointF(left + 60, top + 12) * pixelsPerMm,
-                     tr("Actual size (100%)  |  10 mm overlap"));
-    painter.drawText(QPointF(left, top + 12) * pixelsPerMm, tr("50 mm"));
+                     QCoreApplication::translate("PatternPdf", "Actual size (100%)  |  10 mm overlap"));
+    painter.drawText(QPointF(left, top + 12) * pixelsPerMm, QCoreApplication::translate("PatternPdf", "50 mm"));
     painter.restore();
     painter.drawLine(QLineF(left, top + 6, left + 50, top + 6));
     painter.drawLine(QLineF(left, top + 4, left, top + 8));
@@ -87,7 +85,7 @@ bool writePdf(const QString& path, const QVector<Stroke>& strokes, const QRectF&
     const QRectF frame(marginMm, marginMm,
                        paper.width() - 2 * marginMm, paper.height() - 2 * marginMm - footerMm);
     if (!layout.isValid() || frame.width() <= overlapMm || frame.height() <= overlapMm) {
-        error = tr("The selected paper size cannot fit the print area.");
+        error = QCoreApplication::translate("PatternPdf", "The selected paper size cannot fit the print area.");
         return false;
     }
 
@@ -95,7 +93,7 @@ bool writePdf(const QString& path, const QVector<Stroke>& strokes, const QRectF&
     const double rowCount = tileCount(bounds.height(), frame.height());
     if (!std::isfinite(bounds.left()) || !std::isfinite(bounds.top()) ||
         !std::isfinite(columnCount * rowCount) || columnCount * rowCount > maxPages) {
-        error = tr("The drawing exceeds the PDF export limit of %1 pages.").arg(maxPages);
+        error = QCoreApplication::translate("PatternPdf", "The drawing exceeds the PDF export limit of %1 pages.").arg(maxPages);
         return false;
     }
     const int columns = int(columnCount);
@@ -112,14 +110,14 @@ bool writePdf(const QString& path, const QVector<Stroke>& strokes, const QRectF&
         writer.setResolution(dpi);
         QPainter painter;
         if (!writer.setPageLayout(layout) || !painter.begin(&writer)) {
-            error = tr("Could not start PDF export.");
+            error = QCoreApplication::translate("PatternPdf", "Could not start PDF export.");
             return false;
         }
 
         for (int row = 0; row < rows; ++row) {
             for (int column = 0; column < columns; ++column) {
                 if ((row != 0 || column != 0) && !writer.newPage()) {
-                    error = tr("Could not add a PDF page.");
+                    error = QCoreApplication::translate("PatternPdf", "Could not add a PDF page.");
                     return false;
                 }
                 const QPointF origin = bounds.topLeft() +
@@ -151,7 +149,7 @@ bool writePdf(const QString& path, const QVector<Stroke>& strokes, const QRectF&
             }
         }
         if (!painter.end()) {
-            error = tr("Could not finish the PDF.");
+            error = QCoreApplication::translate("PatternPdf", "Could not finish the PDF.");
             return false;
         }
     }
@@ -170,7 +168,7 @@ bool exportPatternPdf(const QString& path, const PatternDocument& document,
                       const PatternPdfOptions& options, QString& error) {
     error.clear();
     if (objectVisibility.size() != document.entities().size()) {
-        error = tr("Object visibility does not match the drawing.");
+        error = QCoreApplication::translate("PatternPdf", "Object visibility does not match the drawing.");
         return false;
     }
 
@@ -206,7 +204,7 @@ bool exportPatternPdf(const QString& path, const PatternDocument& document,
         const auto marks = buildPieceMarkings(piece, analyzePiece(document, i),
                                               document.layerVisible(Layer::Allowance));
         if (marks.invalidAnchoredSymbols) {
-            error = QStringLiteral("An edge symbol lies outside its sewing or cutting contour.");
+            error = QCoreApplication::translate("PatternPdf", "An edge symbol lies outside its sewing or cutting contour.");
             return false;
         }
         for (const auto& symbol : marks.anchoredSymbols)
@@ -226,7 +224,7 @@ bool exportPatternPdf(const QString& path, const PatternDocument& document,
         }
     }
     if (strokes.isEmpty()) {
-        error = tr("There is no visible geometry to export.");
+        error = QCoreApplication::translate("PatternPdf", "There is no visible geometry to export.");
         return false;
     }
 
@@ -238,7 +236,7 @@ bool exportFabricPdf(const QString& path, const PatternDocument& document,
     error.clear();
     const auto report = cuttingReport(document, data);
     if (!report.canExport(data.fabricWidth)) {
-        error = tr("The fabric layout must contain valid copies within the fabric and meet overlap, clearance, flaw, repeat, orientation and fold checks.");
+        error = QCoreApplication::translate("PatternPdf", "The fabric layout must contain valid copies within the fabric and meet overlap, clearance, flaw, repeat, orientation and fold checks.");
         return false;
     }
 
@@ -259,7 +257,7 @@ bool exportFabricPdf(const QString& path, const PatternDocument& document,
         const bool onFold = !geometry.fold.isNull();
         const auto outline = onFold ? openFoldContour(geometry.cut, geometry.fold) : geometry.cut;
         if (outline.size() < 3) {
-            error = tr("Could not separate a cutting contour from its fold line.");
+            error = QCoreApplication::translate("PatternPdf", "Could not separate a cutting contour from its fold line.");
             return false;
         }
         QPainterPath cut;
@@ -271,14 +269,14 @@ bool exportFabricPdf(const QString& path, const PatternDocument& document,
             append(geometry.notches.translated(placement.position), Layer::Allowance);
         for (const auto& symbol : geometry.symbols) {
             if (!symbolFitsContour(symbol, geometry.cut)) {
-                error = QStringLiteral("A production symbol is outside its cutting contour.");
+                error = QCoreApplication::translate("PatternPdf", "A production symbol is outside its cutting contour.");
                 return false;
             }
             append(symbol.translated(placement.position), Layer::Main);
         }
         for (const auto& point : geometry.drillPoints) {
             if (!geometry.cut.containsPoint(point, Qt::OddEvenFill)) {
-                error = QStringLiteral("A drill point is outside its cutting contour.");
+                error = QCoreApplication::translate("PatternPdf", "A drill point is outside its cutting contour.");
                 return false;
             }
             QPainterPath drill;

@@ -1,4 +1,5 @@
 #include "Production.h"
+#include <QCoreApplication>
 #include "EntityPath.h"
 #include "PieceMarkings.h"
 
@@ -110,77 +111,104 @@ PatternDocument uncutGradedPattern(const PatternDocument& document, const QStrin
         return document;
     }
 
-    QHash<QString, Entity> formulaObjects;
-    const auto target = std::ranges::find(document.production().sizes, size, &PatternSize::name);
-    if (target != document.production().sizes.cend()) {
-        const auto evaluated = document.evaluateSizeDraft(*target);
-        if (!evaluated)
-            return {};
-        for (const auto& entity : *evaluated)
-            formulaObjects.insert(entity.draftName, entity);
-    }
-
-    PatternDocument graded;
-    graded.pieces() = document.pieces();
-    graded.seamLinks_ = document.seamLinks_;
-    for (auto& piece : graded.pieces())
-        piece.size = size;
-    for (auto layer : {Layer::Main, Layer::Construction, Layer::Allowance})
-        graded.setLayerVisible(layer, document.layerVisible(layer));
-
-    QVector<QVector<const GradeRule*>> rules(document.pieces().size());
-    for (const auto& rule : document.production().rules) {
-        if (rule.size == size && rule.piece >= 0 && rule.piece < rules.size())
-            rules[rule.piece].append(&rule);
-    }
-    for (qsizetype index = 0; index < document.entities().size(); ++index) {
-        const auto& base = document.entities()[index];
-        auto entity = base;
-        const auto marks = base.gradedMarks.constFind(size);
-        if (marks != base.gradedMarks.cend()) {
-            entity.seamNotches = marks->notches;
-            entity.seamSymbols = marks->symbols;
+    const auto baseSize = std::ranges::find(document.production().sizes, size, &PatternSize::name);
+    const auto project = [&](const PatternSize* target) -> PatternDocument {
+        if (sourceIndices)
+            sourceIndices->clear();
+        QHash<QString, Entity> formulaObjects;
+        if (target) {
+            const auto evaluated = document.evaluateSizeDraft(*target);
+            if (!evaluated)
+                return {};
+            for (const auto& entity : *evaluated)
+                formulaObjects.insert(entity.draftName, entity);
         }
-        entity.gradedMarks.clear();
-        const auto computed = formulaObjects.constFind(base.draftName);
-        if (computed != formulaObjects.cend()) {
-            entity.a = computed->a;
-            entity.b = computed->b;
-            entity.control = computed->control;
+
+        PatternDocument graded;
+        graded.pieces() = document.pieces();
+        graded.seamLinks_ = document.seamLinks_;
+        graded.projectedSize_ = size;
+        for (auto& piece : graded.pieces())
+            piece.size = size;
+        for (auto layer : {Layer::Main, Layer::Construction, Layer::Allowance})
+            graded.setLayerVisible(layer, document.layerVisible(layer));
+
+        QVector<QVector<const GradeRule*>> rules(document.pieces().size());
+        for (const auto& rule : document.production().rules) {
+            if (rule.size == size && rule.piece >= 0 && rule.piece < rules.size())
+                rules[rule.piece].append(&rule);
         }
-        if (edgeNames == GradeEdgeNames::ForSeamLinks && graded.seamLinks().isEmpty())
-            entity.draftName.clear();
-        const auto append = [&](const Entity& gradedEntity) {
-            graded.insert(graded.entities().size(), gradedEntity);
-            if (sourceIndices)
-                sourceIndices->append(index);
-        };
-        const auto shift = [&](QPointF basePoint, QPointF point) {
-            if (entity.piece >= 0 && entity.piece < rules.size()) {
-                for (const auto* rule : rules[entity.piece]) {
-                    if (samePoint(rule->point, basePoint))
-                        return point + rule->offset;
+        for (qsizetype index = 0; index < document.entities().size(); ++index) {
+            const auto& base = document.entities()[index];
+            auto entity = base;
+            const auto marks = base.gradedMarks.constFind(size);
+            if (marks != base.gradedMarks.cend()) {
+                entity.seamNotches = marks->notches;
+                entity.seamSymbols = marks->symbols;
+            }
+            entity.gradedMarks.clear();
+            const auto profile = base.allowanceProfiles.value(size, base.allowanceProfiles.value(QString{}));
+            entity.allowanceProfiles.clear();
+            if (!profile.isEmpty())
+                entity.allowanceProfiles.insert(QString{}, profile);
+            const auto computed = formulaObjects.constFind(base.draftName);
+            if (computed != formulaObjects.cend()) {
+                entity.a = computed->a;
+                entity.b = computed->b;
+                entity.control = computed->control;
+            }
+            if (edgeNames == GradeEdgeNames::ForSeamLinks && graded.seamLinks().isEmpty())
+                entity.draftName.clear();
+            const auto append = [&](const Entity& gradedEntity) {
+                graded.insert(graded.entities().size(), gradedEntity);
+                if (sourceIndices)
+                    sourceIndices->append(index);
+            };
+            const auto shift = [&](QPointF basePoint, QPointF point) {
+                if (entity.piece >= 0 && entity.piece < rules.size()) {
+                    for (const auto* rule : rules[entity.piece]) {
+                        if (samePoint(rule->point, basePoint))
+                            return point + rule->offset;
+                    }
+                }
+                return point;
+            };
+            if (entity.shape == Shape::Rectangle) {
+                auto points = entityPoints(entity);
+                auto moved = points;
+                std::ranges::transform(points, moved.begin(), [&](QPointF point) { return shift(point, point); });
+                if (!std::ranges::equal(moved, points, samePoint)) {
+                    for (int i = 0; i < 4; ++i)
+                        append({Shape::Line, moved[i], moved[(i + 1) % 4], {}, entity.piece, entity.layer});
+                    continue;
                 }
             }
-            return point;
-        };
-        if (entity.shape == Shape::Rectangle) {
-            auto points = entityPoints(entity);
-            auto moved = points;
-            std::ranges::transform(points, moved.begin(), [&](QPointF point) { return shift(point, point); });
-            if (!std::ranges::equal(moved, points, samePoint)) {
-                for (int i = 0; i < 4; ++i)
-                    append({Shape::Line, moved[i], moved[(i + 1) % 4], {}, entity.piece, entity.layer});
-                continue;
-            }
+            entity.a = shift(base.a, entity.a);
+            entity.b = entity.shape == Shape::Point ? entity.a : shift(base.b, entity.b);
+            if (entity.shape == Shape::Curve)
+                entity.control = shift(base.control, entity.control);
+            append(entity);
         }
-        entity.a = shift(base.a, entity.a);
-        entity.b = entity.shape == Shape::Point ? entity.a : shift(base.b, entity.b);
-        if (entity.shape == Shape::Curve)
-            entity.control = shift(base.control, entity.control);
-        append(entity);
+        return graded;
+    };
+    if (baseSize == document.production().sizes.cend())
+        return project(nullptr);
+    auto graded = project(&*baseSize);
+    if (std::ranges::none_of(document.seamLinks_, [](const auto& link) { return !link.gradedLengthMeasurement.isEmpty(); }))
+        return graded;
+    auto measuredSize = *baseSize;
+    const auto measured = graded.inspectSeamLinks().checks;
+    if (measured.size() != document.seamLinks_.size())
+        return {};
+    for (qsizetype i = 0; i < measured.size(); ++i) {
+        const auto& name = document.seamLinks_[i].gradedLengthMeasurement;
+        if (name.isEmpty())
+            continue;
+        if (!(measured[i].firstMm > 0))
+            return {};
+        measuredSize.measurements.insert(name, measured[i].firstMm);
     }
-    return graded;
+    return project(&measuredSize);
 }
 
 bool appendMarkerModel(PatternDocument& destination, const PatternDocument& source,
@@ -190,14 +218,14 @@ bool appendMarkerModel(PatternDocument& destination, const PatternDocument& sour
         return false;
     };
     if (kits <= 0 || modelName.trimmed().isEmpty())
-        return fail(QStringLiteral("Укажите название модели и положительное число комплектов."));
+        return fail(QCoreApplication::translate("Production", "Укажите название модели и положительное число комплектов."));
     if (!size.isEmpty() && std::ranges::none_of(source.production().sizes, [&](const auto& entry) {
             return entry.name == size;
         }))
-        return fail(QStringLiteral("Выбранный размер отсутствует в модели."));
+        return fail(QCoreApplication::translate("Production", "Выбранный размер отсутствует в модели."));
     const auto graded = gradedPattern(source, size, nullptr, GradeEdgeNames::Preserve);
     if (graded.pieces().isEmpty())
-        return fail(QStringLiteral("В выбранном размере нет деталей или его не удалось пересчитать."));
+        return fail(QCoreApplication::translate("Production", "В выбранном размере нет деталей или его не удалось пересчитать."));
 
     auto candidate = destination;
     const auto offset = candidate.pieces().size();
@@ -216,7 +244,7 @@ bool appendMarkerModel(PatternDocument& destination, const PatternDocument& sour
             continue;
         const auto& piece = graded.pieces()[i];
         if (piece.cutCount <= 0 || kits > (maxAutomaticCopies - count) / piece.cutCount)
-            return fail(QStringLiteral("Для этой раскладки доступно не более %1 копий.").arg(maxAutomaticCopies));
+            return fail(QCoreApplication::translate("Production", "Для этой раскладки доступно не более %1 копий.").arg(maxAutomaticCopies));
         panelDestinations.insert(i, offset + panelDestinations.size());
         count += qsizetype(kits) * piece.cutCount;
     }
@@ -246,8 +274,14 @@ bool appendMarkerModel(PatternDocument& destination, const PatternDocument& sour
             continue;
         entity.piece = panelDestinations.value(entity.piece);
         entity.draftName.clear();
-        if (linked.allowances.contains(index))
+        entity.seamSourceName.clear();
+        entity.seamSourceStart = 0;
+        if (linked.allowances.contains(index)) {
             entity.seamAllowanceMm = linked.allowances.value(index);
+            entity.allowanceProfiles.clear();
+        }
+        if (linked.allowanceProfiles.contains(index))
+            entity.allowanceProfiles = {{QString{}, linked.allowanceProfiles.value(index)}};
         for (const auto notch : linked.notches.value(index)) {
             if (std::ranges::none_of(entity.seamNotches, [notch](double current) {
                     return std::abs(current - notch) < 1e-9;
@@ -255,7 +289,7 @@ bool appendMarkerModel(PatternDocument& destination, const PatternDocument& sour
                 entity.seamNotches.append(notch);
         }
         if (entity.seamNotches.size() > 100)
-            return fail(QStringLiteral("На одном срезе больше 100 надсечек."));
+            return fail(QCoreApplication::translate("Production", "На одном срезе больше 100 надсечек."));
         candidate.insert(candidate.entities().size(), entity);
     }
 
@@ -263,7 +297,7 @@ bool appendMarkerModel(PatternDocument& destination, const PatternDocument& sour
         FabricPlacement placement{index, {}, {}};
         const auto cut = fabricPiece(candidate, placement, false, candidate.production().fabricShrinkagePercent).cut;
         if (cut.isEmpty())
-            return fail(QStringLiteral("Не удалось подготовить контур детали «%1».").arg(candidate.pieces()[index].name));
+            return fail(QCoreApplication::translate("Production", "Не удалось подготовить контур детали «%1».").arg(candidate.pieces()[index].name));
         const auto step = cut.boundingRect().height() + 10;
         const auto copies = candidate.pieces()[index].cutCount;
         for (int copy = 0; copy < copies; ++copy) {

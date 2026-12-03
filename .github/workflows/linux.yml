@@ -17,7 +17,7 @@ jobs:
       - name: Install build tools and Qt runtime dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build qt6-base-dev libxcb-cursor0
+          sudo apt-get install -y cmake ninja-build qt6-base-dev qt6-l10n-tools qt6-translations-l10n libxcb-cursor0
       - name: Install Qt 6.8.3
         if: matrix.qt == '6.8.3'
         uses: jurplel/install-qt-action@v4

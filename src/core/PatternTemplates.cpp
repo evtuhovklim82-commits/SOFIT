@@ -1,4 +1,5 @@
 #include "PatternTemplates.h"
+#include <QCoreApplication>
 #include "PieceGeometry.h"
 #include "Production.h"
 
@@ -20,7 +21,7 @@ std::optional<PatternDocument> draftPullOnSkirt(SkirtStyle style, const SkirtMea
     if (!positive(input.hipMm) || !positive(input.lengthMm) || !positive(input.hipEaseMm)
         || !positive(input.casingMm) || input.casingMm >= input.lengthMm
         || (style == SkirtStyle::ALine && !positive(input.hemFlareMm))) {
-        return fail(QStringLiteral("Enter positive measurements and make the casing shallower than the finished skirt length."));
+        return fail(QCoreApplication::translate("PatternTemplates", "Enter positive measurements and make the casing shallower than the finished skirt length."));
     }
 
     // One full-width panel. Cut two identical panels and join at the side seams.
@@ -57,7 +58,7 @@ std::optional<PatternDocument> draftPullOnSkirt(SkirtStyle style, const SkirtMea
     }
     const auto geometry = analyzePiece(document, 0);
     if (geometry.error != ContourError::None || geometry.allowance.isEmpty())
-        return fail(QStringLiteral("These measurements do not produce a usable cutting contour."));
+        return fail(QCoreApplication::translate("PatternTemplates", "These measurements do not produce a usable cutting contour."));
     return document;
 }
 
@@ -70,13 +71,13 @@ std::optional<PatternDocument> draftBibApron(const ApronMeasurements& input, QSt
     for (double value : {input.widthMm, input.lengthMm, input.bibWidthMm, input.bibHeightMm,
                          input.waistTieLengthMm, input.neckTieLengthMm, input.tieWidthMm}) {
         if (!std::isfinite(value) || value <= 0 || value > 5000)
-            return fail(QStringLiteral("Apron dimensions must be positive and at most 5000 mm."));
+            return fail(QCoreApplication::translate("PatternTemplates", "Apron dimensions must be positive and at most 5000 mm."));
     }
     if (input.widthMm <= input.bibWidthMm || input.lengthMm <= input.bibHeightMm
         || input.bibWidthMm <= 2 * input.tieWidthMm
         || input.lengthMm - input.bibHeightMm <= input.tieWidthMm
         || input.waistTieLengthMm <= input.tieWidthMm || input.neckTieLengthMm <= input.tieWidthMm)
-        return fail(QStringLiteral("Use a narrower bib, leave room below the bib, and make the ties longer than their width."));
+        return fail(QCoreApplication::translate("PatternTemplates", "Use a narrower bib, leave room below the bib, and make the ties longer than their width."));
 
     ParametricDraft draft{
         {{"width", input.widthMm}, {"length", input.lengthMm}, {"bib_width", input.bibWidthMm},
@@ -134,7 +135,7 @@ std::optional<PatternDocument> draftBibApron(const ApronMeasurements& input, QSt
     for (qsizetype i = 0; i < document.pieces().size(); ++i) {
         const auto geometry = analyzePiece(document, i);
         if (geometry.error != ContourError::None || geometry.allowanceFailed || geometry.allowance.isEmpty())
-            return fail(QStringLiteral("These measurements do not produce usable apron cutting contours."));
+            return fail(QCoreApplication::translate("PatternTemplates", "These measurements do not produce usable apron cutting contours."));
     }
     return document;
 }
@@ -174,7 +175,7 @@ std::optional<PatternDocument> draftShirtCuff(const ShirtCuffMeasurements& input
     const auto geometry = analyzePiece(document, 0);
     if (geometry.error != ContourError::None || geometry.allowanceFailed || geometry.allowance.isEmpty()) {
         if (error)
-            *error = QStringLiteral("По этим меркам не удалось построить контур манжеты.");
+            *error = QCoreApplication::translate("PatternTemplates", "По этим меркам не удалось построить контур манжеты.");
         return std::nullopt;
     }
     return document;
@@ -219,7 +220,7 @@ std::optional<PatternDocument> draftPatchPocket(const PatchPocketMeasurements& i
     const auto geometry = analyzePiece(document, 0);
     if (geometry.error != ContourError::None || geometry.allowance.isEmpty()) {
         if (error)
-            *error = QStringLiteral("These dimensions do not produce a usable pocket cutting contour.");
+            *error = QCoreApplication::translate("PatternTemplates", "These dimensions do not produce a usable pocket cutting contour.");
         return std::nullopt;
     }
     return document;
@@ -233,16 +234,16 @@ bool addLinkedSeamPocket(PatternDocument& document, qsizetype opening, double de
         return false;
     };
     if (!(depthMm >= 30 && depthMm <= 500) || notchPairs < 0 || notchPairs > 20)
-        return fail(QStringLiteral("Use a pocket depth from 30 to 500 mm and up to 20 notch pairs."));
+        return fail(QCoreApplication::translate("PatternTemplates", "Use a pocket depth from 30 to 500 mm and up to 20 notch pairs."));
     const auto section = measureSeamSection(document, {opening});
     if (!section)
-        return fail(QStringLiteral("Select a straight seam edge for the pocket opening."));
+        return fail(QCoreApplication::translate("PatternTemplates", "Select a straight seam edge for the pocket opening."));
     const auto& source = document.entities()[opening];
     auto draft = document.parametricDraft();
     const auto edge = std::ranges::find(draft.edges, source.draftName, &DraftEdge::name);
     if (source.piece < 0 || source.shape != Shape::Line || edge == draft.edges.end() || !edge->control.isEmpty()
         || std::ranges::any_of(document.production().rules, [&](const auto& rule) { return rule.piece == source.piece; }))
-        return fail(QStringLiteral("The opening must be a straight formula edge with measurement-based grading."));
+        return fail(QCoreApplication::translate("PatternTemplates", "The opening must be a straight formula edge with measurement-based grading."));
 
     QSet<QString> occupied;
     for (const auto& node : draft.measurements)
@@ -299,10 +300,10 @@ bool addLinkedSeamPocket(PatternDocument& document, qsizetype opening, double de
         return !report.checks.isEmpty() && report.checks.back().withinTolerance;
     };
     if (!matches(candidate))
-        return fail(QStringLiteral("The pocket bag does not match the opening."));
+        return fail(QCoreApplication::translate("PatternTemplates", "The pocket bag does not match the opening."));
     for (const auto& size : candidate.production().sizes) {
         if (!matches(gradedPattern(candidate, size.name)))
-            return fail(QStringLiteral("The pocket bag does not match the opening in size '%1'.").arg(size.name));
+            return fail(QCoreApplication::translate("PatternTemplates", "The pocket bag does not match the opening in size '%1'.").arg(size.name));
     }
     document = std::move(candidate);
     return true;

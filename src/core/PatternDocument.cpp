@@ -1,4 +1,5 @@
 #include "PatternDocument.h"
+#include <QCoreApplication>
 #include "ContourModeling.h"
 #include "Production.h"
 #include <QDir>
@@ -26,7 +27,9 @@ constexpr int pieceShrinkageEnvelopeVersion = 19;
 constexpr int bevelEnvelopeVersion = 20;
 constexpr int libraryEnvelopeVersion = 21;
 constexpr int sizeCutEnvelopeVersion = 22;
-constexpr int projectVersion = 23;
+constexpr int gradedMarksEnvelopeVersion = 23;
+constexpr int allowanceProfilesEnvelopeVersion = 24;
+constexpr int projectVersion = 25;
 constexpr qint64 maxProjectBytes = 64 * 1024 * 1024;
 
 bool validNotches(const QVector<double>& notches) {
@@ -190,6 +193,32 @@ QJsonArray PatternDocument::saveSeamLinks(const QVector<SeamLink>& seamLinks) {
         };
         if (link.allowanceMm)
             record.insert("allowance", *link.allowanceMm);
+        if (!link.gradedLengthMeasurement.isEmpty())
+            record.insert("gradedLengthMeasurement", link.gradedLengthMeasurement);
+        const auto saveSpans = [&](const QString& key, const auto& spans) {
+            if (spans.isEmpty())
+                return;
+            QJsonObject ranges;
+            for (auto it = spans.cbegin(); it != spans.cend(); ++it)
+                ranges.insert(it.key(), QJsonArray{it->first, it->second});
+            record.insert(key, ranges);
+        };
+        saveSpans("firstSpan", link.firstSpan);
+        saveSpans("secondSpan", link.secondSpan);
+        const auto saveIntervals = [&](const QString& key, const auto& sizes) {
+            if (sizes.isEmpty())
+                return;
+            QJsonObject ranges;
+            for (auto it = sizes.cbegin(); it != sizes.cend(); ++it) {
+                QJsonArray entries;
+                for (const auto& [start, end] : it.value())
+                    entries.append(QJsonArray{start, end});
+                ranges.insert(it.key(), entries);
+            }
+            record.insert(key, ranges);
+        };
+        saveIntervals("firstIntervals", link.firstIntervals);
+        saveIntervals("secondIntervals", link.secondIntervals);
         links.append(record);
     }
     return links;
@@ -267,18 +296,18 @@ bool PatternDocument::save(const QString& path, QString* error) const {
     bool hasGradedMarks = false;
     for (const auto& entity : entities_) {
         if (entity.layer != Layer::Main && entity.layer != Layer::Construction) {
-            if (error) *error = QStringLiteral("Invalid object layer");
+            if (error) *error = QCoreApplication::translate("PatternDocument", "Invalid object layer");
             return false;
         }
         const bool cornerOverride = entity.bevelAtStart.has_value() || entity.bevelAtEnd.has_value();
-        const bool anchoredEdgeData = cornerOverride || !entity.seamSymbols.isEmpty() || !entity.gradedMarks.isEmpty();
+        const bool anchoredEdgeData = !entity.allowanceProfiles.isEmpty() || cornerOverride || !entity.seamSymbols.isEmpty() || !entity.gradedMarks.isEmpty();
         if (anchoredEdgeData && (entity.layer != Layer::Main || entity.piece < 0)) {
-            if (error) *error = QStringLiteral("Anchored edge metadata requires a piece boundary");
+            if (error) *error = QCoreApplication::translate("PatternDocument", "Anchored edge metadata requires a piece boundary");
             return false;
         }
         if ((entity.seamAllowanceMm || !entity.seamNotches.isEmpty() || anchoredEdgeData)
             && entity.shape != Shape::Line && entity.shape != Shape::Curve) {
-            if (error) *error = QStringLiteral("Edge metadata requires a line or curve");
+            if (error) *error = QCoreApplication::translate("PatternDocument", "Edge metadata requires a line or curve");
             return false;
         }
         QJsonObject object{{"type", shapeName(entity.shape)}, {"coordinates", coordinates(entity)},
@@ -289,14 +318,36 @@ bool PatternDocument::save(const QString& path, QString* error) const {
             object.insert("draftName", entity.draftName);
         if (entity.seamAllowanceMm) {
             if (!std::isfinite(*entity.seamAllowanceMm) || *entity.seamAllowanceMm < 0) {
-                if (error) *error = QStringLiteral("Invalid edge allowance");
+                if (error) *error = QCoreApplication::translate("PatternDocument", "Invalid edge allowance");
                 return false;
             }
             object.insert("edgeAllowanceMm", *entity.seamAllowanceMm);
         }
+        if (!entity.allowanceProfiles.isEmpty()) {
+            QJsonObject profiles;
+            for (auto it = entity.allowanceProfiles.cbegin(); it != entity.allowanceProfiles.cend(); ++it) {
+                QJsonArray profile;
+                double previous = -1;
+                for (const auto& [start, width] : it.value()) {
+                    if (!std::isfinite(start) || start <= previous || start >= 1
+                        || (profile.isEmpty() && start != 0) || !std::isfinite(width) || width < 0) {
+                        if (error) *error = QCoreApplication::translate("PatternDocument", "Invalid edge allowance profile");
+                        return false;
+                    }
+                    profile.append(QJsonArray{start, width});
+                    previous = start;
+                }
+                if (profile.isEmpty() || profile.size() > 2048) {
+                    if (error) *error = QCoreApplication::translate("PatternDocument", "Invalid edge allowance profile");
+                    return false;
+                }
+                profiles.insert(it.key(), profile);
+            }
+            object.insert("edgeAllowanceProfiles", profiles);
+        }
         if (!entity.seamNotches.isEmpty()) {
             if (!validNotches(entity.seamNotches)) {
-                if (error) *error = QStringLiteral("Invalid edge notch position");
+                if (error) *error = QCoreApplication::translate("PatternDocument", "Invalid edge notch position");
                 return false;
             }
             QJsonArray positions;
@@ -310,7 +361,7 @@ bool PatternDocument::save(const QString& path, QString* error) const {
             object.insert("bevelAtEnd", *entity.bevelAtEnd);
         if (!entity.seamSymbols.isEmpty()) {
             if (!validSymbols(entity.seamSymbols)) {
-                if (error) *error = QStringLiteral("Invalid edge symbols");
+                if (error) *error = QCoreApplication::translate("PatternDocument", "Invalid edge symbols");
                 return false;
             }
             object.insert("edgeSymbols", encodeEdgeSymbols(entity.seamSymbols));
@@ -319,7 +370,7 @@ bool PatternDocument::save(const QString& path, QString* error) const {
             QJsonObject gradedMarks;
             for (auto mark = entity.gradedMarks.cbegin(); mark != entity.gradedMarks.cend(); ++mark) {
                 if (mark.key().isEmpty() || !validNotches(mark->notches) || !validSymbols(mark->symbols)) {
-                    if (error) *error = QStringLiteral("Invalid graded edge marks");
+                    if (error) *error = QCoreApplication::translate("PatternDocument", "Invalid graded edge marks");
                     return false;
                 }
                 QJsonArray notches;
@@ -350,7 +401,7 @@ bool PatternDocument::save(const QString& path, QString* error) const {
         if (piece.fabricShrinkageOverride) {
             const auto percent = *piece.fabricShrinkageOverride;
             if (!validShrinkage(percent)) {
-                if (error) *error = QStringLiteral("Invalid piece fabric compensation");
+                if (error) *error = QCoreApplication::translate("PatternDocument", "Invalid piece fabric compensation");
                 return false;
             }
             record.insert("fabricShrinkageOverride", QJsonArray{percent.x(), percent.y()});
@@ -426,7 +477,7 @@ bool PatternDocument::save(const QString& path, QString* error) const {
                 const auto relative = directory.relativeFilePath(instance.sourcePath);
                 if (!validLibraryPath(relative, instance.sourceName)) {
                     if (error)
-                        *error = QStringLiteral("Save this project on the same volume as its library source '%1'.")
+                        *error = QCoreApplication::translate("PatternDocument", "Save this project on the same volume as its library source '%1'.")
                             .arg(instance.sourceName);
                     return false;
                 }
@@ -467,7 +518,15 @@ bool PatternDocument::save(const QString& path, QString* error) const {
     const bool hasPleatTabs = std::ranges::any_of(history_, [](const auto& step) {
         return step.contour == ContourOperation::PleatWithTabs;
     });
-    const int envelopeVersion = hasGradedMarks ? projectVersion
+    const bool hasAllowanceProfiles = std::ranges::any_of(entities_, [](const auto& edge) {
+        return !edge.allowanceProfiles.isEmpty();
+    });
+    const bool hasIntervals = std::ranges::any_of(seamLinks_, [](const auto& link) {
+        return !link.firstIntervals.isEmpty() || !link.secondIntervals.isEmpty();
+    });
+    const int envelopeVersion = hasIntervals ? projectVersion
+        : hasAllowanceProfiles ? allowanceProfilesEnvelopeVersion
+        : hasGradedMarks ? gradedMarksEnvelopeVersion
         : !sizeCuts_.isEmpty() ? sizeCutEnvelopeVersion
         : hasAnchoredEdgeData || hasPleatTabs || !libraryInstances_.isEmpty() ? libraryEnvelopeVersion
         : hasDartWeights || hasBeveledCorners ? bevelEnvelopeVersion
@@ -482,7 +541,7 @@ bool PatternDocument::save(const QString& path, QString* error) const {
                                {"payload", QString::fromUtf8(payload)}, {"sha256", payloadDigest(payload)}};
     const auto data = QJsonDocument(envelope).toJson();
     if (data.size() > maxProjectBytes) {
-        if (error) *error = QStringLiteral("Project exceeds the 64 MiB file limit");
+        if (error) *error = QCoreApplication::translate("PatternDocument", "Project exceeds the 64 MiB file limit");
         return false;
     }
     // Exercise the same structural validation and modeling replay used by Open.
@@ -507,31 +566,33 @@ bool PatternDocument::load(const QString& path, QString* error) {
     };
     QFile file(path);
     if (!QFileInfo(file).isFile())
-        return fail(QStringLiteral("Project is missing or is not a regular file"));
+        return fail(QCoreApplication::translate("PatternDocument", "Project is missing or is not a regular file"));
     if (!file.open(QIODevice::ReadOnly))
         return fail(file.errorString());
     if (file.size() > maxProjectBytes)
-        return fail(QStringLiteral("Project exceeds the 64 MiB file limit"));
+        return fail(QCoreApplication::translate("PatternDocument", "Project exceeds the 64 MiB file limit"));
     const auto bytes = file.read(maxProjectBytes + 1);
     if (file.error() != QFileDevice::NoError)
         return fail(file.errorString());
     if (bytes.size() > maxProjectBytes)
-        return fail(QStringLiteral("Project exceeds the 64 MiB file limit"));
+        return fail(QCoreApplication::translate("PatternDocument", "Project exceeds the 64 MiB file limit"));
 
     QJsonParseError parseError;
     const auto json = QJsonDocument::fromJson(bytes, &parseError);
     if (parseError.error != QJsonParseError::NoError)
-        return fail(QStringLiteral("Invalid project JSON at byte %1: %2")
+        return fail(QCoreApplication::translate("PatternDocument", "Invalid project JSON at byte %1: %2")
                     .arg(parseError.offset).arg(parseError.errorString()));
     if (!json.isObject())
-        return fail(QStringLiteral("Project JSON must contain an object"));
+        return fail(QCoreApplication::translate("PatternDocument", "Project JSON must contain an object"));
     const auto root = json.object();
     if (root.value("format") == QStringLiteral("SOFIT") && root.value("version").toDouble() > projectVersion)
-        return fail(QStringLiteral("This project requires a newer version of SOFIT"));
+        return fail(QCoreApplication::translate("PatternDocument", "This project requires a newer version of SOFIT"));
     const auto directory = projectDirectory(path);
     const auto envelopeVersion = root.value("version").toDouble();
     if (root.value("format") != QStringLiteral("SOFIT")
-        || (envelopeVersion != projectVersion && envelopeVersion != sizeCutEnvelopeVersion
+        || (envelopeVersion != projectVersion && envelopeVersion != allowanceProfilesEnvelopeVersion
+            && envelopeVersion != gradedMarksEnvelopeVersion
+            && envelopeVersion != sizeCutEnvelopeVersion
             && envelopeVersion != libraryEnvelopeVersion && envelopeVersion != bevelEnvelopeVersion
             && envelopeVersion != pieceShrinkageEnvelopeVersion
             && envelopeVersion != shrinkageEnvelopeVersion
@@ -543,10 +604,10 @@ bool PatternDocument::load(const QString& path, QString* error) {
 
     const auto payload = root.value("payload").toString().toUtf8();
     if (payload.isEmpty() || root.value("sha256").toString() != payloadDigest(payload))
-        return fail(QStringLiteral("Project integrity check failed (SHA-256 mismatch)"));
+        return fail(QCoreApplication::translate("PatternDocument", "Project integrity check failed (SHA-256 mismatch)"));
     const auto decoded = QJsonDocument::fromJson(payload);
     if (!decoded.isObject())
-        return fail(QStringLiteral("Invalid project payload"));
+        return fail(QCoreApplication::translate("PatternDocument", "Invalid project payload"));
     return loadPayload(decoded.object(), true, directory, error);
 }
 
@@ -559,39 +620,39 @@ bool PatternDocument::loadPayload(const QJsonObject& root, bool native, const QD
     const bool linkedFormat = root.value("version").toDouble() == 13;
     const auto fileVersion = root.value(linkedFormat ? "linkedBaseVersion" : "version").toDouble();
     if (linkedFormat && fileVersion != 10 && fileVersion != 11 && fileVersion != 12)
-        return fail(QStringLiteral("Invalid linked document version"));
+        return fail(QCoreApplication::translate("PatternDocument", "Invalid linked document version"));
     const bool topologyFormat = fileVersion == 12;
     const bool historyFormat = fileVersion == 11 || topologyFormat;
     const bool seamFormat = fileVersion == 10 || historyFormat;
     const auto version = root.value(seamFormat ? "baseVersion" : "version").toDouble();
     if (seamFormat && (version < (historyFormat ? 8 : 7) || version > 9))
-        return fail(QStringLiteral("Invalid base document version"));
+        return fail(QCoreApplication::translate("PatternDocument", "Invalid base document version"));
     const bool legacy = version == 1 && (format == "SOFIT" || format == "OpenPatternCAD");
     const bool current = format == "SOFIT" && version >= 2 && version <= 9 && std::trunc(version) == version;
     const auto objects = root.value(legacy ? "segments" : "objects");
     if ((native && (!current || version < 7)) || (!legacy && !current) || !objects.isArray())
-        return fail(QStringLiteral("Unsupported document format"));
+        return fail(QCoreApplication::translate("PatternDocument", "Unsupported document format"));
 
     std::array<bool, 3> layerVisibility{true, true, true};
     QVector<Piece> pieces;
     if (version >= 4) {
         const auto visibility = root.value("layerVisibility").toArray();
         if (visibility.size() != static_cast<qsizetype>(layerVisibility.size()))
-            return fail(QStringLiteral("Invalid layer visibility"));
+            return fail(QCoreApplication::translate("PatternDocument", "Invalid layer visibility"));
         for (qsizetype i = 0; i < visibility.size(); ++i) {
             if (!visibility[i].isBool())
-                return fail(QStringLiteral("Invalid layer visibility"));
+                return fail(QCoreApplication::translate("PatternDocument", "Invalid layer visibility"));
             layerVisibility[i] = visibility[i].toBool();
         }
         const auto list = root.value("pieces");
         if (!list.isArray())
-            return fail(QStringLiteral("Invalid pieces list"));
+            return fail(QCoreApplication::translate("PatternDocument", "Invalid pieces list"));
         for (const auto& value : list.toArray()) {
             const auto piece = value.toObject();
             const auto name = piece.value("name").toString().trimmed();
             const auto allowance = piece.value("allowanceMm").toDouble(-1);
             if (name.isEmpty() || !std::isfinite(allowance) || allowance < 0)
-                return fail(QStringLiteral("Invalid piece"));
+                return fail(QCoreApplication::translate("PatternDocument", "Invalid piece"));
             Piece parsedPiece{name, allowance};
             if (version >= 5) {
                 const auto count = piece.value("cutCount").toInt();
@@ -599,33 +660,33 @@ bool PatternDocument::loadPayload(const QJsonObject& root, bool native, const QD
                 if (count < 1 || count > 9999 || !piece.value("size").isString()
                     || !piece.value("showLabel").isBool() || !positions.isArray()
                     || positions.toArray().size() > 100)
-                    return fail(QStringLiteral("Invalid piece markings"));
+                    return fail(QCoreApplication::translate("PatternDocument", "Invalid piece markings"));
                 parsedPiece.cutCount = count;
                 parsedPiece.size = piece.value("size").toString();
                 parsedPiece.showLabel = piece.value("showLabel").toBool();
                 for (const auto& position : positions.toArray()) {
                     const double percent = position.toDouble(-1);
                     if (!(percent >= 0 && percent < 100))
-                        return fail(QStringLiteral("Invalid notch position"));
+                        return fail(QCoreApplication::translate("PatternDocument", "Invalid notch position"));
                     parsedPiece.notches.append(percent);
                 }
                 if (piece.contains("grainAngle")) {
                     const double angle = piece.value("grainAngle").toDouble(-1);
                     if (!(angle >= 0 && angle < 360))
-                        return fail(QStringLiteral("Invalid grainline angle"));
+                        return fail(QCoreApplication::translate("PatternDocument", "Invalid grainline angle"));
                     parsedPiece.grainAngle = angle;
                 }
             }
             if (piece.contains("bevelAllowanceCorners") && !piece.value("bevelAllowanceCorners").isBool())
-                return fail(QStringLiteral("Invalid allowance corner setting"));
+                return fail(QCoreApplication::translate("PatternDocument", "Invalid allowance corner setting"));
             parsedPiece.bevelAllowanceCorners = piece.value("bevelAllowanceCorners").toBool();
             if (piece.contains("fabricShrinkageOverride")) {
                 const auto axes = piece.value("fabricShrinkageOverride").toArray();
                 if (axes.size() != 2 || !axes[0].isDouble() || !axes[1].isDouble())
-                    return fail(QStringLiteral("Invalid piece fabric compensation"));
+                    return fail(QCoreApplication::translate("PatternDocument", "Invalid piece fabric compensation"));
                 const QPointF percent(axes[0].toDouble(), axes[1].toDouble());
                 if (!validShrinkage(percent))
-                    return fail(QStringLiteral("Invalid piece fabric compensation"));
+                    return fail(QCoreApplication::translate("PatternDocument", "Invalid piece fabric compensation"));
                 parsedPiece.fabricShrinkageOverride = percent;
             }
             pieces.append(std::move(parsedPiece));
@@ -643,16 +704,16 @@ bool PatternDocument::loadPayload(const QJsonObject& root, bool native, const QD
             else if (type == "rectangle") shape = Shape::Rectangle;
             else if (version >= 3 && type == "circle") shape = Shape::Circle;
             else if (version >= 3 && type == "quadratic") shape = Shape::Curve;
-            else if (type != "line") return fail(QStringLiteral("Unknown object type"));
+            else if (type != "line") return fail(QCoreApplication::translate("PatternDocument", "Unknown object type"));
         }
 
         const auto values = legacy ? object.toArray() : fields.value("coordinates").toArray();
         const int coordinateCount = shape == Shape::Point ? 2 : shape == Shape::Curve ? 6 : 4;
         if (values.size() != coordinateCount)
-            return fail(QStringLiteral("Invalid object coordinates"));
+            return fail(QCoreApplication::translate("PatternDocument", "Invalid object coordinates"));
         for (const auto& value : values) {
             if (!value.isDouble() || !std::isfinite(value.toDouble()))
-                return fail(QStringLiteral("Invalid coordinate"));
+                return fail(QCoreApplication::translate("PatternDocument", "Invalid coordinate"));
         }
         const QPointF a(values[0].toDouble(), values[1].toDouble());
         const auto b = shape == Shape::Point ? a : QPointF(values[2].toDouble(), values[3].toDouble());
@@ -665,14 +726,14 @@ bool PatternDocument::loadPayload(const QJsonObject& root, bool native, const QD
             const auto layer = fields.value("layer").toString();
             if (!std::isfinite(piece) || piece < -1 || piece >= pieces.size()
                 || std::trunc(piece) != piece || (layer != "main" && layer != "construction"))
-                return fail(QStringLiteral("Invalid object piece or layer"));
+                return fail(QCoreApplication::translate("PatternDocument", "Invalid object piece or layer"));
             entity.piece = static_cast<qsizetype>(piece);
             entity.layer = layer == "main" ? Layer::Main : Layer::Construction;
         }
         if (fields.contains("dxfLayer")) {
             const auto sourceLayer = fields.value("dxfLayer");
             if (!sourceLayer.isString() || sourceLayer.toString().contains(QRegularExpression("[\\x00-\\x1f]")))
-                return fail(QStringLiteral("Invalid DXF source layer"));
+                return fail(QCoreApplication::translate("PatternDocument", "Invalid DXF source layer"));
             entity.dxfLayer = sourceLayer.toString();
         }
         if ((version >= 8 || linkedFormat || native) && fields.contains("draftName")) {
@@ -680,27 +741,52 @@ bool PatternDocument::loadPayload(const QJsonObject& root, bool native, const QD
             if (topologyFormat && entity.draftName.startsWith(u'@'))
                 entity.draftName = canonicalContourName(entity.draftName);
             if (entity.draftName.isEmpty() || draftNames.contains(entity.draftName))
-                return fail(QStringLiteral("Invalid or duplicate parametric object name"));
+                return fail(QCoreApplication::translate("PatternDocument", "Invalid or duplicate parametric object name"));
             draftNames.insert(entity.draftName);
         }
         if (seamFormat && (fields.contains("edgeAllowanceMm") || fields.contains("edgeNotches"))) {
             if (shape != Shape::Line && shape != Shape::Curve)
-                return fail(QStringLiteral("Edge metadata requires a line or curve"));
+                return fail(QCoreApplication::translate("PatternDocument", "Edge metadata requires a line or curve"));
             if (fields.contains("edgeAllowanceMm")) {
                 const auto width = fields.value("edgeAllowanceMm").toDouble(-1);
                 if (!std::isfinite(width) || width < 0)
-                    return fail(QStringLiteral("Invalid edge allowance"));
+                    return fail(QCoreApplication::translate("PatternDocument", "Invalid edge allowance"));
                 entity.seamAllowanceMm = width;
             }
             if (fields.contains("edgeNotches") && !decodeEdgeNotches(fields.value("edgeNotches"), entity.seamNotches))
-                return fail(QStringLiteral("Invalid edge notches"));
+                return fail(QCoreApplication::translate("PatternDocument", "Invalid edge notches"));
+        }
+        if (fields.contains("edgeAllowanceProfiles")) {
+            const auto profiles = fields.value("edgeAllowanceProfiles").toObject();
+            if (!native || !seamFormat || profiles.isEmpty() || entity.layer != Layer::Main
+                || entity.piece < 0 || (shape != Shape::Line && shape != Shape::Curve))
+                return fail(QCoreApplication::translate("PatternDocument", "Invalid edge allowance profiles"));
+            for (auto it = profiles.constBegin(); it != profiles.constEnd(); ++it) {
+                const auto entries = it.value().toArray();
+                if (entries.isEmpty() || entries.size() > 2048)
+                    return fail(QCoreApplication::translate("PatternDocument", "Invalid edge allowance profile"));
+                auto& profile = entity.allowanceProfiles[it.key()];
+                double previous = -1;
+                for (const auto entry : entries) {
+                    const auto pair = entry.toArray();
+                    if (pair.size() != 2)
+                        return fail(QCoreApplication::translate("PatternDocument", "Invalid edge allowance section"));
+                    const auto start = pair[0].toDouble(-1);
+                    const auto width = pair[1].toDouble(-1);
+                    if (!std::isfinite(start) || start <= previous || start >= 1
+                        || (profile.isEmpty() && start != 0) || !std::isfinite(width) || width < 0)
+                        return fail(QCoreApplication::translate("PatternDocument", "Invalid edge allowance section"));
+                    profile.append({start, width});
+                    previous = start;
+                }
+            }
         }
         if (fields.contains("bevelAtStart") || fields.contains("bevelAtEnd")) {
             if (!native || !seamFormat || entity.layer != Layer::Main
                 || entity.piece < 0 || (shape != Shape::Line && shape != Shape::Curve)
                 || (fields.contains("bevelAtStart") && !fields.value("bevelAtStart").isBool())
                 || (fields.contains("bevelAtEnd") && !fields.value("bevelAtEnd").isBool()))
-                return fail(QStringLiteral("Invalid corner override"));
+                return fail(QCoreApplication::translate("PatternDocument", "Invalid corner override"));
             if (fields.contains("bevelAtStart"))
                 entity.bevelAtStart = fields.value("bevelAtStart").toBool();
             if (fields.contains("bevelAtEnd"))
@@ -710,17 +796,17 @@ bool PatternDocument::loadPayload(const QJsonObject& root, bool native, const QD
             && entity.piece >= 0 && (shape == Shape::Line || shape == Shape::Curve);
         if (fields.contains("edgeSymbols")
             && (!acceptsEdgeMarks || !decodeEdgeSymbols(fields.value("edgeSymbols"), entity.seamSymbols)))
-            return fail(QStringLiteral("Invalid edge symbols"));
+            return fail(QCoreApplication::translate("PatternDocument", "Invalid edge symbols"));
         if (fields.contains("gradedEdgeMarks")) {
             const auto marks = fields.value("gradedEdgeMarks").toObject();
             if (!acceptsEdgeMarks || !fields.value("gradedEdgeMarks").isObject())
-                return fail(QStringLiteral("Invalid graded edge marks"));
+                return fail(QCoreApplication::translate("PatternDocument", "Invalid graded edge marks"));
             for (auto mark = marks.constBegin(); mark != marks.constEnd(); ++mark) {
                 const auto values = mark.value().toArray();
                 EdgeMarks decoded;
                 if (mark.key().isEmpty() || values.size() != 2 || !decodeEdgeNotches(values[0], decoded.notches)
                     || !decodeEdgeSymbols(values[1], decoded.symbols))
-                    return fail(QStringLiteral("Invalid graded edge marks"));
+                    return fail(QCoreApplication::translate("PatternDocument", "Invalid graded edge marks"));
                 entity.gradedMarks.insert(mark.key(), std::move(decoded));
             }
         }
@@ -728,14 +814,14 @@ bool PatternDocument::loadPayload(const QJsonObject& root, bool native, const QD
     }
     ProductionData production;
     if (version >= 6 && !loadProduction(root.value("production").toObject(), pieces.size(), production))
-        return fail(QStringLiteral("Invalid grading or fabric layout data"));
+        return fail(QCoreApplication::translate("PatternDocument", "Invalid grading or fabric layout data"));
 
     PatternDocument loaded;
     if (native && root.contains("productInformation")) {
         const auto info = root.value("productInformation").toObject();
         for (const auto* field : {"styleCode", "title", "revision", "material", "notes"}) {
             if (!info.value(QLatin1String(field)).isString())
-                return fail(QStringLiteral("Invalid product information"));
+                return fail(QCoreApplication::translate("PatternDocument", "Invalid product information"));
         }
         loaded.productInformation_ = {info.value("styleCode").toString(), info.value("title").toString(),
             info.value("revision").toString(), info.value("material").toString(), info.value("notes").toString()};
@@ -745,7 +831,7 @@ bool PatternDocument::loadPayload(const QJsonObject& root, bool native, const QD
         if (!pack.value("reportTitle").isString() || !pack.value("billOfMaterials").isString()
             || !pack.value("assemblyInstructions").isString() || !pack.value("includeCuttingQuantities").isBool()
             || !pack.value("includeSizeMeasurements").isBool())
-            return fail(QStringLiteral("Invalid tech pack options"));
+            return fail(QCoreApplication::translate("PatternDocument", "Invalid tech pack options"));
         auto& info = loaded.productInformation_;
         info.reportTitle = pack.value("reportTitle").toString();
         info.billOfMaterials = pack.value("billOfMaterials").toString();
@@ -756,7 +842,7 @@ bool PatternDocument::loadPayload(const QJsonObject& root, bool native, const QD
     if (native && root.contains("finishedMeasurements")) {
         const auto measurements = root.value("finishedMeasurements").toArray();
         if (!root.value("finishedMeasurements").isArray() || measurements.size() > 100)
-            return fail(QStringLiteral("Invalid finished measurement table"));
+            return fail(QCoreApplication::translate("PatternDocument", "Invalid finished measurement table"));
         QSet<QString> labels;
         for (const auto& value : measurements) {
             const auto row = value.toObject();
@@ -765,7 +851,7 @@ bool PatternDocument::loadPayload(const QJsonObject& root, bool native, const QD
             if (item.label.trimmed().isEmpty() || labels.contains(item.label)
                 || item.first.isEmpty() || item.second.isEmpty() || item.first == item.second
                 || item.first.size() > 64 || item.second.size() > 64)
-                return fail(QStringLiteral("Invalid finished measurement reference"));
+                return fail(QCoreApplication::translate("PatternDocument", "Invalid finished measurement reference"));
             labels.insert(item.label);
             loaded.productInformation_.finishedMeasurements.append(std::move(item));
         }
@@ -779,13 +865,13 @@ bool PatternDocument::loadPayload(const QJsonObject& root, bool native, const QD
     if (native) {
         const auto mode = root.value("useDraftMeasurements");
         if (!mode.isBool())
-            return fail(QStringLiteral("Invalid size measurement mode"));
+            return fail(QCoreApplication::translate("PatternDocument", "Invalid size measurement mode"));
         loaded.production_.useDraftMeasurements = mode.toBool();
     }
     if (historyFormat) {
         const auto steps = root.value("modelingHistory").toArray();
         if (steps.isEmpty())
-            return fail(QStringLiteral("Missing modeling history"));
+            return fail(QCoreApplication::translate("PatternDocument", "Missing modeling history"));
         for (const auto& value : steps) {
             const auto entry = value.toObject();
             const auto operation = entry.value("operation").toString();
@@ -801,11 +887,11 @@ bool PatternDocument::loadPayload(const QJsonObject& root, bool native, const QD
                 return true;
             };
             if (!readNames(entry.value("objects"), step.objects))
-                return fail(QStringLiteral("Invalid modeling object names"));
+                return fail(QCoreApplication::translate("PatternDocument", "Invalid modeling object names"));
             if (operation == "rotate-construction") {
                 step.rotationPivot = entry.value("pivot").toString();
                 if (step.rotationPivot.isEmpty() || !entry.value("degrees").isDouble())
-                    return fail(QStringLiteral("Invalid construction rotation step"));
+                    return fail(QCoreApplication::translate("PatternDocument", "Invalid construction rotation step"));
                 step.rotationDegrees = entry.value("degrees").toDouble();
             } else if (operation == "silhouette" || operation == "silhouette-length") {
                 if (operation == "silhouette-length")
@@ -815,7 +901,7 @@ bool PatternDocument::loadPayload(const QJsonObject& root, bool native, const QD
                 step.bottomScale = entry.value("bottom").toDouble(-1);
             } else {
                 if (!topologyFormat || !(step.contour = contourOperationFromKey(operation)))
-                    return fail(QStringLiteral("Unknown modeling operation"));
+                    return fail(QCoreApplication::translate("PatternDocument", "Unknown modeling operation"));
                 const auto widthValue = entry.value("width");
                 const auto width = widthValue.toDouble(-1);
                 const auto formula = widthValue.toString().trimmed();
@@ -826,12 +912,12 @@ bool PatternDocument::loadPayload(const QJsonObject& root, bool native, const QD
                     || !readNames(entry.value("topology"), step.topology)
                     || !validWidth
                     || panel < -1 || panel >= loaded.pieces_.size() || std::trunc(panel) != panel)
-                    return fail(QStringLiteral("Invalid contour modeling step"));
+                    return fail(QCoreApplication::translate("PatternDocument", "Invalid contour modeling step"));
                 if (entry.contains("followingGuides")) {
                     const auto following = entry.value("followingGuides");
                     if (!usesSpreadWidth(*step.contour) || !following.isArray()
                         || (!following.toArray().isEmpty() && !readNames(following, step.followingGuides.emplace())))
-                        return fail(QStringLiteral("Invalid following guides"));
+                        return fail(QCoreApplication::translate("PatternDocument", "Invalid following guides"));
                     if (!step.followingGuides)
                         step.followingGuides.emplace();
                 }
@@ -839,10 +925,10 @@ bool PatternDocument::loadPayload(const QJsonObject& root, bool native, const QD
                     const auto weights = entry.value("outletWeights").toArray();
                     if (*step.contour != ContourOperation::SplitDart
                         || !validDartOutletCount(step.guides.size()) || weights.size() != step.guides.size() - 2)
-                        return fail(QStringLiteral("Invalid dart outlet weights"));
+                        return fail(QCoreApplication::translate("PatternDocument", "Invalid dart outlet weights"));
                     for (const auto& weight : weights) {
                         if (!weight.isDouble() || !std::isfinite(weight.toDouble()) || weight.toDouble() <= 0)
-                            return fail(QStringLiteral("Invalid dart outlet weight"));
+                            return fail(QCoreApplication::translate("PatternDocument", "Invalid dart outlet weight"));
                         step.outletWeights.append(weight.toDouble());
                     }
                 }
@@ -862,10 +948,10 @@ bool PatternDocument::loadPayload(const QJsonObject& root, bool native, const QD
     }
     if (topologyFormat) {
         if (std::ranges::none_of(loaded.history_, [](const auto& step) { return step.contour.has_value(); }))
-            return fail(QStringLiteral("Missing contour modeling steps"));
+            return fail(QCoreApplication::translate("PatternDocument", "Missing contour modeling steps"));
         const auto sources = root.value("modelingSources").toArray();
         if (sources.isEmpty())
-            return fail(QStringLiteral("Missing modeling sources"));
+            return fail(QCoreApplication::translate("PatternDocument", "Missing modeling sources"));
         QSet<QString> names = draftNames;
         for (const auto& value : sources) {
             const auto entry = value.toObject();
@@ -875,7 +961,7 @@ bool PatternDocument::loadPayload(const QJsonObject& root, bool native, const QD
             if (name.isEmpty() || name.startsWith(u'@') || names.contains(name)
                 || piece < -1 || piece >= loaded.pieces_.size() || std::trunc(piece) != piece
                 || (layer != "main" && layer != "construction"))
-                return fail(QStringLiteral("Invalid modeling source binding"));
+                return fail(QCoreApplication::translate("PatternDocument", "Invalid modeling source binding"));
             names.insert(name);
             loaded.hiddenSources_.append({name, static_cast<qsizetype>(piece),
                                           layer == "main" ? Layer::Main : Layer::Construction});
@@ -884,17 +970,17 @@ bool PatternDocument::loadPayload(const QJsonObject& root, bool native, const QD
     if (version >= 8) {
         ParametricDraft draft;
         if (!loadDraft(root.value("parametricDraft").toObject(), draft))
-            return fail(QStringLiteral("Invalid parametric draft"));
+            return fail(QCoreApplication::translate("PatternDocument", "Invalid parametric draft"));
         QString draftError;
         for (const auto& source : loaded.hiddenSources_) {
             if (std::ranges::find(draft.edges, source.name, &DraftEdge::name) == draft.edges.end())
-                return fail(QStringLiteral("Unknown modeling source binding '%1'").arg(source.name));
+                return fail(QCoreApplication::translate("PatternDocument", "Unknown modeling source binding '%1'").arg(source.name));
         }
         const auto storedObjects = loaded.entities_;
         if (!loaded.setParametricDraft(std::move(draft), &draftError))
             return fail(draftError);
         if (loaded.entities_.size() != storedObjects.size())
-            return fail(QStringLiteral("Parametric object list does not match the draft"));
+            return fail(QCoreApplication::translate("PatternDocument", "Parametric object list does not match the draft"));
         if (topologyFormat) {
             QHash<QString, Entity> replayed;
             for (const auto& entity : loaded.entities_) {
@@ -908,20 +994,20 @@ bool PatternDocument::loadPayload(const QJsonObject& root, bool native, const QD
                 const auto generated = replayed.constFind(stored.draftName);
                 if (generated == replayed.cend() || stored.shape != generated->shape
                     || stored.piece != generated->piece || stored.layer != generated->layer)
-                    return fail(QStringLiteral("Parametric object list does not match the replayed draft"));
+                    return fail(QCoreApplication::translate("PatternDocument", "Parametric object list does not match the replayed draft"));
                 const auto sourceLayer = stored.dxfLayer;
                 stored = generated.value();
                 stored.dxfLayer = sourceLayer;
                 replayed.remove(stored.draftName);
             }
             if (!replayed.isEmpty())
-                return fail(QStringLiteral("Missing replayed parametric objects"));
+                return fail(QCoreApplication::translate("PatternDocument", "Missing replayed parametric objects"));
         } else {
             for (qsizetype i = 0; i < storedObjects.size(); ++i) {
                 const auto& stored = storedObjects[i];
                 auto& generated = loaded.entities_[i];
                 if (stored.draftName != generated.draftName || stored.shape != generated.shape)
-                    return fail(QStringLiteral("Parametric object list does not match the draft"));
+                    return fail(QCoreApplication::translate("PatternDocument", "Parametric object list does not match the draft"));
                 generated.dxfLayer = stored.dxfLayer;
             }
         }
@@ -929,7 +1015,7 @@ bool PatternDocument::loadPayload(const QJsonObject& root, bool native, const QD
     if (linkedFormat) {
         const auto links = root.value("seamLinks").toArray();
         if (links.isEmpty())
-            return fail(QStringLiteral("Missing seam links"));
+            return fail(QCoreApplication::translate("PatternDocument", "Missing seam links"));
         const auto readNames = [](const QJsonValue& value, QVector<QString>& result) {
             for (const auto& item : value.toArray()) {
                 if (!item.isString() || item.toString().isEmpty())
@@ -946,7 +1032,7 @@ bool PatternDocument::loadPayload(const QJsonObject& root, bool native, const QD
                 || !record.value("reverseFirst").isBool() || !record.value("reverseSecond").isBool()
                 || !record.value("ease").isDouble() || !record.value("tolerance").isDouble()
                 || count < 0 || count > 20 || std::trunc(count) != count)
-                return fail(QStringLiteral("Invalid seam link"));
+                return fail(QCoreApplication::translate("PatternDocument", "Invalid seam link"));
             link.reverseFirst = record.value("reverseFirst").toBool();
             link.reverseSecond = record.value("reverseSecond").toBool();
             link.targetEaseMm = record.value("ease").toDouble();
@@ -954,9 +1040,51 @@ bool PatternDocument::loadPayload(const QJsonObject& root, bool native, const QD
             link.notchPairs = static_cast<int>(count);
             if (record.contains("allowance")) {
                 if (!record.value("allowance").isDouble())
-                    return fail(QStringLiteral("Invalid shared seam allowance"));
+                    return fail(QCoreApplication::translate("PatternDocument", "Invalid shared seam allowance"));
                 link.allowanceMm = record.value("allowance").toDouble();
             }
+            if (record.contains("gradedLengthMeasurement")) {
+                if (!record.value("gradedLengthMeasurement").isString())
+                    return fail(QCoreApplication::translate("PatternDocument", "Invalid graded seam measurement"));
+                link.gradedLengthMeasurement = record.value("gradedLengthMeasurement").toString();
+            }
+            const auto readSpans = [&](const QString& key, auto& spans) {
+                if (!record.contains(key))
+                    return true;
+                if (!record.value(key).isObject())
+                    return false;
+                const auto ranges = record.value(key).toObject();
+                for (auto it = ranges.constBegin(); it != ranges.constEnd(); ++it) {
+                    const auto span = it.value().toArray();
+                    if (span.size() != 2 || !span[0].isDouble() || !span[1].isDouble())
+                        return false;
+                    spans.insert(it.key(), {span[0].toDouble(), span[1].toDouble()});
+                }
+                return true;
+            };
+            if (!readSpans("firstSpan", link.firstSpan) || !readSpans("secondSpan", link.secondSpan))
+                return fail(QCoreApplication::translate("PatternDocument", "Invalid partial seam interval"));
+            const auto readIntervals = [&](const QString& key, auto& sizes) {
+                if (!record.contains(key))
+                    return true;
+                const auto ranges = record.value(key).toObject();
+                if (ranges.isEmpty())
+                    return false;
+                for (auto it = ranges.constBegin(); it != ranges.constEnd(); ++it) {
+                    for (const auto entry : it.value().toArray()) {
+                        const auto pair = entry.toArray();
+                        if (pair.size() != 2 || !pair[0].isDouble() || !pair[1].isDouble())
+                            return false;
+                        sizes[it.key()].append({pair[0].toDouble(), pair[1].toDouble()});
+                    }
+                    if (!sizes.contains(it.key()))
+                        return false;
+                }
+                return true;
+            };
+            if (!readIntervals("firstIntervals", link.firstIntervals)
+                || !readIntervals("secondIntervals", link.secondIntervals))
+                return fail(QCoreApplication::translate("PatternDocument", "Invalid sewing intervals"));
             if (!loaded.addSeamLink(std::move(link), error))
                 return false;
         }
@@ -964,7 +1092,7 @@ bool PatternDocument::loadPayload(const QJsonObject& root, bool native, const QD
     if (root.contains("libraryInstances")) {
         const auto instances = root.value("libraryInstances");
         if (!native || version < 8 || !instances.isArray())
-            return fail(QStringLiteral("Invalid library instance list"));
+            return fail(QCoreApplication::translate("PatternDocument", "Invalid library instance list"));
         const auto readBindings = [](const QJsonValue& value, QMap<QString, QString>& bindings) {
             static const QRegularExpression identifier(QStringLiteral("\\A[A-Za-z_][A-Za-z_0-9]{0,63}\\z"));
             if (!value.isObject())
@@ -997,11 +1125,11 @@ bool PatternDocument::loadPayload(const QJsonObject& root, bool native, const QD
                 || !readBindings(record.value("parameters"), instance.parameters)
                 || !readBindings(record.value("points"), instance.points) || instance.points.isEmpty()
                 || !readBindings(record.value("edges"), instance.edges))
-                return fail(QStringLiteral("Invalid library instance record"));
+                return fail(QCoreApplication::translate("PatternDocument", "Invalid library instance record"));
             if (record.contains("sourcePath")) {
                 const auto relative = record.value("sourcePath").toString();
                 if (!validLibraryPath(relative, instance.sourceName))
-                    return fail(QStringLiteral("Invalid relative library path"));
+                    return fail(QCoreApplication::translate("PatternDocument", "Invalid relative library path"));
                 instance.sourcePath = QDir::cleanPath(directory.absoluteFilePath(relative));
             }
             loaded.libraryInstances_.append(std::move(instance));
@@ -1010,7 +1138,7 @@ bool PatternDocument::loadPayload(const QJsonObject& root, bool native, const QD
     if (root.contains("sizeCutHistory")) {
         const auto cuts = root.value("sizeCutHistory").toArray();
         if (!native || cuts.isEmpty() || cuts.size() > loaded.pieces_.size())
-            return fail(QStringLiteral("Invalid variable cut history"));
+            return fail(QCoreApplication::translate("PatternDocument", "Invalid variable cut history"));
         QSet<qsizetype> used;
         const auto pieceIndex = [&](const QJsonValue& value) -> qsizetype {
             const auto index = value.toDouble(-1);
@@ -1025,10 +1153,10 @@ bool PatternDocument::loadPayload(const QJsonObject& root, bool native, const QD
             const auto guides = row.value("guides").toArray();
             if (step.piece < 0 || step.countFormula.isEmpty() || step.countFormula.size() > 4096
                 || guides.isEmpty() || guides.size() > maxCrossingGuides)
-                return fail(QStringLiteral("Invalid variable cut inputs"));
+                return fail(QCoreApplication::translate("PatternDocument", "Invalid variable cut inputs"));
             for (const auto& guide : guides) {
                 if (!guide.isString())
-                    return fail(QStringLiteral("Invalid variable cut guide"));
+                    return fail(QCoreApplication::translate("PatternDocument", "Invalid variable cut guide"));
                 step.guides.append(guide.toString());
             }
             const auto panels = row.value("panels").toObject();
@@ -1039,16 +1167,16 @@ bool PatternDocument::loadPayload(const QJsonObject& root, bool native, const QD
                     || (index != step.piece && std::ranges::any_of(loaded.entities_, [index](const auto& entity) {
                         return entity.piece == index;
                     })))
-                    return fail(QStringLiteral("Invalid variable cut panel identifier"));
+                    return fail(QCoreApplication::translate("PatternDocument", "Invalid variable cut panel identifier"));
                 used.insert(index);
                 step.panels.insert(panel.key(), index);
             }
             if (step.panels.value(QStringLiteral("root"), -1) != step.piece)
-                return fail(QStringLiteral("The root panel must retain the source piece identifier"));
+                return fail(QCoreApplication::translate("PatternDocument", "The root panel must retain the source piece identifier"));
             for (const auto& value : row.value("silhouettes").toArray()) {
                 const auto fields = value.toArray();
                 if (fields.size() != 5)
-                    return fail(QStringLiteral("Invalid cut panel silhouette"));
+                    return fail(QCoreApplication::translate("PatternDocument", "Invalid cut panel silhouette"));
                 const auto panel = pieceIndex(fields[0]);
                 const PanelSilhouette shape{fields[1].toDouble(-1), fields[2].toDouble(-1),
                                             fields[3].toDouble(-1), fields[4].toDouble(-1)};
@@ -1056,16 +1184,16 @@ bool PatternDocument::loadPayload(const QJsonObject& root, bool native, const QD
                 if (std::ranges::find(step.panels, panel) == step.panels.end()
                     || step.silhouettes.value(panel).size() >= 64 || !(shape.axisFraction >= 0 && shape.axisFraction <= 1)
                     || !scale(shape.topScale) || !scale(shape.bottomScale) || !scale(shape.lengthScale))
-                    return fail(QStringLiteral("Invalid cut panel silhouette"));
+                    return fail(QCoreApplication::translate("PatternDocument", "Invalid cut panel silhouette"));
                 step.silhouettes[panel].append(shape);
             }
             loaded.sizeCuts_.append(std::move(step));
         }
         const auto storedPanels = loaded.pieces_.size();
-        if (!loaded.refreshSizeCutPanels(error))
+        if (!loaded.refreshSizeCutPanels(error) || !loaded.validateSeamLinks(error))
             return false;
         if (loaded.pieces_.size() != storedPanels)
-            return fail(QStringLiteral("The variable cut history is missing panel identifiers"));
+            return fail(QCoreApplication::translate("PatternDocument", "The variable cut history is missing panel identifiers"));
     }
     *this = std::move(loaded);
     return true;

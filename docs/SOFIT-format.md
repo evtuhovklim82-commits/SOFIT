@@ -1,15 +1,15 @@
 # SOFIT project format
 
-SOFIT 4.0 opens older SOFIT projects and writes schema 14 with default production and product options. Product information and piece clearance use schema 15. A configured repeat or customized tech pack uses schema 16. Named seam repeat points, fabric flaws and finished pattern measurements use schema 17. A project contains the editable pattern and its production data. DXF carries exchange geometry and PDF carries print output. GRAFIS MDL support requires a separate analysis of actual MDL files.
+SOFIT 5.0.0 opens older SOFIT projects and writes schema 14 with default production and product options. Product information and piece clearance use schema 15. A configured repeat or customized tech pack uses schema 16. Named seam repeat points, fabric flaws and finished pattern measurements use schema 17. A project contains the editable pattern and its production data. DXF carries exchange geometry and PDF carries print output. GRAFIS MDL support requires a separate analysis of actual MDL files.
 
-## Schemas 14–23
+## Schemas 14–25
 
 The file is a UTF-8 JSON object with these fields.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `format` | string | `SOFIT` |
-| `version` | integer | `14` through `23` |
+| `version` | integer | `14` through `25` |
 | `payload` | string | A serialized UTF-8 JSON project object, escaped as a JSON string |
 | `sha256` | string | Lowercase hexadecimal SHA-256 of the UTF-8 bytes of the decoded payload string |
 
@@ -23,6 +23,10 @@ weights still use the first-outlet percentage stored in `width`.
 Envelope 21 adds optional `bevelAtStart` and `bevelAtEnd` booleans on main-layer piece lines and curves. Each field addresses the corresponding endpoint of the stored edge. Omission inherits the piece setting. At a shared endpoint one explicit setting is sufficient. Conflicting overrides make the allowance invalid.
 
 Envelope 22 stores variable cuts in `sizeCutHistory`. Each step stores the source piece, ordered named guides, a count formula, panel identifiers and optional silhouette steps on those identifiers. The source contour stays editable. Panel slots persist across sizes and reopening, including slots absent at a particular size. Grading evaluates the count and geometry from the current size measurements. A saved fabric placement references the panel slot and size. Edits that would remove a panel from a size in which it is already placed require the placement to be removed first.
+
+Envelope 25 adds optional `firstIntervals` and `secondIntervals` to a seam link. Each maps size names to increasing, non-overlapping pairs of arc-length fractions measured in sewing direction. The empty key is the base value. Length and paired notches are measured over the selected intervals, skipping gaps. The older single-span fields remain readable. Shared allowance applies to the selected intervals. Differing shared widths that overlap on the same physical edge reject the edit.
+
+Envelope 24 adds `edgeAllowanceProfiles` on main-layer piece lines and curves. The empty size key is the base profile. A named size can override it. Each profile contains ordered pairs of start fraction and width in millimetres. The first start is zero, and each width applies until the next start or the end of the edge. Fractions follow arc length from the stored start.
 
 Envelope 23 stores optional `gradedEdgeMarks` on main-layer piece lines and curves. Each size name maps to a pair of arrays containing the edge notches and symbols for that size. An empty array overrides the corresponding base marks with no marks. A size without an entry uses the base marks. Positions are arc-length fractions measured from the start of the edge and are recorded when the split or merge runs.
 
@@ -119,3 +123,13 @@ Shaped stands with several linked neckline sections use `standarct(width, rise, 
 В «Draft Sleeve from Armholes…» выберите по одной открытой формульной цепочке переда и спинки, укажите плечевые концы и включите «Two-piece sleeve». Две детали имеют независимую посадку по передней и задней пройме, парные верхний и нижний продольные швы и заданную общую ширину низа. Операция проверяет контуры с припусками и длины швов во всех сохранённых размерах.
 
 В «Match Seam Sections» назначьте цепочку основы секцией A, а цепочку своего воротника или кармана секцией B. Включите «Fit formula piece B to seam A» и сохраните связь. SOFIT масштабирует формульный контур B равномерно вокруг начала стачивания с учётом заданной посадки и переносит парные надсечки по дуге. Припуски заданы в миллиметрах и сохраняют свои значения. Исходные формулы контура можно редактировать. Точечная ручная градация, отслеживаемые библиотечные детали в роли B и вычисленные выходы операций требуют другого способа сопряжения.
+
+Режим «Reshape curves on B» в «Match Seam Sections» распределяет длину цепочки A по квадратичным кромкам B пропорционально их хордам. Концы кромок, общие узлы, остальной контур и припуски сохраняются. Можно последовательно связать несколько независимых кромок одной детали. Формула `archheight(chord, length)` подбирает нормальное отклонение управляющей точки от середины хорды. Длина меньше хорды отклоняется.
+
+В двухшовном режиме пройму можно выбирать на импортированных, нарисованных и процедурно построенных прямых и квадратичных кромках. Неназванные кромки получают формульные имена. Для точечно градуируемой цепочки или именованного выхода процедуры связь хранит необязательное имя мерки `gradedLengthMeasurement`. SOFIT измеряет пройму после применения точечных смещений и воспроизведения процедур, а затем использует эту длину для пересчёта оката в размере.
+
+При слиянии формульных кромок ссылка на длину одной из частей переносится как доля длины нового ребра. Доля вычисляется из сохранённых формульных ориентиров исходных частей для каждого размера. Участки швов и ссылки, для которых ориентиры удалены, требуют отдельного сопоставления.
+
+Сохранённый шов может содержать необязательные объекты `firstSpan` и `secondSpan`. Ключ пустой строки задаёт базовый интервал, другие ключи задают размеры. Каждое значение задаёт две доли длины в направлении стачивания. При слиянии сохраняется непрерывная часть исходной цепочки, а интервалы пересчитываются по длинам прежних кромок каждого существующего размера. Прежние проекты без этих полей используют всю цепочку. Слияние с разными припусками отклоняется, потому что результирующая кромка хранит одну ширину припуска.
+
+При переменном числе панелей выходная кромка получает имя связанной исходной кромки, если она единственная и совпадает по полной геометрии в данном размере. Отдельный припуск, надсечки и знаки следуют за этой кромкой. Если разрез пересекает пришивную кромку или совпадение неоднозначно, пересчёт отклоняется.

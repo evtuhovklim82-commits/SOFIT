@@ -1,9 +1,11 @@
 #include "PatternDocument.h"
+#include <QCoreApplication>
 
 #include "PieceGeometry.h"
 #include "Production.h"
 
 #include <QSet>
+#include <QLineF>
 #include <algorithm>
 #include <cmath>
 #include <utility>
@@ -16,6 +18,27 @@ bool validLink(const SeamLink& link) {
         || (link.allowanceMm && (!std::isfinite(*link.allowanceMm) || *link.allowanceMm < 0))
         || link.toleranceMm < 0 || link.notchPairs < 0 || link.notchPairs > 20)
         return false;
+    for (const auto* spans : {&link.firstSpan, &link.secondSpan}) {
+        if (!spans->isEmpty() && !spans->contains(QString{}))
+            return false;
+        for (const auto& [start, end] : *spans)
+            if (!(start >= 0 && start < end && end <= 1))
+                return false;
+    }
+    for (const auto* sizes : {&link.firstIntervals, &link.secondIntervals}) {
+        if (!sizes->isEmpty() && !sizes->contains(QString{}))
+            return false;
+        for (const auto& intervals : *sizes) {
+            if (intervals.isEmpty() || intervals.size() > 100)
+                return false;
+            double previous = 0;
+            for (const auto& [start, end] : intervals) {
+                if (!(start >= previous && start < end && end <= 1))
+                    return false;
+                previous = end;
+            }
+        }
+    }
     QSet<QString> names;
     for (const auto* section : {&link.first, &link.second}) {
         for (const auto& name : *section) {
@@ -29,7 +52,47 @@ bool validLink(const SeamLink& link) {
 
 std::optional<SeamSection> resolveSection(const PatternDocument& document,
                                           const QHash<QString, qsizetype>& indices,
+                                          const QHash<QString, QVector<qsizetype>>& fragments,
                                           const QVector<QString>& names, bool reverseFirst) {
+    if (std::ranges::any_of(names, [&](const auto& name) { return fragments.contains(name); })) {
+        SeamSection section;
+        QPointF previous;
+        for (const auto& name : names) {
+            auto group = fragments.value(name);
+            if (group.isEmpty()) {
+                const auto index = indices.value(name, -1);
+                if (index < 0)
+                    return {};
+                group.append(index);
+            }
+            std::ranges::sort(group, {}, [&](qsizetype index) { return document.entities()[index].seamSourceStart; });
+            const auto& head = document.entities()[group.front()];
+            const auto& tail = document.entities()[group.back()];
+            bool reversed = reverseFirst;
+            if (!section.edges.isEmpty()) {
+                const bool startsHere = QLineF(previous, head.a).length() <= 1e-6;
+                const bool endsHere = QLineF(previous, tail.b).length() <= 1e-6;
+                if (startsHere == endsHere)
+                    return {};
+                reversed = endsHere;
+            }
+            if (reversed)
+                std::ranges::reverse(group);
+            for (const auto index : group) {
+                const auto& edge = document.entities()[index];
+                const auto length = seamLength(edge);
+                const auto start = reversed ? edge.b : edge.a;
+                if (!length || *length <= 1e-6 || edge.piece < 0 || edge.piece >= document.pieces().size()
+                    || edge.layer != Layer::Main
+                    || (!section.edges.isEmpty() && QLineF(previous, start).length() > 1e-6))
+                    return {};
+                section.edges.append({index, *length, reversed});
+                section.lengthMm += *length;
+                previous = reversed ? edge.a : edge.b;
+            }
+        }
+        return section;
+    }
     QVector<qsizetype> ordered;
     for (const auto& name : names) {
         const auto index = indices.value(name, -1);
@@ -64,60 +127,143 @@ SeamLinkReport PatternDocument::inspectSeamLinks() const {
     if (seamLinks_.isEmpty())
         return report;
     QHash<QString, qsizetype> indices;
+    QHash<QString, QVector<qsizetype>> fragments;
     for (qsizetype i = 0; i < entities_.size(); ++i) {
         const auto& name = entities_[i].draftName;
+        if (!entities_[i].seamSourceName.isEmpty())
+            fragments[entities_[i].seamSourceName].append(i);
         if (!name.isEmpty())
             indices.insert(name, indices.contains(name) ? -1 : i);
     }
+    struct WidthRange {
+        double start, end, width;
+        qsizetype link;
+    };
+    QHash<qsizetype, QVector<WidthRange>> overrides;
+    using Intervals = QVector<QPair<double, double>>;
+    const auto selected = [&](const auto& intervals, const auto& span) {
+        return intervals.value(projectedSize_, intervals.value(QString{},
+            Intervals{span.value(projectedSize_, span.value(QString{}, {0., 1.}))}));
+    };
+    const auto covered = [](const Intervals& intervals) {
+        double total = 0;
+        for (const auto& [start, end] : intervals)
+            total += end - start;
+        return total;
+    };
+    const auto locate = [](const SeamSection& section, const Intervals& intervals, double at) {
+        for (const auto& [start, end] : intervals) {
+            if (at < end - start)
+                return section.notchAt(start + at);
+            at -= end - start;
+        }
+        return std::optional<std::pair<qsizetype, double>>{};
+    };
     for (const auto& link : seamLinks_) {
         auto& check = report.checks.emplaceBack();
-        const auto first = resolveSection(*this, indices, link.first, link.reverseFirst);
-        const auto second = resolveSection(*this, indices, link.second, link.reverseSecond);
+        const auto first = resolveSection(*this, indices, fragments, link.first, link.reverseFirst);
+        const auto second = resolveSection(*this, indices, fragments, link.second, link.reverseSecond);
         if (!first || !second) {
-            check.error = QStringLiteral("A linked seam edge is missing or the sewing chain changed.");
+            check.error = QCoreApplication::translate("SeamLinks", "A linked seam edge is missing or the sewing chain changed.");
             continue;
         }
-        check.firstMm = first->lengthMm;
-        check.secondMm = second->lengthMm;
+        const auto a = selected(link.firstIntervals, link.firstSpan);
+        const auto b = selected(link.secondIntervals, link.secondSpan);
+        const auto aLength = covered(a), bLength = covered(b);
+        check.firstMm = first->lengthMm * aLength;
+        check.secondMm = second->lengthMm * bLength;
         check.withinTolerance = std::abs(check.secondMm - check.firstMm - link.targetEaseMm) <= link.toleranceMm;
         QVector<std::pair<qsizetype, double>> positions;
         for (int i = 1; i <= link.notchPairs; ++i) {
             const auto fraction = static_cast<double>(i) / (link.notchPairs + 1);
-            const auto a = first->notchAt(fraction);
-            const auto b = second->notchAt(fraction);
-            if (!a || !b) {
-                check.error = QStringLiteral("A linked notch falls on a seam junction. Adjust the notch count or the seam.");
+            const auto left = locate(*first, a, aLength * fraction);
+            const auto right = locate(*second, b, bLength * fraction);
+            if (!left || !right) {
+                check.error = QCoreApplication::translate("SeamLinks", "A linked notch falls on a seam junction. Adjust the notch count or the seam.");
                 break;
             }
-            positions.append(*a);
-            positions.append(*b);
+            positions.append(*left);
+            positions.append(*right);
         }
         if (!check.error.isEmpty())
             continue;
-        for (const auto* section : {&*first, &*second}) {
-            if (link.allowanceMm && std::ranges::any_of(section->edges, [&](const SeamEdge& edge) {
-                    return report.allowances.value(edge.index, *link.allowanceMm) != *link.allowanceMm;
-                })) {
-                check.error = QStringLiteral("Two linked seams specify different allowances on the same edge.");
-                break;
-            }
-        }
-        if (check.error.isEmpty()) {
-            for (const auto* section : {&*first, &*second}) {
-                report.pieces.insert(entities_[section->edges.front().index].piece);
+        const auto collect = [&](const SeamSection& section, const Intervals& intervals) {
+            double offset = 0;
+            for (const auto& edge : section.edges) {
+                report.pieces.insert(entities_[edge.index].piece);
                 if (link.allowanceMm) {
-                    for (const auto& edge : section->edges)
-                        report.allowances.insert(edge.index, *link.allowanceMm);
+                    for (const auto& [start, end] : intervals) {
+                        const auto lower = std::clamp((start * section.lengthMm - offset) / edge.lengthMm, 0., 1.);
+                        const auto upper = std::clamp((end * section.lengthMm - offset) / edge.lengthMm, 0., 1.);
+                        if (lower + 1e-9 < upper)
+                            overrides[edge.index].append({edge.reversed ? 1 - upper : lower,
+                                edge.reversed ? 1 - lower : upper, *link.allowanceMm, report.checks.size() - 1});
+                    }
+                }
+                offset += edge.lengthMm;
+            }
+        };
+        collect(*first, a);
+        collect(*second, b);
+        for (const auto& [index, fraction] : positions) {
+            auto& notches = report.notches[index];
+            if (std::ranges::none_of(notches, [fraction](double existing) {
+                    return std::abs(existing - fraction) < 1e-9;
+                }))
+                notches.append(fraction);
+        }
+    }
+    for (auto it = overrides.cbegin(); it != overrides.cend(); ++it) {
+        const auto& entity = entities_[it.key()];
+        const auto inherited = entity.seamAllowanceMm.value_or(pieces_[entity.piece].allowanceMm);
+        const auto base = entity.allowanceProfiles.value(projectedSize_,
+            entity.allowanceProfiles.value(QString{}, {{0., inherited}}));
+        QVector<double> boundaries{0};
+        for (const auto& [start, width] : base)
+            boundaries.append(start);
+        for (const auto& range : it.value()) {
+            boundaries.append(range.start);
+            if (range.end < 1)
+                boundaries.append(range.end);
+        }
+        std::ranges::sort(boundaries);
+        QVector<QPair<double, double>> profile;
+        for (qsizetype i = 0; i < boundaries.size(); ++i) {
+            const auto start = boundaries[i];
+            const auto end = i + 1 < boundaries.size() ? boundaries[i + 1] : 1.;
+            if (end - start <= 1e-9)
+                continue;
+            const auto middle = (start + end) / 2;
+            double width = inherited;
+            for (const auto& [at, value] : base) {
+                if (at > middle)
+                    break;
+                width = value;
+            }
+            const WidthRange* first = nullptr;
+            bool conflict = false;
+            for (const auto& range : it.value()) {
+                if (range.start <= middle && middle < range.end) {
+                    if (!first)
+                        first = &range;
+                    conflict |= first->width != range.width;
                 }
             }
-            for (const auto& [index, fraction] : positions) {
-                auto& notches = report.notches[index];
-                if (std::ranges::none_of(notches, [fraction](double existing) {
-                        return std::abs(existing - fraction) < 1e-9;
-                    }))
-                    notches.append(fraction);
+            if (conflict) {
+                for (const auto& range : it.value()) {
+                    if (range.start <= middle && middle < range.end)
+                        report.checks[range.link].error = QCoreApplication::translate("SeamLinks", "Conflicting seam allowances overlap on edge '%1'.").arg(entity.draftName);
+                }
+            } else if (first) {
+                width = first->width;
             }
+            if (profile.isEmpty() || profile.back().second != width)
+                profile.append({profile.isEmpty() ? 0. : start, width});
         }
+        if (profile.size() == 1)
+            report.allowances.insert(it.key(), profile.front().second);
+        else if (!profile.isEmpty())
+            report.allowanceProfiles.insert(it.key(), profile);
     }
     return report;
 }
@@ -129,13 +275,19 @@ bool PatternDocument::validateSeamLinks(QString* error) const {
         const auto report = pattern.inspectSeamLinks();
         if (report.checks.size() != seamLinks_.size()) {
             if (error)
-                *error = QStringLiteral("Size '%1': linked seams could not be recalculated.").arg(size);
+                *error = QCoreApplication::translate("SeamLinks", "Size '%1': linked seams could not be recalculated.").arg(size);
             return false;
         }
         for (qsizetype i = 0; i < report.checks.size(); ++i) {
             if (!report.checks[i].error.isEmpty()) {
                 if (error)
-                    *error = QStringLiteral("%1 · Seam link %2: %3").arg(size).arg(i + 1).arg(report.checks[i].error);
+                    *error = QCoreApplication::translate("SeamLinks", "%1 · Seam link %2: %3").arg(size).arg(i + 1).arg(report.checks[i].error);
+                return false;
+            }
+            if (!seamLinks_[i].gradedLengthMeasurement.isEmpty() && !report.checks[i].withinTolerance) {
+                if (error)
+                    *error = QCoreApplication::translate("SeamLinks", "%1 · Seam link %2: the fitted curve no longer matches its driving chain.")
+                        .arg(size).arg(i + 1);
                 return false;
             }
         }
@@ -146,14 +298,14 @@ bool PatternDocument::validateSeamLinks(QString* error) const {
             const auto geometry = analyzePiece(pattern, piece);
             if (geometry.error != ContourError::None || geometry.allowanceFailed) {
                 if (error)
-                    *error = QStringLiteral("%1 · %2: a linked piece has an invalid contour or cut outline.")
+                    *error = QCoreApplication::translate("SeamLinks", "%1 · %2: a linked piece has an invalid contour or cut outline.")
                         .arg(size, pattern.pieces()[piece].name);
                 return false;
             }
         }
         return true;
     };
-    if (!validate(*this, QStringLiteral("Base pattern")))
+    if (!validate(sizeCuts_.isEmpty() ? *this : gradedPattern(*this, {}), QCoreApplication::translate("SeamLinks", "Base pattern")))
         return false;
     for (const auto& size : production_.sizes) {
         if (!validate(gradedPattern(*this, size.name), size.name))
@@ -165,7 +317,16 @@ bool PatternDocument::validateSeamLinks(QString* error) const {
 bool PatternDocument::addSeamLink(SeamLink link, QString* error) {
     if (!validLink(link) || seamLinks_.contains(link)) {
         if (error)
-            *error = QStringLiteral("A seam link needs distinct named edges and valid settings and must be unique.");
+            *error = QCoreApplication::translate("SeamLinks", "A seam link needs distinct named edges and valid settings and must be unique.");
+        return false;
+    }
+    if (!link.gradedLengthMeasurement.isEmpty()
+        && (std::ranges::find(draft_.measurements, link.gradedLengthMeasurement, &Measurement::name) == draft_.measurements.end()
+            || std::ranges::any_of(seamLinks_, [&](const auto& previous) {
+                return previous.gradedLengthMeasurement == link.gradedLengthMeasurement;
+            }))) {
+        if (error)
+            *error = QCoreApplication::translate("SeamLinks", "A graded seam needs its own existing draft measurement.");
         return false;
     }
     auto candidate = *this;
@@ -182,7 +343,7 @@ bool PatternDocument::editSeamLink(qsizetype index, SeamLink link, QString* erro
     if (index < 0 || index >= seamLinks_.size()
         || !validLink(link) || (seamLinks_[index] != link && seamLinks_.contains(link))) {
         if (error)
-            *error = QStringLiteral("Choose an existing seam link and unique valid settings.");
+            *error = QCoreApplication::translate("SeamLinks", "Choose an existing seam link and unique valid settings.");
         return false;
     }
     auto candidate = *this;

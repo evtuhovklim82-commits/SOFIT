@@ -1,4 +1,5 @@
 #include "DxfImport.h"
+#include "GradeRuleExchange.h"
 #include "PatternDxf.h"
 #include "Production.h"
 
@@ -19,6 +20,82 @@ void check(bool condition, const char* message) {
 int main(int argc, char** argv) {
     check(argc == 2, "Fixture directory is required");
     const QString fixtures = QString::fromLocal8Bit(argv[1]);
+    QTemporaryDir rulesDirectory;
+    check(rulesDirectory.isValid(), "Create RUL test directory");
+    const auto rulPath = rulesDirectory.filePath("inches.rul");
+    QFile input(rulPath);
+    check(input.open(QIODevice::WriteOnly), "Create English-units RUL");
+    const QByteArray content = "UNITS: ENGLISH\r\nGRADE RULE TABLE: Bodice\r\nSAMPLE SIZE: M\r\n"
+        "NUMBER OF SIZES: 3\r\nSIZE LIST: S M L\r\nRULE: DELTA 17\r\n-0.50,0.25 0,0 0.50,-0.25\r\n";
+    check(input.write(content) == content.size(), "Write English RUL");
+    input.close();
+    QString ruleError;
+    const auto gradeTable = opc::readExchangeGradeTable(rulPath, ruleError);
+    check(gradeTable && gradeTable->sizes == QStringList{"S", "M", "L"}
+          && gradeTable->deltas.value(17) == QVector<QPointF>{{-12.7, 6.35}, {}, {12.7, -6.35}},
+          "Read ordered grade rules and convert inches to millimetres");
+    const auto outputRul = rulesDirectory.filePath("metric.rul");
+    check(opc::writeExchangeGradeTable(outputRul, *gradeTable, ruleError)
+          && opc::readExchangeGradeTable(outputRul, ruleError) == gradeTable,
+          "Write and reopen an equivalent metric RUL");
+    check(input.open(QIODevice::WriteOnly | QIODevice::Append), "Open RUL to test duplicate rules");
+    check(input.write("RULE: DELTA 17\n0,0 0,0 0,0\n") > 0, "Write duplicate identifier");
+    input.close();
+    check(!opc::readExchangeGradeTable(rulPath, ruleError) && !ruleError.isEmpty(), "Reject duplicate rule");
+    {
+        const auto path = rulesDirectory.filePath("bound.dxf");
+        QFile fixture(path);
+        check(fixture.open(QIODevice::WriteOnly), "Create independent DXF grade fixture");
+        fixture.write("0\nSECTION\n2\nBLOCKS\n0\nBLOCK\n2\nP\n"
+                      "0\nTEXT\n8\n1\n1\nPiece Name: Panel\n0\nTEXT\n8\n1\n1\nSize Name: M\n"
+                      "0\nTEXT\n8\n1\n1\nQuantity: 1,0\n"
+                      "0\nLWPOLYLINE\n8\n1\n90\n4\n70\n1\n10\n0\n20\n0\n10\n4\n20\n0\n"
+                      "10\n4\n20\n3\n10\n0\n20\n3\n"
+                      "0\nTEXT\n8\n1\n10\n4\n20\n3\n1\n# 17, 7\n"
+                      "0\nLINE\n8\n5\n10\n10\n20\n10\n11\n10\n21\n11\n"
+                      "0\nTEXT\n8\n5\n10\n10\n20\n10\n1\n7\n"
+                      "0\nPOINT\n8\n4\n10\n4\n20\n3\n30\n0.1\n39\n0.12\n50\n200\n"
+                      "0\nPOINT\n8\n80\n10\n4\n20\n3\n30\n0.1\n39\n0.12\n50\n200\n"
+                      "0\nPOINT\n8\n81\n10\n4\n20\n3\n30\n0.1\n39\n0.12\n50\n200\n"
+                      "0\nENDBLK\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n"
+                      "0\nTEXT\n8\n1\n1\nUnits: ENGLISH\n0\nTEXT\n8\n1\n1\nSample Size: M\n"
+                      "0\nTEXT\n8\n1\n1\nGrade Rule Table: Bodice\n0\nENDSEC\n0\nEOF\n");
+        fixture.close();
+        const auto drawing = opc::readDxf(path, ruleError);
+        qsizetype stationary = 0;
+        check(drawing && drawing->gradeBindings.size() == 1 && drawing->graphicNotches == 3,
+              "Read an alternate grade axis and V, T and castle notch strokes");
+        auto model = drawing->appendGradedTo({}, *gradeTable, stationary, ruleError);
+        check(model && stationary == 3 && model->production().sizes.size() == 3
+              && model->production().rules.size() > 2, "Apply imported grade rules to the full named size range and translate notches");
+        const auto large = opc::gradedPattern(*model, "L");
+        check(qAbs(large.entities()[1].b.x() - 107.95) < 1e-8
+              && qAbs(large.entities()[1].b.y() + 88.9) < 1e-8,
+              "Rotate RUL offsets in the DXF axis and convert units independently");
+        const auto reexport = rulesDirectory.filePath("bound-copy.dxf");
+        check(opc::exportGradedApparelDxf(reexport, *model, ruleError),
+              "Export an imported grade without duplicating its named sample size");
+        const auto finalRules = opc::readExchangeGradeTable(rulesDirectory.filePath("bound-copy.rul"), ruleError);
+        check(finalRules && finalRules->sizes == gradeTable->sizes && finalRules->sampleSize == "M",
+              "Preserve the external size order and named middle sample on repeated exchange");
+        auto unbound = *gradeTable;
+        unbound.deltas[99] = unbound.deltas.take(17);
+        check(!drawing->appendGradedTo({}, unbound, stationary, ruleError),
+              "Missing RUL identifier rejects the pair without partial project changes");
+    }
+    {
+        opc::PatternDocument source;
+        source.pieces().append({"Rectangle", 10});
+        source.insert(0, {opc::Shape::Rectangle, {0, 0}, {100, 80}, {}, 0});
+        const auto path = rulesDirectory.filePath("allowance.dxf");
+        check(opc::exportApparelDxf(path, source, "M", ruleError), "Export rectangular allowance");
+        const auto drawing = opc::readDxf(path, ruleError);
+        check(drawing.has_value(), "Read closed cutting and sewing outlines");
+        const auto restored = drawing->appendTo({}, {"1", "14"}, 1, "M", true);
+        check(qAbs(restored.pieces()[0].allowanceMm - 10) < 1e-8
+              && opc::analyzePiece(restored, 0).bounds == QRectF(0, 0, 100, 80),
+              "Restore an editable uniform allowance only when the contours match");
+    }
     QString error;
     auto drawing = opc::readDxf(fixtures + "/exchange-inches.dxf", error);
     check(drawing && error.isEmpty() && drawing->paths.size() == 7, "Parse supported DXF entities");

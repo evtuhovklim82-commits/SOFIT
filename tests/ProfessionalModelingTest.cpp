@@ -5,6 +5,7 @@
 #include "NeckFinish.h"
 #include "PieceMarkings.h"
 #include "PatternDxf.h"
+#include "DxfImport.h"
 #include "PatternPdf.h"
 #include "PatternTemplates.h"
 #include "Production.h"
@@ -69,7 +70,8 @@ void roundTripAndExport(const PatternDocument& document, const QString& size = {
               && a.a == b.a && a.b == b.b && a.control == b.control
               && a.seamAllowanceMm == b.seamAllowanceMm && a.seamNotches == b.seamNotches
               && a.bevelAtStart == b.bevelAtStart && a.bevelAtEnd == b.bevelAtEnd
-              && a.seamSymbols == b.seamSymbols && a.gradedMarks == b.gradedMarks,
+              && a.seamSymbols == b.seamSymbols && a.gradedMarks == b.gradedMarks
+              && a.allowanceProfiles == b.allowanceProfiles,
               "Round trip geometry, construction lines and edge marks");
     }
     const auto drawing = gradedPattern(loaded, size);
@@ -336,7 +338,7 @@ void checkSeamLinks() {
           "Reject a duplicate sewing link");
     auto conflict = link;
     conflict.allowanceMm = 6;
-    check(!panel.addSeamLink(conflict, &error) && error.contains("different allowances"),
+    check(!panel.addSeamLink(conflict, &error) && error.contains("Conflicting seam allowances"),
           "Reject overlapping links with different shared widths");
     auto revised = link;
     revised.allowanceMm = 4;
@@ -811,6 +813,133 @@ void checkVariableSizeCutEvaluation() {
         check(near(total, area), "Preserve the area of the graded source piece across the cuts");
         return std::move(cut.edit->document);
     };
+    auto variableSleeve = source;
+    QString sleeveError;
+    check(variableSleeve.insertConstruction(source, &sleeveError), sleeveError);
+    const auto back = std::ranges::find_if(variableSleeve.entities(), [](const auto& item) {
+        return item.piece == 1 && item.layer == Layer::Main && item.a.y() == 0 && item.b.y() == 0;
+    });
+    check(back != variableSleeve.entities().end(), "Find the sewing edge on the second body piece");
+    const auto backIndex = back - variableSleeve.entities().begin();
+    const auto frontIndex = namedEdge(variableSleeve, "top");
+    auto markedArmhole = variableSleeve.entities()[frontIndex];
+    markedArmhole.seamAllowanceMm = 3;
+    markedArmhole.seamSymbols = {{PieceSymbol::Cross, 0.25, 3, 4}};
+    variableSleeve.replace(frontIndex, markedArmhole);
+    check(addLinkedSleeve(variableSleeve, {namedEdge(variableSleeve, "top")}, {backIndex},
+                          {350, 25, 100, 3, 5, 1, true}, false, false, &sleeveError), sleeveError);
+    check(variableSleeve.appendSizeCut(0, guides, "iflt(width, 90, 0, 1)", &sleeveError), sleeveError);
+    const auto small = gradedPattern(variableSleeve, "XS", nullptr, GradeEdgeNames::Preserve);
+    const auto large = gradedPattern(variableSleeve, "L", nullptr, GradeEdgeNames::Preserve);
+    for (const auto* grade : {&small, &large}) {
+        const auto fit = grade->inspectSeamLinks();
+        const auto& carried = grade->entities()[namedEdge(*grade, "top")];
+        check(fit.checks.size() == 4 && std::ranges::all_of(fit.checks, &SeamLinkCheck::withinTolerance)
+              && carried.seamAllowanceMm == 3 && carried.seamSymbols == markedArmhole.seamSymbols,
+              "Carry the seam identity, cap fit, allowance and manufacturing mark across different output counts");
+    }
+    check(small.entities().size() != large.entities().size()
+          && near(small.inspectSeamLinks().checks.front().firstMm, 80)
+          && near(large.inspectSeamLinks().checks.front().firstMm, 140),
+          "Retain the source sewing identity despite different output counts");
+    const auto previousSeams = variableSleeve.seamLinks();
+    auto shifted = variableSleeve.parametricDraft();
+    for (auto& point : shifted.points)
+        if (point.name == "G" || point.name == "H")
+            point.x = "width * 0.4";
+    check(variableSleeve.setParametricDraft(shifted, &sleeveError), QStringLiteral("variableSleeve.setParametricDraft: ") + sleeveError);
+    check(variableSleeve.editSizeCut(0, "2", &sleeveError), QStringLiteral("variableSleeve.editSizeCut: ") + sleeveError);
+    check(variableSleeve.seamLinks() == previousSeams, "Preserve the saved sewing links");
+    for (const auto& size : {QString{}, QString("XS"), QString("L")}) {
+        const auto graded = gradedPattern(variableSleeve, size);
+        const auto report = graded.inspectSeamLinks();
+        check(report.checks.size() == 4 && std::ranges::all_of(report.checks, &SeamLinkCheck::withinTolerance)
+              && std::ranges::count_if(graded.entities(), [](const auto& edge) { return edge.seamSourceName == "top"; }) == 2
+              && std::ranges::count_if(graded.entities(), [](const auto& edge) {
+                     return edge.seamSourceName == "top" && edge.seamAllowanceMm == 3 && !edge.seamSymbols.isEmpty();
+                 }) == 1,
+              "Resolve the same seam across two panels and transfer its manufacturing data in every size");
+    }
+    roundTripAndExport(variableSleeve, "L");
+
+    auto intervals = source;
+    SeamLink separated;
+    separated.first = {"top"};
+    separated.second = {"bottom"};
+    separated.firstIntervals.insert(QString{}, {{0.1, 0.3}, {0.6, 0.9}});
+    separated.secondIntervals = separated.firstIntervals;
+    separated.notchPairs = 2;
+    separated.allowanceMm = 6;
+    check(intervals.addSeamLink(separated, &sleeveError), QStringLiteral("intervals.addSeamLink: ") + sleeveError);
+    SeamLink gap;
+    gap.first = {"top"};
+    gap.second = {"bottom"};
+    gap.firstSpan.insert(QString{}, {0.3, 0.6});
+    gap.secondSpan = gap.firstSpan;
+    gap.allowanceMm = 8;
+    check(intervals.addSeamLink(gap, &sleeveError), QStringLiteral("intervals.addSeamLink: ") + sleeveError);
+    auto overlap = gap;
+    overlap.firstSpan.insert(QString{}, {0.2, 0.5});
+    const auto saved = intervals.seamLinks();
+    check(!intervals.editSeamLink(1, overlap, &sleeveError) && intervals.seamLinks() == saved
+          && sleeveError.contains("Conflicting seam allowances"), sleeveError);
+    for (const auto& size : {QString{}, QString("XS"), QString("L")}) {
+        const auto graded = gradedPattern(intervals, size);
+        const auto index = namedEdge(graded, "top");
+        const auto report = graded.inspectSeamLinks();
+        const auto profile = report.allowanceProfiles.value(index);
+        check(near(report.checks.front().firstMm, *seamLength(graded.entities()[index]) * 0.5)
+              && profile.size() == 5 && profile[1].second == 6 && profile[2].second == 8
+              && profile[3].second == 6 && report.notches.value(index).size() == 2
+              && !analyzePiece(graded, 0).allowanceFailed,
+              "Measure disjoint intervals, position their notches and apply independent adjacent widths");
+    }
+    roundTripAndExport(intervals, "L");
+    auto curvedDraft = draft;
+    curvedDraft.points.append({"TopControl", "width / 2", "-20"});
+    curvedDraft.edges.front().control = "TopControl";
+    for (auto& point : curvedDraft.points) {
+        if (point.name == "G") {
+            point.x = "width * 0.4";
+            point.y = "-9.6";
+        } else if (point.name == "H") {
+            point.x = "width * 0.4";
+        }
+    }
+    auto curved = formulaPanel(curvedDraft, {"horizontal", "vertical"});
+    curved.production().sizes = source.production().sizes;
+    curved.pieces()[0].allowanceMm = 5;
+    const auto top = namedEdge(curved, "top");
+    auto marked = curved.entities()[top];
+    marked.piece = 0;
+    marked.seamNotches = {0.25, 0.75};
+    marked.seamSymbols = {{PieceSymbol::Cross, 0.72}};
+    curved.replace(top, marked);
+    separated.allowanceMm.reset();
+    separated.toleranceMm = 20;
+    check(curved.addSeamLink(separated, &sleeveError), QStringLiteral("curved.addSeamLink: ") + sleeveError);
+    check(curved.appendSizeCut(0, {"vertical"}, "1", &sleeveError), QStringLiteral("curved.appendSizeCut: ") + sleeveError);
+    for (const auto& size : {QString{}, QString("XS"), QString("L")}) {
+        const auto graded = gradedPattern(curved, size);
+        const auto report = graded.inspectSeamLinks();
+        check(report.checks.size() == 1 && report.checks.front().withinTolerance
+              && std::ranges::count_if(graded.entities(), [](const auto& edge) {
+                  return edge.seamSourceName == "top" && edge.shape == Shape::Curve && edge.seamNotches.size() == 1;
+              }) == 2
+              && std::ranges::any_of(graded.entities(), [](const auto& edge) {
+                  return edge.seamSourceName == "top" && edge.seamSymbols.size() == 1;
+              }), "Preserve two exact quadratic fragments, disjoint sewing intervals and marks across grading");
+    }
+    roundTripAndExport(curved, "L");
+    auto combined = intervals;
+    check(appendMarkerModel(combined, curved, "L", "Cut model", 1, sleeveError),
+          "Import the exported cut pieces without registering their source seam names");
+    const auto combinedReport = combined.inspectSeamLinks();
+    check(combinedReport.checks.size() == 2 && combinedReport.checks.front().withinTolerance
+          && near(combinedReport.checks.front().firstMm, 50)
+          && std::ranges::none_of(combined.entities(), [](const auto& edge) { return !edge.seamSourceName.isEmpty(); }),
+          "Keep imported cutting contours and marks independent of existing links with the same names");
+    roundTripAndExport(combined, "L");
     checkSize("XS", 1, 6400);
     checkSize({}, 2, 8000);
     roundTripAndExport(checkSize("L", 4, 11200));
@@ -1272,10 +1401,10 @@ void checkTrackedConstruction() {
     curvedInstance.production().sizes = {{"L", {{"width", 120}, {"height", 125}}}};
     const ParametricDraft accessoryDraft{
         {}, {},
-        {{"PocketA", "400", "0"}, {"PocketB", "470", "0"}, {"PocketC", "455", "50"},
-         {"PocketD", "400", "60"}, {"PocketControl", "430", "14"}},
+        {{"PocketA", "400", "0"}, {"PocketB", "435", "0"}, {"PocketC", "455", "50"},
+         {"PocketD", "400", "60"}, {"PocketControl", "418", "-14"}, {"PocketBottomControl", "430", "75"}},
         {{"pocket_opening", "PocketA", "PocketB", "PocketControl"},
-         {"pocket_side", "PocketB", "PocketC", {}}, {"pocket_bottom", "PocketC", "PocketD", {}},
+         {"pocket_side", "PocketB", "PocketC", {}}, {"pocket_bottom", "PocketC", "PocketD", "PocketBottomControl"},
          {"pocket_return", "PocketD", "PocketA", {}}}
     };
     auto accessory = curvedPanel(accessoryDraft);
@@ -1288,6 +1417,58 @@ void checkTrackedConstruction() {
     fitting.targetEaseMm = 2;
     fitting.notchPairs = 2;
     fitting.toleranceMm = 0.01;
+    auto reshaped = curvedInstance;
+    reshaped.production().sizes.front().measurements["width"] = 90;
+    const auto originalSide = reshaped.entities()[namedEdge(reshaped, "pocket_side")];
+    auto secondFit = fitting;
+    secondFit.first = {"bottom"};
+    secondFit.second = {"pocket_bottom"};
+    check(reshaped.fitFormulaPieceToSeam(fitting, &error, true)
+          && reshaped.fitFormulaPieceToSeam(secondFit, &error, true), error);
+    const auto fixedSide = reshaped.entities()[namedEdge(reshaped, "pocket_side")];
+    check(fixedSide.a == originalSide.a && fixedSide.b == originalSide.b,
+          "Fit two chains independently without moving the receiving endpoints or scaling the side");
+    for (const auto& size : {QString{}, QStringLiteral("L")}) {
+        const auto result = gradedPattern(reshaped, size).inspectSeamLinks();
+        check(result.checks.size() == 2 && std::ranges::all_of(result.checks, &SeamLinkCheck::withinTolerance),
+              "Both reshaped sewing chains match in each size");
+    }
+    roundTripAndExport(reshaped, "L");
+
+    auto multiDraft = accessoryDraft;
+    multiDraft.points.append({"PocketSideControl", "460", "25"});
+    multiDraft.edges[1].control = "PocketSideControl";
+    auto multiAccessory = curvedPanel(multiDraft);
+    auto multi = curvedPanel(curvedDraft);
+    check(multi.insertConstruction(multiAccessory, &error), error);
+    SeamLink multiLink;
+    multiLink.first = {"top", "right"};
+    multiLink.second = {"pocket_opening", "pocket_side"};
+    multiLink.toleranceMm = 0.01;
+    multi.production().sizes = {{"L", {{"width", 90}}}};
+    const auto junction = multi.entities()[namedEdge(multi, "pocket_side")].a;
+    check(multi.fitFormulaPieceToSeam(multiLink, &error, true), error);
+    for (const auto& size : {QString{}, QStringLiteral("L")}) {
+        const auto grade = gradedPattern(multi, size);
+        check(grade.inspectSeamLinks().checks.front().withinTolerance
+              && grade.entities()[namedEdge(grade, "pocket_side")].a == junction,
+              "Fit two receiving curves as one chain with a fixed shared endpoint");
+    }
+    roundTripAndExport(multi, "L");
+    auto mixed = curvedPanel(curvedDraft);
+    check(mixed.insertConstruction(accessory, &error), error);
+    mixed.production().sizes = multi.production().sizes;
+    const auto fixed = mixed.entities()[namedEdge(mixed, "pocket_side")];
+    check(mixed.fitFormulaPieceToSeam(multiLink, &error, true), error);
+    for (const auto& size : {QString{}, QStringLiteral("L")}) {
+        const auto grade = gradedPattern(mixed, size);
+        const auto& line = grade.entities()[namedEdge(grade, "pocket_side")];
+        check(grade.inspectSeamLinks().checks.front().withinTolerance && line.shape == Shape::Line
+              && line.a == fixed.a && line.b == fixed.b,
+              "Fit the curved member of a mixed sewing chain, leaving its straight member fixed");
+    }
+    roundTripAndExport(mixed, "L");
+
     check(curvedInstance.fitFormulaPieceToSeam(fitting, &error), error);
     const auto verifyFit = [&](const PatternDocument& pattern) {
         for (const auto& size : {QString{}, QStringLiteral("L")}) {
@@ -1316,8 +1497,53 @@ void checkTrackedConstruction() {
     check(gradeAfterSplit.inspectSeamLinks().checks.front().firstMm > originalLength,
           "The dependency follows the changed chain geometry, including its added segment");
     roundTripAndExport(curvedInstance, "L");
+    const auto tailName = curvedInstance.libraryInstances().front().edges.value("curve_tail");
+    auto partialSeam = curvedInstance;
+    partialSeam.pieces()[0].allowanceMm = 3;
+    SeamLink partialLink;
+    partialLink.first = {tailName};
+    partialLink.second = {"pocket_bottom"};
+    partialLink.reverseFirst = true;
+    partialLink.notchPairs = 1;
+    partialLink.toleranceMm = 100;
+    auto partialTailIndex = namedEdge(partialSeam, tailName);
+    auto partialTail = partialSeam.entities()[partialTailIndex];
+    partialTail.seamSymbols = {{PieceSymbol::Cross, 0.8}};
+    partialTail.seamNotches = {0.75};
+    partialTail.seamAllowanceMm = 5;
+    partialSeam.replace(partialTailIndex, partialTail);
+    check(partialSeam.addSeamLink(partialLink, &error), error);
+    check(partialSeam.updateLibraryConstruction(0, curvedSource, &error, {}, {},
+          {{"right", {"curve_head", "curve_tail"}}}), error);
+    for (const auto& size : {QString{}, QStringLiteral("L")}) {
+        const auto grade = gradedPattern(partialSeam, size, nullptr, GradeEdgeNames::Preserve);
+        const auto partial = grade.inspectSeamLinks();
+        const auto rightIndex = namedEdge(grade, "right");
+        const auto& right = grade.entities()[rightIndex];
+        const auto profile = right.allowanceProfiles.value(QString{});
+        check(profile.size() == 2 && near(profile.back().first, 0.5) && profile.back().second == 5
+              && !analyzePiece(grade, 0).allowanceFailed,
+              "Preserve different allowance widths on the merged quadratic edge in each size");
+        check(partial.checks.size() == 2 && partial.checks.back().error.isEmpty()
+              && near(partial.checks.back().firstMm, *seamLength(right) / 2)
+              && std::ranges::any_of(partial.notches.value(rightIndex), [](double value) { return near(value, 0.75); })
+              && right.seamSymbols.size() == 1 && near(right.seamSymbols.front().fraction, 0.9)
+              && right.seamNotches.size() == 1 && near(right.seamNotches.front(), 0.875),
+              "Preserve a reversed partial seam, its matched notch and manufacturing marks after deleting split landmarks");
+    }
+    roundTripAndExport(partialSeam, "L");
+
+    auto withPartial = curvedInstance.parametricDraft();
+    withPartial.parameters.append({"tail_share", tailName + ".len"});
+    check(curvedInstance.setParametricDraft(std::move(withPartial), &error), error);
     check(curvedInstance.updateLibraryConstruction(0, curvedSource, &error, {}, {},
           {{"right", {"curve_head", "curve_tail"}}}), error);
+    for (const auto& size : {QString{}, QStringLiteral("L")}) {
+        const auto partLength = curvedInstance.evaluateSizeFormula(size, "tail_share", &error);
+        const auto wholeLength = curvedInstance.evaluateSizeFormula(size, "right.len", &error);
+        check(partLength && wholeLength && near(*partLength, *wholeLength / 2),
+              "A downstream formula follows one half of a merged curve in every size");
+    }
     check(curvedInstance.entities()[namedEdge(curvedInstance, "right")].shape == Shape::Curve
           && analyzePiece(gradedPattern(curvedInstance, "L"), 0).error == ContourError::None,
           "Replay a tangent-continuous quadratic split and merge across sizes");
@@ -1477,6 +1703,33 @@ void checkLinkedSleeve() {
         check(near(*seamLength(frontHem) + *seamLength(backHem), 240), "Keep the requested finished hem circumference");
     }
     roundTripAndExport(*panels, "L");
+
+    PatternDocument imported;
+    const auto armhole = [&](double x, double depth) {
+        const auto piece = imported.pieces().size();
+        imported.pieces().append({"Imported bodice", 5});
+        const auto start = imported.entities().size();
+        const QPointF a(x, 0), b(x + 35, depth / 2), c(x + 85, depth), d(x, depth);
+        imported.insert(start, {Shape::Curve, a, b, {x + 40, 0}, piece});
+        imported.insert(start + 1, {Shape::Line, b, c, {}, piece});
+        imported.insert(start + 2, {Shape::Line, c, d, {}, piece});
+        imported.insert(start + 3, {Shape::Line, d, a, {}, piece});
+        return QVector<qsizetype>{start, start + 1};
+    };
+    const auto importedFront = armhole(0, 160);
+    const auto importedBack = armhole(200, 185);
+    imported.production().sizes.append({"Manual"});
+    imported.production().rules.append({"Manual", 0, {35, 80}, {10, 14}});
+    check(addLinkedSleeve(imported, importedFront, importedBack, {500, 85, 170, 4, 6, 1, true},
+                          false, false, &error), error);
+    const auto importedChecks = imported.inspectSeamLinks().checks;
+    check(importedChecks.size() == 4 && std::ranges::all_of(importedChecks, &SeamLinkCheck::withinTolerance),
+          "Draft matched sleeve panels from nonparametric quadratic and straight armhole sections");
+    const auto manualChecks = gradedPattern(imported, "Manual").inspectSeamLinks().checks;
+    check(manualChecks.size() == 4 && std::ranges::all_of(manualChecks, &SeamLinkCheck::withinTolerance)
+          && !near(importedChecks.front().firstMm, manualChecks.front().firstMm),
+          "Fit the cap after applying actual point grading on a multi-edge armhole");
+    roundTripAndExport(imported, "Manual");
 }
 
 void checkLinkedNeckStand() {
@@ -1576,6 +1829,32 @@ void checkPleatExtensions() {
               "Reflect the inserted strip profile at the centre fold in each size");
     }
     roundTripAndExport(pattern, "L");
+
+    auto sleeveSource = pattern;
+    check(sleeveSource.insertConstruction(pattern, &error), error);
+    const auto gradedSource = gradedPattern(sleeveSource, "L", nullptr, GradeEdgeNames::Preserve);
+    const auto chooseOutput = [&](qsizetype piece) {
+        for (qsizetype i = 0; i < sleeveSource.entities().size(); ++i) {
+            const auto& edge = sleeveSource.entities()[i];
+            if (edge.piece != piece || edge.layer != Layer::Main || !edge.draftName.startsWith(u'@'))
+                continue;
+            const auto gradeIndex = namedEdge(gradedSource, edge.draftName);
+            const auto baseLength = seamLength(edge);
+            const auto gradeLength = seamLength(gradedSource.entities()[gradeIndex]);
+            if (baseLength && gradeLength && *baseLength > 40 && std::abs(*baseLength - *gradeLength) > 1)
+                return i;
+        }
+        return qsizetype{-1};
+    };
+    const auto frontOutput = chooseOutput(0);
+    const auto backOutput = chooseOutput(1);
+    check(frontOutput >= 0 && backOutput >= 0, "Find graded edges generated by both pleat procedures");
+    check(addLinkedSleeve(sleeveSource, {frontOutput}, {backOutput}, {350, 25, 100, 3, 5, 1, true},
+                          false, false, &error), error);
+    const auto fittedOutput = gradedPattern(sleeveSource, "L").inspectSeamLinks();
+    check(fittedOutput.checks.size() == 4 && std::ranges::all_of(fittedOutput.checks, &SeamLinkCheck::withinTolerance),
+          "Fit both cap panels to replayed procedural output before grading and export");
+    roundTripAndExport(sleeveSource, "L");
 
     auto bowed = draft;
     bowed.points.append({"Cap", "width / 2", "-20"});
@@ -2040,6 +2319,107 @@ void checkTemplates() {
           "Add facings to the sleeveless dress without losing the skirt seam checks");
 }
 
+void checkApparelExchange(const QString& name, const PatternDocument& pattern, const QString& size, bool astm) {
+    QTemporaryDir directory;
+    const auto path = directory.filePath("exchange.dxf");
+    QString error;
+    check(exportApparelDxf(path, pattern, size, error, astm), name + " / " + size + ": write apparel DXF: " + error);
+    const auto drawing = readDxf(path, error);
+    check(drawing && drawing->profile == (astm ? DxfDrawing::Profile::Astm : DxfDrawing::Profile::Apparel)
+          && drawing->insertionUnits == 4 && drawing->sizes() == QStringList{size},
+          name + ": detect apparel DXF, millimetres and size: " + error);
+    const QSet<QString> layers{"1", "4", "5", "7", "8", "11", "13", "14"};
+    check(drawing->appendTo({}, layers, 1, "unlisted").pieces().isEmpty(),
+          name + ": filter by requested size");
+    const auto imported = drawing->appendTo({}, layers, 1, size);
+    check(imported.pieces().size() == pattern.pieces().size(), name + ": recover every piece");
+    for (qsizetype i = 0; i < imported.pieces().size(); ++i) {
+        const auto& originalPiece = pattern.pieces()[i];
+        const auto& copy = imported.pieces()[i];
+        const auto original = analyzePiece(pattern, i);
+        const auto outline = original.allowance.isEmpty() ? original.contour : original.allowance;
+        const auto actual = analyzePiece(imported, i);
+        check(originalPiece.name == copy.name && originalPiece.cutCount == copy.cutCount && copy.size == size,
+              name + ": preserve piece name, count and size");
+        check(actual.error == ContourError::None
+              && std::abs(actual.bounds.width() - outline.boundingRect().width()) < 0.02
+              && std::abs(actual.bounds.height() - outline.boundingRect().height()) < 0.02,
+              name + ": preserve closed cutting contour and 1:1 dimensions");
+        const auto count = [&](const QString& layer) {
+            return std::ranges::count_if(imported.entities(), [&](const auto& item) {
+                return item.piece == i && item.dxfLayer == layer && item.layer == Layer::Construction;
+            });
+        };
+        if (!original.allowance.isEmpty())
+            check(count("14") > 0, name + ": preserve separate sewing outline");
+        const auto marks = buildPieceMarkings(originalPiece, original, !original.allowance.isEmpty());
+        if (!marks.notches.isEmpty())
+            check(count("4") > 0, name + ": preserve notch strokes");
+        if (!marks.grainline.isEmpty())
+            check(count("7") > 0 && std::abs(std::remainder(copy.grainAngle.value_or(-1000.) - originalPiece.grainAngle.value_or(0.), 180.)) < 0.01,
+                  name + ": preserve grain direction");
+    }
+    PatternDocument restored;
+    const auto nativePath = directory.filePath("reimport.sofit");
+    check(imported.save(nativePath, &error) && restored.load(nativePath, &error)
+          && restored.pieces() == imported.pieces() && restored.entities().size() == imported.entities().size(),
+          name + ": reopen imported geometry: " + error);
+}
+
+void checkRulExchange(const QString& name, const PatternDocument& pattern) {
+    QTemporaryDir directory;
+    const auto path = directory.filePath("range.dxf");
+    QString error;
+    const bool written = exportGradedApparelDxf(path, pattern, error);
+    check(written, name + ": export DXF + RUL: " + error);
+    const auto dxf = readDxf(path, error);
+    const auto rul = readExchangeGradeTable(directory.filePath("range.rul"), error);
+    check(dxf && rul && rul->sizes.size() == pattern.production().sizes.size() + 1,
+          name + ": reopen DXF and RUL from disk: " + error);
+    qsizetype fixed = 0;
+    auto model = dxf->appendGradedTo({}, *rul, fixed, error);
+    check(model && fixed == 0 && !model->production().rules.isEmpty(), name + ": reconstruct the complete grade: " + error);
+    for (qsizetype j = 0; j < rul->sizes.size(); ++j) {
+        const auto original = gradedPattern(pattern, j == 0 ? QString{} : rul->sizes[j]);
+        const auto imported = gradedPattern(*model, rul->sizes[j]);
+        for (qsizetype i = 0; i < original.pieces().size(); ++i) {
+            const auto before = analyzePiece(original, i);
+            const auto expected = before.allowance.isEmpty() ? before.bounds : before.allowance.boundingRect();
+            const auto after = analyzePiece(imported, i);
+            const auto count = [&](const QString& layer) {
+                return std::ranges::count_if(imported.entities(), [&](const auto& edge) {
+                    return edge.piece == i && edge.dxfLayer == layer;
+                });
+            };
+            check(after.error == ContourError::None && QLineF(after.bounds.topLeft(), expected.topLeft()).length() < 0.02
+                  && QLineF(after.bounds.bottomRight(), expected.bottomRight()).length() < 0.02,
+                  name + ": preserve full size geometry " + rul->sizes[j]);
+            if (!before.allowance.isEmpty())
+                check(count("14") > 0, name + ": preserve the graded sewing contour separately");
+            if (!buildPieceMarkings(original.pieces()[i], before, !before.allowance.isEmpty()).notches.isEmpty())
+                check(count("4") > 0, name + ": retain graded notch anchors");
+        }
+    }
+    const bool exportedAgain = exportGradedApparelDxf(directory.filePath("re-export.dxf"), *model, error);
+    check(exportedAgain, name + ": re-export the imported size range: " + error);
+    const auto secondTable = readExchangeGradeTable(directory.filePath("re-export.rul"), error);
+    check(secondTable && secondTable->sizes == rul->sizes && secondTable->sampleSize == rul->sampleSize,
+          name + ": retain all labels and order without adding a sample size");
+    auto& editable = model->production().rules.front();
+    const auto size = editable.size;
+    editable.offset.rx() += 0.2;
+    const auto changed = gradedPattern(*model, size);
+    check(std::ranges::any_of(changed.entities(), [&](const auto& entity) {
+        return entity.piece == editable.piece && entity.a == editable.point + editable.offset;
+    }), name + ": edit a DXF/RUL rule through the native grading model");
+    const auto native = directory.filePath("range.sofit");
+    PatternDocument restored;
+    check(model->save(native, &error) && restored.load(native, &error)
+          && restored.production().rules.front().offset == editable.offset
+          && restored.production().sizes.size() == rul->sizes.size(),
+          name + ": save and reopen the edited grade");
+}
+
 void checkGarmentProduction(const QString& name, std::optional<PatternDocument> draft,
                             PatternSize larger, PatternSize taller) {
     check(draft.has_value(), name + ": construct base");
@@ -2049,6 +2429,9 @@ void checkGarmentProduction(const QString& name, std::optional<PatternDocument> 
     data.directionalFabric = true;
     QString error;
     check(draft->validateParametricSizes(data, &error), name + ": validate size and height changes: " + error);
+    checkApparelExchange(name, gradedPattern(*draft, larger.name), larger.name, true);
+    checkApparelExchange(name, gradedPattern(*draft, taller.name), taller.name, false);
+    checkRulExchange(name, *draft);
     for (const auto& size : {QString{}, larger.name, taller.name}) {
         const auto fitting = checkFittingBlock(*draft, size);
         check(fitting.invalidPieces.isEmpty() && fitting.missingSeams.isEmpty(),

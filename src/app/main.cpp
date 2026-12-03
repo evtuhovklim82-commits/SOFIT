@@ -12,6 +12,7 @@
 #include <QPalette>
 #include <QStyleFactory>
 #include "../ui/MainWindow.h"
+#include "../ui/Language.h"
 #include "PatternDxf.h"
 #include "PatternPdf.h"
 #include "Production.h"
@@ -69,10 +70,12 @@ int productionReport(const opc::PatternDocument& document, const QString& destin
 }
 
 int main(int argc, char** argv) {
+    // Native file dialogs follow the desktop language, rather than SOFIT's.
+    QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
     QApplication app(argc,argv);
     app.setApplicationName("SOFIT");
     app.setApplicationVersion(QStringLiteral(SOFIT_VERSION));
-    app.setOrganizationName("SOFIT Community");
+    app.setOrganizationName("SOFIT Community 6 Preview");
     app.setWindowIcon(QIcon(QStringLiteral(":/sofit.png")));
     app.setStyle(QStyleFactory::create("Fusion"));
     QPalette palette;
@@ -136,6 +139,7 @@ int main(int argc, char** argv) {
     }
 
     MainWindow window;
+    language::select(language::initial(), false);
     if (!projects.isEmpty()) {
         QString error;
         if (!window.openProject(projects.front(), &error)) {

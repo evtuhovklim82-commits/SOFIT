@@ -1,4 +1,6 @@
 #include "ProductionDialogs.h"
+#include "DialogLayout.h"
+#include "Language.h"
 #include "ChildSizeTables.h"
 #include "VerifiedChildMeasures.h"
 #include "PatternPdf.h"
@@ -65,7 +67,7 @@
 #include <numeric>
 
 namespace {
-QString tr(const char* text) { return QCoreApplication::translate("ProductionDialogs", text); }
+
 QString number(double value) { return QString::number(value, 'g', 17); }
 
 QTableWidget* makeTable(QVBoxLayout* layout, const QStringList& headers) {
@@ -80,7 +82,7 @@ QTableWidget* makeTable(QVBoxLayout* layout, const QStringList& headers) {
 QHBoxLayout* tableButtons(QVBoxLayout* layout, QTableWidget* table) {
     auto* row = new QHBoxLayout;
     layout->addLayout(row);
-    auto* remove = new QPushButton(tr("Remove selected row"));
+    auto* remove = new QPushButton(QCoreApplication::translate("ProductionDialogs", "Remove selected row"));
     row->addWidget(remove);
     QObject::connect(remove, &QPushButton::clicked, table, [table] {
         if (table->currentRow() >= 0)
@@ -100,7 +102,7 @@ void addContextHelp(QDialog& dialog, QDialogButtonBox& buttons, const QString& t
     const auto showHelp = [&dialog, title, text] {
         QMessageBox::information(&dialog, title, text);
     };
-    auto* help = buttons.addButton(QStringLiteral("Справка"), QDialogButtonBox::HelpRole);
+    auto* help = buttons.addButton(QCoreApplication::translate("ProductionDialogs", "Справка"), QDialogButtonBox::HelpRole);
     QObject::connect(help, &QPushButton::clicked, &dialog, showHelp);
     auto* shortcut = new QShortcut(QKeySequence(Qt::Key_F1), &dialog);
     QObject::connect(shortcut, &QShortcut::activated, &dialog, showHelp);
@@ -108,14 +110,14 @@ void addContextHelp(QDialog& dialog, QDialogButtonBox& buttons, const QString& t
 
 std::optional<QVector<QRectF>> editFabricFlaws(QWidget* parent, const QVector<QRectF>& flaws) {
     QDialog dialog(parent);
-    dialog.setWindowTitle(tr("Fabric Flaws"));
+    dialog.setWindowTitle(QCoreApplication::translate("ProductionDialogs", "Fabric Flaws"));
     dialog.resize(550, 320);
     auto* layout = new QVBoxLayout(&dialog);
-    auto* hint = new QLabel(tr("Enter the position and size of each rectangular area to avoid, in millimetres. "
+    auto* hint = new QLabel(QCoreApplication::translate("ProductionDialogs", "Enter the position and size of each rectangular area to avoid, in millimetres. "
                                "The origin is the top-left corner of the fabric."));
     hint->setWordWrap(true);
     layout->addWidget(hint);
-    auto* table = makeTable(layout, {tr("X across"), tr("Y along"), tr("Width"), tr("Length")});
+    auto* table = makeTable(layout, {QCoreApplication::translate("ProductionDialogs", "X across"), QCoreApplication::translate("ProductionDialogs", "Y along"), QCoreApplication::translate("ProductionDialogs", "Width"), QCoreApplication::translate("ProductionDialogs", "Length")});
     const auto add = [table](const QRectF& flaw) {
         const auto row = table->rowCount();
         table->insertRow(row);
@@ -126,7 +128,7 @@ std::optional<QVector<QRectF>> editFabricFlaws(QWidget* parent, const QVector<QR
     for (const auto& flaw : flaws)
         add(flaw);
     auto* actions = tableButtons(layout, table);
-    auto* addRow = new QPushButton(tr("Add flaw"));
+    auto* addRow = new QPushButton(QCoreApplication::translate("ProductionDialogs", "Add flaw"));
     actions->insertWidget(0, addRow);
     QObject::connect(addRow, &QPushButton::clicked, &dialog, [&] {
         if (table->rowCount() < 100)
@@ -142,20 +144,20 @@ std::optional<QVector<QRectF>> editFabricFlaws(QWidget* parent, const QVector<QR
                 bool valid;
                 values[column] = table->item(row, column)->text().toDouble(&valid);
                 if (!valid) {
-                    QMessageBox::warning(&dialog, dialog.windowTitle(), tr("Row %1 needs four numbers.").arg(row + 1));
+                    QMessageBox::warning(&dialog, dialog.windowTitle(), QCoreApplication::translate("ProductionDialogs", "Row %1 needs four numbers.").arg(row + 1));
                     return;
                 }
             }
             result.append(QRectF(values[0], values[1], values[2], values[3]));
             if (!opc::validFabricFlaws(result)) {
                 QMessageBox::warning(&dialog, dialog.windowTitle(),
-                    tr("Row %1 needs positive dimensions and coordinates within 0–1,000,000 mm.").arg(row + 1));
+                    QCoreApplication::translate("ProductionDialogs", "Row %1 needs positive dimensions and coordinates within 0–1,000,000 mm.").arg(row + 1));
                 return;
             }
         }
         dialog.accept();
     });
-    return dialog.exec() == QDialog::Accepted ? std::optional(std::move(result)) : std::nullopt;
+    return execFittedDialog(dialog) == QDialog::Accepted ? std::optional(std::move(result)) : std::nullopt;
 }
 
 class PlacementItem : public QGraphicsPolygonItem {
@@ -193,7 +195,7 @@ private:
 
 std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::PatternDocument& document) {
     QDialog dialog(parent);
-    dialog.setWindowTitle(tr("Sizes, Measurements and Grade Rules"));
+    dialog.setWindowTitle(QCoreApplication::translate("ProductionDialogs", "Sizes, Measurements and Grade Rules"));
     dialog.resize(820, 480);
     auto* layout = new QVBoxLayout(&dialog);
     auto* tabs = new QTabWidget;
@@ -202,15 +204,15 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
     auto* rulesPage = new QWidget;
     auto* sizesLayout = new QVBoxLayout(sizesPage);
     auto* rulesLayout = new QVBoxLayout(rulesPage);
-    tabs->addTab(sizesPage, tr("Measurements"));
-    tabs->addTab(rulesPage, tr("Grade Rules"));
-    auto* sizesHint = new QLabel(tr("Use one row per measurement. Repeat the size name for each measurement. Leave the last two cells empty to define a size without measurements. Matching draft measurement names replace base values for that size. Omitted measurements keep their base values."));
+    tabs->addTab(sizesPage, QCoreApplication::translate("ProductionDialogs", "Measurements"));
+    tabs->addTab(rulesPage, QCoreApplication::translate("ProductionDialogs", "Grade Rules"));
+    auto* sizesHint = new QLabel(QCoreApplication::translate("ProductionDialogs", "Use one row per measurement. Repeat the size name for each measurement. Leave the last two cells empty to define a size without measurements. Matching draft measurement names replace base values for that size. Omitted measurements keep their base values."));
     sizesHint->setWordWrap(true);
     sizesLayout->addWidget(sizesHint);
-    auto* useDraftMeasurements = new QCheckBox(tr("Use size measurements in draft formulas"));
+    auto* useDraftMeasurements = new QCheckBox(QCoreApplication::translate("ProductionDialogs", "Use size measurements in draft formulas"));
     useDraftMeasurements->setChecked(document.production().useDraftMeasurements);
     sizesLayout->addWidget(useDraftMeasurements);
-    auto* sizes = makeTable(sizesLayout, {tr("Size"), tr("Measurement"), tr("Value (mm)"), tr("Source / edition")});
+    auto* sizes = makeTable(sizesLayout, {QCoreApplication::translate("ProductionDialogs", "Size"), QCoreApplication::translate("ProductionDialogs", "Measurement"), QCoreApplication::translate("ProductionDialogs", "Value (mm)"), QCoreApplication::translate("ProductionDialogs", "Source / edition")});
     const auto addMeasurement = [sizes](const QString& size, const QString& name, const QString& value, const QString& source = {}) {
         const int row = sizes->rowCount();
         sizes->insertRow(row);
@@ -226,25 +228,25 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
             addMeasurement(size.name, map.key(), number(map.value()),
                            map == size.measurements.cbegin() ? size.source : QString{});
     }
-    auto* addSize = new QPushButton(tr("Add measurement row"));
+    auto* addSize = new QPushButton(QCoreApplication::translate("ProductionDialogs", "Add measurement row"));
     auto* measurementButtons = tableButtons(sizesLayout, sizes);
     measurementButtons->insertWidget(0, addSize);
-    auto* copyTable = new QPushButton(tr("Copy measurement table"));
-    auto* pasteTable = new QPushButton(tr("Replace table from clipboard"));
+    auto* copyTable = new QPushButton(QCoreApplication::translate("ProductionDialogs", "Copy measurement table"));
+    auto* pasteTable = new QPushButton(QCoreApplication::translate("ProductionDialogs", "Replace table from clipboard"));
     measurementButtons->addWidget(copyTable);
     measurementButtons->addWidget(pasteTable);
-    auto* appendTable = new QPushButton(QStringLiteral("Добавить мерки из буфера"));
-    auto* importTable = new QPushButton(QStringLiteral("Загрузить мерки из TSV…"));
-    auto* exportTable = new QPushButton(QStringLiteral("Сохранить мерки в TSV…"));
+    auto* appendTable = new QPushButton(QCoreApplication::translate("ProductionDialogs", "Добавить мерки из буфера"));
+    auto* importTable = new QPushButton(QCoreApplication::translate("ProductionDialogs", "Загрузить мерки из TSV…"));
+    auto* exportTable = new QPushButton(QCoreApplication::translate("ProductionDialogs", "Сохранить мерки в TSV…"));
     auto* exchangeButtons = new QHBoxLayout;
     exchangeButtons->addWidget(appendTable);
     exchangeButtons->addWidget(importTable);
     exchangeButtons->addWidget(exportTable);
-    auto* library = new QPushButton(QStringLiteral("Библиотека мерок…"));
+    auto* library = new QPushButton(QCoreApplication::translate("ProductionDialogs", "Библиотека мерок…"));
     exchangeButtons->addWidget(library);
-    auto* standard = new QPushButton(QStringLiteral("Типовая фигура ГОСТ…"));
+    auto* standard = new QPushButton(QCoreApplication::translate("ProductionDialogs", "Типовая фигура ГОСТ…"));
     exchangeButtons->addWidget(standard);
-    auto* compareTable = new QPushButton(QStringLiteral("Сверить с TSV…"));
+    auto* compareTable = new QPushButton(QCoreApplication::translate("ProductionDialogs", "Сверить с TSV…"));
     compareTable->setObjectName(QStringLiteral("compareMeasurementTable"));
     exchangeButtons->addWidget(compareTable);
     exchangeButtons->addStretch();
@@ -264,7 +266,7 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
                 const auto value = sizes->item(row, column)->text();
                 if (value.contains(u'\t') || value.contains(u'\r') || value.contains(u'\n')) {
                     QMessageBox::warning(&dialog, dialog.windowTitle(),
-                                         tr("Cells containing tabs or line breaks cannot be copied as a table."));
+                                         QCoreApplication::translate("ProductionDialogs", "Cells containing tabs or line breaks cannot be copied as a table."));
                     return std::nullopt;
                 }
                 cells.append(value);
@@ -288,7 +290,7 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
         const auto bytes = text->toUtf8();
         if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit())
             QMessageBox::warning(&dialog, dialog.windowTitle(),
-                QStringLiteral("Не удалось сохранить таблицу мерок.\n%1").arg(file.errorString()));
+                QCoreApplication::translate("ProductionDialogs", "Не удалось сохранить таблицу мерок.\n%1").arg(file.errorString()));
     };
     QObject::connect(exportTable, &QPushButton::clicked, &dialog, [=] { saveMeasurementTable({}); });
     const auto readTsv = [=, &dialog](QString text) -> QVector<QStringList> {
@@ -306,7 +308,7 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
             auto cells = line.split(u'\t');
             if ((cells.size() != 3 && cells.size() != 4) || cells[0].trimmed().isEmpty() || line.contains(u'\r')) {
                 QMessageBox::warning(&dialog, dialog.windowTitle(),
-                    QStringLiteral("Строка %1 должна содержать размер, мерку, значение в мм и, при наличии, источник.")
+                    QCoreApplication::translate("ProductionDialogs", "Строка %1 должна содержать размер, мерку, значение в мм и, при наличии, источник.")
                         .arg(rows.size() + 1));
                 return {};
             }
@@ -346,7 +348,7 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
             const auto name = cell(row, 1);
             const auto value = cell(row, 2);
             if (size.isEmpty()) {
-                error = tr("Enter a size name in measurement row %1.").arg(row + 1);
+                error = QCoreApplication::translate("ProductionDialogs", "Enter a size name in measurement row %1.").arg(row + 1);
                 return QVector<opc::PatternSize>{};
             }
             if (!sizeIndices.contains(size)) {
@@ -357,7 +359,7 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
             const auto source = cell(row, 3);
             if (source.size() > 512 || source.contains(u'\t') || source.contains(u'\r') || source.contains(u'\n')
                 || (!source.isEmpty() && !entry.source.isEmpty() && entry.source != source)) {
-                error = tr("Measurement row %1 has an invalid or conflicting size source.").arg(row + 1);
+                error = QCoreApplication::translate("ProductionDialogs", "Measurement row %1 has an invalid or conflicting size source.").arg(row + 1);
                 return QVector<opc::PatternSize>{};
             }
             if (!source.isEmpty())
@@ -368,7 +370,7 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
             const double mm = value.toDouble(&ok);
             auto& measurements = entry.measurements;
             if (name.isEmpty() || !ok || !std::isfinite(mm) || mm <= 0 || measurements.contains(name)) {
-                error = tr("Measurement row %1 needs a unique measurement name for its size and a positive value in mm.").arg(row + 1);
+                error = QCoreApplication::translate("ProductionDialogs", "Measurement row %1 needs a unique measurement name for its size and a positive value in mm.").arg(row + 1);
                 return QVector<opc::PatternSize>{};
             }
             measurements.insert(name, mm);
@@ -383,7 +385,7 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
         readMeasurements(error, rows);
         if (!error.isEmpty()) {
             QMessageBox::warning(&dialog, dialog.windowTitle(),
-                QStringLiteral("Мерки не добавлены.\n%1").arg(error));
+                QCoreApplication::translate("ProductionDialogs", "Мерки не добавлены.\n%1").arg(error));
             return;
         }
         for (const auto& cells : rows)
@@ -404,28 +406,28 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
             int groups;
         };
         const std::array<Standard, 6> standards{{
-            {QStringLiteral("Женские фигуры"), QStringLiteral("ГОСТ 31396-2009"),
-             QStringLiteral("Таблица 3 · 356 фигур"),
+            {QCoreApplication::translate("ProductionDialogs", "Женские фигуры"), QStringLiteral("ГОСТ 31396-2009"),
+             QCoreApplication::translate("ProductionDialogs", "Таблица 3 · 356 фигур"),
              QStringLiteral("https://protect.gost.ru/gost/details/7d9919ad-6695-41c5-93e1-8224eaf3117d"),
              QStringLiteral("https://ohranatruda.ru/upload/iblock/caf/4293808596.pdf#page=16"), 6},
-            {QStringLiteral("Мужские фигуры"), QStringLiteral("ГОСТ 31399-2009"),
-             QStringLiteral("Таблица 3 · 301 фигура"),
+            {QCoreApplication::translate("ProductionDialogs", "Мужские фигуры"), QStringLiteral("ГОСТ 31399-2009"),
+             QCoreApplication::translate("ProductionDialogs", "Таблица 3 · 301 фигура"),
              QStringLiteral("https://protect.gost.ru/gost/details/20dd2bb7-b98c-4f14-b1c4-7786b8a484cb"),
              QStringLiteral("https://rosgosts.ru/file/gost/61/020/gost_31399-2009.pdf#page=17"), 5},
-            {QStringLiteral("Женские фигуры особо больших размеров"), QStringLiteral("ГОСТ 31397-2009"),
-             QStringLiteral("Таблица 3 · 35 фигур"),
+            {QCoreApplication::translate("ProductionDialogs", "Женские фигуры особо больших размеров"), QStringLiteral("ГОСТ 31397-2009"),
+             QCoreApplication::translate("ProductionDialogs", "Таблица 3 · 35 фигур"),
              QStringLiteral("https://protect.gost.ru/gost/details/c5d0079c-3edd-4753-aea2-e439a8a94a37"),
              QStringLiteral("https://metall.world/FILES/gosts/gost_31397-2009.pdf"), 3},
-            {QStringLiteral("Мужские фигуры особо больших размеров"), QStringLiteral("ГОСТ 31400-2009"),
-             QStringLiteral("Таблица 3 · 28 фигур · поправка ИУС 9-2011"),
+            {QCoreApplication::translate("ProductionDialogs", "Мужские фигуры особо больших размеров"), QStringLiteral("ГОСТ 31400-2009"),
+             QCoreApplication::translate("ProductionDialogs", "Таблица 3 · 28 фигур · поправка ИУС 9-2011"),
              QStringLiteral("https://protect.gost.ru/gost/details/448202c9-c59c-450a-b259-1aa6756b0f65"),
              QStringLiteral("https://meganorm.ru/Data/503/50312.pdf"), 3},
-            {QStringLiteral("Фигуры девочек"), QStringLiteral("ГОСТ 17916-86"),
-             QStringLiteral("Таблица 1 · 446 фигур · изменения № 1, 2"),
+            {QCoreApplication::translate("ProductionDialogs", "Фигуры девочек"), QStringLiteral("ГОСТ 17916-86"),
+             QCoreApplication::translate("ProductionDialogs", "Таблица 1 · 446 фигур · изменения № 1, 2"),
              QStringLiteral("https://protect.gost.ru/gost/details/06788891-adac-49c3-b3e1-168ab7c4fb06"),
              QStringLiteral("https://base.garant.ru/5904019/"), 9},
-            {QStringLiteral("Фигуры мальчиков"), QStringLiteral("ГОСТ 17917-86"),
-             QStringLiteral("Таблица 1 · 459 фигур · изменения № 1, 2"),
+            {QCoreApplication::translate("ProductionDialogs", "Фигуры мальчиков"), QStringLiteral("ГОСТ 17917-86"),
+             QCoreApplication::translate("ProductionDialogs", "Таблица 1 · 459 фигур · изменения № 1, 2"),
              QStringLiteral("https://protect.gost.ru/gost/details/f9c14536-dd81-443d-af49-cffd76c2b032"),
              QStringLiteral("https://base.garant.ru/5904020/"), 8},
         }};
@@ -436,11 +438,11 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
         QComboBox type, group, height, bust;
         type.setObjectName(QStringLiteral("figureStandard"));
         for (const auto& item : standards)
-            type.addItem(item.title + QStringLiteral(" · ") + item.id);
+            type.addItem(item.title + QStringLiteral(" · ") + (language::current() == QStringLiteral("ru") ? item.id : QString(item.id).replace(QStringLiteral("ГОСТ"), QStringLiteral("GOST"))));
         QLabel source;
         source.setWordWrap(true);
         source.setOpenExternalLinks(true);
-        form.addRow(QStringLiteral("Стандарт"), &type);
+        form.addRow(QCoreApplication::translate("ProductionDialogs", "Стандарт"), &type);
         form.addRow(&source);
         // Each row is one printed range of bust values, in 4 cm increments.
         struct FigureRange { int stature, firstBust, lastBust; };
@@ -522,7 +524,7 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
             const int index = type.currentIndex();
             const auto& item = standards[index];
             reference.setWindowTitle(item.id + QStringLiteral(" — ") + item.title);
-            source.setText(QStringLiteral("%1<br><a href='%2'>Карточка Росстандарта</a> · <a href='%3'>Таблица</a>")
+            source.setText(QCoreApplication::translate("ProductionDialogs", "%1<br><a href='%2'>Карточка Росстандарта</a> · <a href='%3'>Таблица</a>")
                                .arg(item.description, item.card, item.tableUrl));
             const QSignalBlocker blocker(&group);
             group.clear();
@@ -534,10 +536,10 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
         QObject::connect(&group, &QComboBox::currentIndexChanged, &reference, updateHeight);
         QObject::connect(&height, &QComboBox::currentIndexChanged, &reference, updateBust);
         updateStandard();
-        form.addRow(QStringLiteral("Полнотная группа / ряд"), &group);
-        form.addRow(QStringLiteral("Рост, см"), &height);
-        form.addRow(QStringLiteral("Обхват груди, см"), &bust);
-        QCheckBox additional(QStringLiteral("Добавить сверенные признаки 2, 4 и 7"));
+        form.addRow(QCoreApplication::translate("ProductionDialogs", "Полнотная группа / ряд"), &group);
+        form.addRow(QCoreApplication::translate("ProductionDialogs", "Рост, см"), &height);
+        form.addRow(QCoreApplication::translate("ProductionDialogs", "Обхват груди, см"), &bust);
+        QCheckBox additional(QCoreApplication::translate("ProductionDialogs", "Добавить сверенные признаки 2, 4 и 7"));
         additional.setObjectName(QStringLiteral("verifiedAdditionalMeasures"));
         const auto extraRow = [&]() -> const sofit::ChildMeasureRow* {
             if (type.currentIndex() < Girls)
@@ -553,7 +555,7 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
             });
             return found == rows.end() ? nullptr : &*found;
         };
-        QCheckBox remainingTraits(QStringLiteral("Добавить остальные сверенные признаки по номерам ГОСТ"));
+        QCheckBox remainingTraits(QCoreApplication::translate("ProductionDialogs", "Добавить остальные сверенные признаки по номерам ГОСТ"));
         remainingTraits.setObjectName(QStringLiteral("verifiedNumberedTraits"));
         const auto updateAdditional = [&] {
             const bool available = extraRow() != nullptr;
@@ -569,7 +571,7 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
         form.addRow(&buttons);
         QObject::connect(&buttons, &QDialogButtonBox::accepted, &reference, &QDialog::accept);
         QObject::connect(&buttons, &QDialogButtonBox::rejected, &reference, &QDialog::reject);
-        if (reference.exec() != QDialog::Accepted)
+        if (execFittedDialog(reference) != QDialog::Accepted)
             return;
         const int statureCm = height.currentData().toInt();
         const int bustCm = bust.currentData().toInt();
@@ -624,7 +626,7 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
         QFile file(path);
         if (!file.open(QIODevice::ReadOnly)) {
             QMessageBox::warning(&dialog, dialog.windowTitle(),
-                QStringLiteral("Не удалось открыть таблицу мерок.\n%1").arg(file.errorString()));
+                QCoreApplication::translate("ProductionDialogs", "Не удалось открыть таблицу мерок.\n%1").arg(file.errorString()));
             return std::nullopt;
         }
         const auto bytes = file.read(maxTableBytes + 1);
@@ -632,7 +634,7 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
         const QString text = decode(bytes);
         if (file.error() != QFileDevice::NoError || bytes.size() > maxTableBytes || decode.hasError()) {
             QMessageBox::warning(&dialog, dialog.windowTitle(),
-                QStringLiteral("Не удалось прочитать таблицу. Требуется файл UTF-8 размером до 4 МБ."));
+                QCoreApplication::translate("ProductionDialogs", "Не удалось прочитать таблицу. Требуется файл UTF-8 размером до 4 МБ."));
             return std::nullopt;
         }
         return text;
@@ -648,7 +650,7 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
             return;
         const auto rows = readTsv(*text);
         if (rows.isEmpty()) {
-            QMessageBox::warning(&dialog, compareTable->text(), QStringLiteral("В эталоне нет строк мерок."));
+            QMessageBox::warning(&dialog, compareTable->text(), QCoreApplication::translate("ProductionDialogs", "В эталоне нет строк мерок."));
             return;
         }
         QString error;
@@ -676,21 +678,21 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
         };
         for (auto it = expected.cbegin(); it != expected.cend(); ++it) {
             if (!actual.contains(it.key())) {
-                differences.append(QStringLiteral("Отсутствует: %1").arg(identify(it.key())));
+                differences.append(QCoreApplication::translate("ProductionDialogs", "Отсутствует: %1").arg(identify(it.key())));
                 continue;
             }
             const auto value = actual.take(it.key());
             if (value != it.value())
-                differences.append(QStringLiteral("%1: проект «%2», эталон «%3»")
+                differences.append(QCoreApplication::translate("ProductionDialogs", "%1: проект «%2», эталон «%3»")
                     .arg(identify(it.key()), value, it.value()));
         }
         for (auto it = actual.cbegin(); it != actual.cend(); ++it)
-            differences.append(QStringLiteral("Лишняя строка: %1").arg(identify(it.key())));
+            differences.append(QCoreApplication::translate("ProductionDialogs", "Лишняя строка: %1").arg(identify(it.key())));
         QDialog result(&dialog);
-        result.setWindowTitle(QStringLiteral("Сверка мерок"));
+        result.setWindowTitle(QCoreApplication::translate("ProductionDialogs", "Сверка мерок"));
         QVBoxLayout resultLayout(&result);
-        QLabel summary(differences.isEmpty() ? QStringLiteral("Размеры, мерки и источники совпадают с эталоном.")
-            : QStringLiteral("Расхождений: %1").arg(differences.size()));
+        QLabel summary(differences.isEmpty() ? QCoreApplication::translate("ProductionDialogs", "Размеры, мерки и источники совпадают с эталоном.")
+            : QCoreApplication::translate("ProductionDialogs", "Расхождений: %1").arg(differences.size()));
         resultLayout.addWidget(&summary);
         QPlainTextEdit details;
         details.setObjectName(QStringLiteral("measurementComparisonDetails"));
@@ -701,7 +703,7 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
         resultLayout.addWidget(&close);
         QObject::connect(&close, &QDialogButtonBox::rejected, &result, &QDialog::reject);
         result.resize(620, 380);
-        result.exec();
+        execFittedDialog(result);
     });
     QObject::connect(library, &QPushButton::clicked, &dialog, [=, &dialog] {
         QSettings settings;
@@ -711,10 +713,10 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
         catalog.setWindowTitle(library->text());
         QFormLayout form(&catalog);
         QLabel location;
-        auto* choose = new QPushButton(QStringLiteral("Выбрать папку…"));
-        auto* load = new QPushButton(QStringLiteral("Добавить систему в проект…"));
-        auto* save = new QPushButton(QStringLiteral("Сохранить текущую таблицу…"));
-        form.addRow(QStringLiteral("Папка"), &location);
+        auto* choose = new QPushButton(QCoreApplication::translate("ProductionDialogs", "Выбрать папку…"));
+        auto* load = new QPushButton(QCoreApplication::translate("ProductionDialogs", "Добавить систему в проект…"));
+        auto* save = new QPushButton(QCoreApplication::translate("ProductionDialogs", "Сохранить текущую таблицу…"));
+        form.addRow(QCoreApplication::translate("ProductionDialogs", "Папка"), &location);
         form.addRow(choose);
         form.addRow(load);
         form.addRow(save);
@@ -722,7 +724,7 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
         form.addRow(&close);
         const auto refresh = [&] {
             const bool available = !directory.isEmpty() && QDir(directory).exists();
-            location.setText(available ? QDir::toNativeSeparators(directory) : QStringLiteral("Выберите папку с таблицами TSV"));
+            location.setText(available ? QDir::toNativeSeparators(directory) : QCoreApplication::translate("ProductionDialogs", "Выберите папку с таблицами TSV"));
             load->setEnabled(available);
             save->setEnabled(available);
         };
@@ -740,19 +742,19 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
             const auto entries = readMeasurements(error);
             if (!error.isEmpty() || entries.isEmpty()) {
                 QMessageBox::warning(&catalog, catalog.windowTitle(), error.isEmpty()
-                    ? QStringLiteral("Добавьте хотя бы одну строку мерок.") : error);
+                    ? QCoreApplication::translate("ProductionDialogs", "Добавьте хотя бы одну строку мерок.") : error);
                 return;
             }
             saveMeasurementTable(directory);
         });
         QObject::connect(&close, &QDialogButtonBox::rejected, &catalog, &QDialog::reject);
         refresh();
-        catalog.exec();
+        execFittedDialog(catalog);
     });
-    auto* rulesHint = new QLabel(tr("Enter the target size and choose a point on the base piece. Enter X and Y offsets in mm. Offsets are added after formulas are recalculated, using the selected base point as the reference. Positive Y moves down. Coincident base points on the same piece share the offset."));
+    auto* rulesHint = new QLabel(QCoreApplication::translate("ProductionDialogs", "Enter the target size and choose a point on the base piece. Enter X and Y offsets in mm. Offsets are added after formulas are recalculated, using the selected base point as the reference. Positive Y moves down. Coincident base points on the same piece share the offset."));
     rulesHint->setWordWrap(true);
     rulesLayout->addWidget(rulesHint);
-    auto* rules = makeTable(rulesLayout, {tr("Size"), tr("Piece"), tr("Base point (X, Y)"), tr("ΔX (mm)"), tr("ΔY (mm)")});
+    auto* rules = makeTable(rulesLayout, {QCoreApplication::translate("ProductionDialogs", "Size"), QCoreApplication::translate("ProductionDialogs", "Piece"), QCoreApplication::translate("ProductionDialogs", "Base point (X, Y)"), QCoreApplication::translate("ProductionDialogs", "ΔX (mm)"), QCoreApplication::translate("ProductionDialogs", "ΔY (mm)")});
     QVector<QVector<QPointF>> points;
     for (qsizetype i = 0; i < document.pieces().size(); ++i)
         points.append(opc::gradingPoints(document, i));
@@ -787,7 +789,7 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
             }
             if (selected < 0) {
                 selected = point->count();
-                point->addItem(tr("Missing point (%1, %2)").arg(number(rule.point.x()), number(rule.point.y())),
+                point->addItem(QCoreApplication::translate("ProductionDialogs", "Missing point (%1, %2)").arg(number(rule.point.x()), number(rule.point.y())),
                                rule.point);
             }
             point->setCurrentIndex(selected);
@@ -798,7 +800,7 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
     };
     for (const auto& rule : document.production().rules)
         addRule(rule, true);
-    auto* addGrade = new QPushButton(tr("Add grade rule"));
+    auto* addGrade = new QPushButton(QCoreApplication::translate("ProductionDialogs", "Add grade rule"));
     addGrade->setEnabled(!points.isEmpty());
     auto* ruleButtons = tableButtons(rulesLayout, rules);
     ruleButtons->insertWidget(0, addGrade);
@@ -820,7 +822,7 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
             const double x = rules->item(row, 3)->text().toDouble(&xOk);
             const double y = rules->item(row, 4)->text().toDouble(&yOk);
             if (!sizeNames.contains(size) || point->currentIndex() < 0 || !xOk || !yOk || !std::isfinite(x) || !std::isfinite(y)) {
-                error = tr("Grade rule row %1 needs a defined size, a point and two numeric offsets.").arg(row + 1);
+                error = QCoreApplication::translate("ProductionDialogs", "Grade rule row %1 needs a defined size, a point and two numeric offsets.").arg(row + 1);
                 return QVector<opc::GradeRule>{};
             }
             result.append({size, piece->currentIndex(), point->currentData().toPointF(), {x, y}});
@@ -828,7 +830,7 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
         return result;
     };
 
-    auto* groupGrade = new QPushButton(tr("Offset curve or piece…"));
+    auto* groupGrade = new QPushButton(QCoreApplication::translate("ProductionDialogs", "Offset curve or piece…"));
     groupGrade->setEnabled(!points.isEmpty());
     ruleButtons->insertWidget(1, groupGrade);
     QObject::connect(groupGrade, &QPushButton::clicked, &dialog, [&] {
@@ -840,7 +842,7 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
         const auto existing = error.isEmpty() ? readRules(names, error) : QVector<opc::GradeRule>{};
         if (!error.isEmpty() || entries.isEmpty()) {
             QMessageBox::warning(&dialog, groupGrade->text(),
-                                 error.isEmpty() ? tr("Define at least one size first.") : error);
+                                 error.isEmpty() ? QCoreApplication::translate("ProductionDialogs", "Define at least one size first.") : error);
             return;
         }
         QDialog group(&dialog);
@@ -853,13 +855,13 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
             piece.addItem(entry.name);
         const auto fillTargets = [&] {
             target.clear();
-            target.addItem(tr("Entire piece"));
+            target.addItem(QCoreApplication::translate("ProductionDialogs", "Entire piece"));
             for (qsizetype i = 0; i < document.entities().size(); ++i) {
                 const auto& entity = document.entities()[i];
                 if (entity.piece != piece.currentIndex() || entity.shape != opc::Shape::Curve)
                     continue;
                 const auto label = entity.draftName.isEmpty()
-                    ? tr("Curve %1 (%2, %3 → %4, %5)").arg(i + 1)
+                    ? QCoreApplication::translate("ProductionDialogs", "Curve %1 (%2, %3 → %4, %5)").arg(i + 1)
                           .arg(number(entity.a.x()), number(entity.a.y()),
                                number(entity.b.x()), number(entity.b.y()))
                     : entity.draftName;
@@ -873,12 +875,12 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
             input->setRange(-1000000, 1000000);
             input->setDecimals(3);
         }
-        form.addRow(tr("Size"), &size);
-        form.addRow(tr("Piece"), &piece);
-        form.addRow(tr("Target"), &target);
-        form.addRow(tr("ΔX (mm)"), &x);
-        form.addRow(tr("ΔY (mm)"), &y);
-        QLabel hint(tr("Creates point rules for this target. Shared endpoints move together."));
+        form.addRow(QCoreApplication::translate("ProductionDialogs", "Size"), &size);
+        form.addRow(QCoreApplication::translate("ProductionDialogs", "Piece"), &piece);
+        form.addRow(QCoreApplication::translate("ProductionDialogs", "Target"), &target);
+        form.addRow(QCoreApplication::translate("ProductionDialogs", "ΔX (mm)"), &x);
+        form.addRow(QCoreApplication::translate("ProductionDialogs", "ΔY (mm)"), &y);
+        QLabel hint(QCoreApplication::translate("ProductionDialogs", "Creates point rules for this target. Shared endpoints move together."));
         hint.setWordWrap(true);
         form.addRow(&hint);
         QDialogButtonBox buttons(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
@@ -893,7 +895,7 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
                 selected = {curve.a, curve.b, curve.control};
             }
             if (selected.isEmpty()) {
-                QMessageBox::warning(&group, group.windowTitle(), tr("The selected piece has no grading points."));
+                QMessageBox::warning(&group, group.windowTitle(), QCoreApplication::translate("ProductionDialogs", "The selected piece has no grading points."));
                 return;
             }
             const auto exactly = [](QPointF a, QPointF b) { return a.x() == b.x() && a.y() == b.y(); };
@@ -905,7 +907,7 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
                         return rule.size == sizeName && rule.piece == pieceIndex && exactly(rule.point, point);
                     })) {
                     QMessageBox::warning(&group, group.windowTitle(),
-                                         tr("A point on this target already has a rule for this size."));
+                                         QCoreApplication::translate("ProductionDialogs", "A point on this target already has a rule for this size."));
                     return;
                 }
                 unique.append(point);
@@ -914,17 +916,17 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
                 addRule({sizeName, pieceIndex, point, {x.value(), y.value()}}, true);
             group.accept();
         });
-        group.exec();
+        execFittedDialog(group);
     });
 
-    auto* interpolate = new QPushButton(QStringLiteral("Добавить промежуточный размер…"));
+    auto* interpolate = new QPushButton(QCoreApplication::translate("ProductionDialogs", "Добавить промежуточный размер…"));
     auto* interpolationButtons = new QHBoxLayout;
     sizesLayout->addLayout(interpolationButtons);
     interpolationButtons->addWidget(interpolate);
     interpolationButtons->addStretch();
-    auto* grid = new QPushButton(QStringLiteral("Добавить по размеру и росту…"));
+    auto* grid = new QPushButton(QCoreApplication::translate("ProductionDialogs", "Добавить по размеру и росту…"));
     interpolationButtons->insertWidget(1, grid);
-    auto* batchGrid = new QPushButton(QStringLiteral("Группа размеров и ростов…"));
+    auto* batchGrid = new QPushButton(QCoreApplication::translate("ProductionDialogs", "Группа размеров и ростов…"));
     interpolationButtons->insertWidget(2, batchGrid);
     const auto interpolateSize = [&](QPushButton* command, bool twoAxes, bool batch = false) {
         QString error;
@@ -932,7 +934,7 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
         const int count = twoAxes ? 4 : 2;
         if (!error.isEmpty() || entries.size() < count) {
             QMessageBox::warning(&dialog, dialog.windowTitle(), error.isEmpty()
-                ? QStringLiteral("Для этой операции нужно %1 разных опорных строк.").arg(count) : error);
+                ? QCoreApplication::translate("ProductionDialogs", "Для этой операции нужно %1 разных опорных строк.").arg(count) : error);
             return;
         }
 
@@ -942,10 +944,10 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
         auto* form = new QFormLayout;
         layout->addLayout(form);
         const QStringList gridLabels{
-            QStringLiteral("Меньший размер, меньший рост"),
-            QStringLiteral("Больший размер, меньший рост"),
-            QStringLiteral("Меньший размер, больший рост"),
-            QStringLiteral("Больший размер, больший рост")
+            QCoreApplication::translate("ProductionDialogs", "Меньший размер, меньший рост"),
+            QCoreApplication::translate("ProductionDialogs", "Больший размер, меньший рост"),
+            QCoreApplication::translate("ProductionDialogs", "Меньший размер, больший рост"),
+            QCoreApplication::translate("ProductionDialogs", "Больший размер, больший рост")
         };
         QVector<QComboBox*> references;
         for (int i = 0; i < count; ++i) {
@@ -954,8 +956,8 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
                 reference->addItem(entry.name);
             reference->setCurrentIndex(i);
             references.append(reference);
-            form->addRow(twoAxes ? gridLabels[i] : i == 0 ? QStringLiteral("Начальный размер")
-                                                         : QStringLiteral("Конечный размер"), reference);
+            form->addRow(twoAxes ? gridLabels[i] : i == 0 ? QCoreApplication::translate("ProductionDialogs", "Начальный размер")
+                                                         : QCoreApplication::translate("ProductionDialogs", "Конечный размер"), reference);
         }
         const auto addPercentage = [&](const QString& label) {
             auto* field = new QDoubleSpinBox;
@@ -965,19 +967,19 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
             form->addRow(label, field);
             return field;
         };
-        auto* sizeShare = batch ? nullptr : addPercentage(twoAxes ? QStringLiteral("Доля по размеру")
-                                                : QStringLiteral("Доля от начального к конечному"));
-        auto* heightShare = twoAxes && !batch ? addPercentage(QStringLiteral("Доля по росту")) : nullptr;
+        auto* sizeShare = batch ? nullptr : addPercentage(twoAxes ? QCoreApplication::translate("ProductionDialogs", "Доля по размеру")
+                                                : QCoreApplication::translate("ProductionDialogs", "Доля от начального к конечному"));
+        auto* heightShare = twoAxes && !batch ? addPercentage(QCoreApplication::translate("ProductionDialogs", "Доля по росту")) : nullptr;
         auto* name = batch ? nullptr : new QLineEdit;
         auto* targets = batch ? new QPlainTextEdit : nullptr;
         if (batch) {
             targets->setPlaceholderText(QStringLiteral("49/168\t25\t25\n50/172\t50\t50"));
-            form->addRow(QStringLiteral("Размер, доля размера и доля роста (%), через табуляцию"), targets);
+            form->addRow(QCoreApplication::translate("ProductionDialogs", "Размер, доля размера и доля роста (%), через табуляцию"), targets);
             QSpinBox* limits[2][3];
             for (int axis = 0; axis < 2; ++axis) {
                 auto* range = new QHBoxLayout;
                 const int defaults[2][3] = {{44, 52, 2}, {164, 180, 4}};
-                const QStringList labels{QStringLiteral("От"), QStringLiteral("До"), QStringLiteral("Шаг")};
+                const QStringList labels{QCoreApplication::translate("ProductionDialogs", "От"), QCoreApplication::translate("ProductionDialogs", "До"), QCoreApplication::translate("ProductionDialogs", "Шаг")};
                 for (int column = 0; column < 3; ++column) {
                     limits[axis][column] = new QSpinBox;
                     limits[axis][column]->setRange(1, 999);
@@ -985,9 +987,9 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
                     range->addWidget(new QLabel(labels[column]));
                     range->addWidget(limits[axis][column]);
                 }
-                form->addRow(axis == 0 ? QStringLiteral("Ряд размеров") : QStringLiteral("Ряд ростов (см)"), range);
+                form->addRow(axis == 0 ? QCoreApplication::translate("ProductionDialogs", "Ряд размеров") : QCoreApplication::translate("ProductionDialogs", "Ряд ростов (см)"), range);
             }
-            auto* generate = new QPushButton(QStringLiteral("Заполнить размерно-ростовой ряд"));
+            auto* generate = new QPushButton(QCoreApplication::translate("ProductionDialogs", "Заполнить размерно-ростовой ряд"));
             form->addRow(generate);
             QObject::connect(generate, &QPushButton::clicked, &interpolation, [=, &interpolation] {
                 const int sizeMin = limits[0][0]->value(), sizeMax = limits[0][1]->value();
@@ -997,14 +999,14 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
                 if (sizeMin >= sizeMax || heightMin >= heightMax
                     || (sizeMax - sizeMin) % sizeStep || (heightMax - heightMin) % heightStep) {
                     QMessageBox::warning(&interpolation, interpolation.windowTitle(),
-                        QStringLiteral("Укажите возрастающие границы и шаг, который точно приводит к верхней границе."));
+                        QCoreApplication::translate("ProductionDialogs", "Укажите возрастающие границы и шаг, который точно приводит к верхней границе."));
                     return;
                 }
                 const int count = ((sizeMax - sizeMin) / sizeStep + 1)
                     * ((heightMax - heightMin) / heightStep + 1) - 4;
                 if (count < 1 || count > 500) {
                     QMessageBox::warning(&interpolation, interpolation.windowTitle(),
-                        QStringLiteral("Ряд должен содержать от 1 до 500 новых размеров и ростов."));
+                        QCoreApplication::translate("ProductionDialogs", "Ряд должен содержать от 1 до 500 новых размеров и ростов."));
                     return;
                 }
                 QStringList lines;
@@ -1021,9 +1023,9 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
             });
 
         } else {
-            form->addRow(QStringLiteral("Новый размер"), name);
+            form->addRow(QCoreApplication::translate("ProductionDialogs", "Новый размер"), name);
         }
-        auto* includeRules = new QCheckBox(QStringLiteral("Рассчитать смещения точек"));
+        auto* includeRules = new QCheckBox(QCoreApplication::translate("ProductionDialogs", "Рассчитать смещения точек"));
         form->addRow(includeRules);
 
         auto* buttons = dialogButtons(layout, interpolation);
@@ -1059,16 +1061,16 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
                     const double height = cells.value(2).trimmed().toDouble(&heightOk);
                     if (cells.size() != 3 || !sizeOk || !heightOk
                         || !addTarget(cells.front().trimmed(), size, height)) {
-                        warn(QStringLiteral("Строка %1: укажите уникальное название и две доли от 0 до 100 %.").arg(row + 1));
+                        warn(QCoreApplication::translate("ProductionDialogs", "Строка %1: укажите уникальное название и две доли от 0 до 100 %.").arg(row + 1));
                         return;
                     }
                 }
                 if (requested.isEmpty()) {
-                    warn(QStringLiteral("Введите хотя бы одну строку для расчёта."));
+                    warn(QCoreApplication::translate("ProductionDialogs", "Введите хотя бы одну строку для расчёта."));
                     return;
                 }
             } else if (!addTarget(name->text().trimmed(), sizeShare->value(), twoAxes ? heightShare->value() : 0)) {
-                warn(QStringLiteral("Введите новое уникальное название размера без табуляции и переносов строки."));
+                warn(QCoreApplication::translate("ProductionDialogs", "Введите новое уникальное название размера без табуляции и переносов строки."));
                 return;
             }
             const auto& first = entries[references.front()->currentIndex()].measurements;
@@ -1078,12 +1080,12 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
                 const auto& entry = entries[references[i]->currentIndex()];
                 referenceIndices.insert(entry.name, i);
                 if (keys.isEmpty() || entry.measurements.keys() != keys) {
-                    warn(QStringLiteral("У всех опорных строк должен быть одинаковый непустой набор мерок."));
+                    warn(QCoreApplication::translate("ProductionDialogs", "У всех опорных строк должен быть одинаковый непустой набор мерок."));
                     return;
                 }
             }
             if (referenceIndices.size() != count) {
-                warn(QStringLiteral("Выберите разные опорные строки."));
+                warn(QCoreApplication::translate("ProductionDialogs", "Выберите разные опорные строки."));
                 return;
             }
 
@@ -1111,7 +1113,7 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
                     auto& rulesAtReference = offsets[reference.value()];
                     const auto key = PointKey(rule.piece, rule.point.x(), rule.point.y());
                     if (rulesAtReference.contains(key)) {
-                        warn(QStringLiteral("Уберите повторяющиеся правила для одной точки опорного размера."));
+                        warn(QCoreApplication::translate("ProductionDialogs", "Уберите повторяющиеся правила для одной точки опорного размера."));
                         return;
                     }
                     rulesAtReference.insert(key, rule.offset);
@@ -1119,7 +1121,7 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
                 const auto points = offsets.front().keys();
                 for (int i = 1; i < count; ++i) {
                     if (offsets[i].keys() != points) {
-                        warn(QStringLiteral("Задайте правила для одних и тех же точек во всех опорных размерах. "
+                        warn(QCoreApplication::translate("ProductionDialogs", "Задайте правила для одних и тех же точек во всех опорных размерах. "
                                             "Укажите нулевое смещение явно, если точка не смещается."));
                         return;
                     }
@@ -1146,15 +1148,14 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
             }
             interpolation.accept();
         });
-        interpolation.exec();
+        execFittedDialog(interpolation);
     };
     QObject::connect(interpolate, &QPushButton::clicked, &dialog, [&] { interpolateSize(interpolate, false); });
     QObject::connect(grid, &QPushButton::clicked, &dialog, [&] { interpolateSize(grid, true); });
     QObject::connect(batchGrid, &QPushButton::clicked, &dialog, [&] { interpolateSize(batchGrid, true, true); });
 
     auto* buttons = dialogButtons(layout, dialog);
-    addContextHelp(dialog, *buttons, QStringLiteral("Градация лекал"), QStringLiteral(
-        "Добавьте отдельную строку для каждого сочетания размера и роста, например 48/164 и 48/176. "
+    addContextHelp(dialog, *buttons, QCoreApplication::translate("ProductionDialogs", "Градация лекал"), QCoreApplication::translate("ProductionDialogs", "Добавьте отдельную строку для каждого сочетания размера и роста, например 48/164 и 48/176. "
         "В таблице мерок задайте значения в миллиметрах. Пропущенные мерки берутся из базовой конструкции.\n\n"
         "Для переноса мерок между моделями скопируйте таблицу в исходном проекте и нажмите «Добавить мерки из буфера» в целевом. "
         "Команды сохранения и загрузки TSV позволяют повторно использовать таблицу мерок из файла UTF-8. "
@@ -1189,12 +1190,12 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
         }
         for (const auto& placement : updated.placements) {
             if (!placement.size.isEmpty() && !sizeNames.contains(placement.size)) {
-                warn(tr("Size %1 is used in the fabric layout. Remove those placements before removing the size.").arg(placement.size));
+                warn(QCoreApplication::translate("ProductionDialogs", "Size %1 is used in the fabric layout. Remove those placements before removing the size.").arg(placement.size));
                 return;
             }
         }
         if (!opc::loadProduction(opc::saveProduction(updated), document.pieces().size(), result)) {
-            warn(tr("Check for duplicate grade rules at the same point and size or invalid offsets."));
+            warn(QCoreApplication::translate("ProductionDialogs", "Check for duplicate grade rules at the same point and size or invalid offsets."));
             return;
         }
         result.useDraftMeasurements = useDraftMeasurements->isChecked();
@@ -1205,14 +1206,14 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
         }
         dialog.accept();
     });
-    if (dialog.exec() == QDialog::Accepted)
+    if (execFittedDialog(dialog) == QDialog::Accepted)
         return result;
     return std::nullopt;
 }
 
 std::optional<opc::ProductionData> editFabricLayout(QWidget* parent, const opc::PatternDocument& document, const QString& material) {
     QDialog dialog(parent);
-    dialog.setWindowTitle(material.isEmpty() ? tr("Fabric Layout") : tr("Fabric Layout · %1").arg(material));
+    dialog.setWindowTitle(material.isEmpty() ? QCoreApplication::translate("ProductionDialogs", "Fabric Layout") : QCoreApplication::translate("ProductionDialogs", "Fabric Layout · %1").arg(material));
     dialog.resize(1000, 660);
     auto data = document.production();
     auto* layout = new QVBoxLayout(&dialog);
@@ -1222,73 +1223,73 @@ std::optional<opc::ProductionData> editFabricLayout(QWidget* parent, const opc::
     width->setDecimals(3);
     width->setRange(0.001, 1000000);
     width->setValue(data.fabricWidth);
-    width->setSuffix(tr(" mm"));
-    controls->addWidget(new QLabel(tr("Fabric width")));
+    width->setSuffix(QCoreApplication::translate("ProductionDialogs", " mm"));
+    controls->addWidget(new QLabel(QCoreApplication::translate("ProductionDialogs", "Fabric width")));
     controls->addWidget(width);
     auto* clearance = new QDoubleSpinBox;
     clearance->setObjectName(QStringLiteral("markerPieceClearance"));
     clearance->setDecimals(3);
     clearance->setRange(0, 1000);
     clearance->setValue(data.pieceClearanceMm);
-    clearance->setSuffix(tr(" mm"));
-    controls->addWidget(new QLabel(tr("Piece clearance")));
+    clearance->setSuffix(QCoreApplication::translate("ProductionDialogs", " mm"));
+    controls->addWidget(new QLabel(QCoreApplication::translate("ProductionDialogs", "Piece clearance")));
     controls->addWidget(clearance);
     auto* piece = new QComboBox;
     for (qsizetype i = 0; i < document.pieces().size(); ++i)
         piece->addItem(document.pieces()[i].name, QVariant::fromValue(i));
     controls->addWidget(piece, 1);
     auto* size = new QComboBox;
-    size->addItem(tr("Base pattern"), QString{});
+    size->addItem(QCoreApplication::translate("ProductionDialogs", "Base pattern"), QString{});
     for (const auto& entry : data.sizes)
         size->addItem(entry.name, entry.name);
     controls->addWidget(size);
     auto* quantity = new QSpinBox;
     quantity->setRange(1, int(opc::maxAutomaticCopies));
-    quantity->setAccessibleName(tr("Number of copies"));
-    controls->addWidget(new QLabel(tr("Quantity")));
+    quantity->setAccessibleName(QCoreApplication::translate("ProductionDialogs", "Number of copies"));
+    controls->addWidget(new QLabel(QCoreApplication::translate("ProductionDialogs", "Quantity")));
     controls->addWidget(quantity);
-    auto* add = new QPushButton(tr("Add copy"));
+    auto* add = new QPushButton(QCoreApplication::translate("ProductionDialogs", "Add copy"));
     add->setEnabled(piece->count() > 0);
     controls->addWidget(add);
-    auto* turn = new QPushButton(tr("Turn 180°"));
+    auto* turn = new QPushButton(QCoreApplication::translate("ProductionDialogs", "Turn 180°"));
     controls->addWidget(turn);
-    auto* remove = new QPushButton(tr("Remove copy"));
+    auto* remove = new QPushButton(QCoreApplication::translate("ProductionDialogs", "Remove copy"));
     controls->addWidget(remove);
-    auto* fit = new QPushButton(tr("Fit"));
+    auto* fit = new QPushButton(QCoreApplication::translate("ProductionDialogs", "Fit"));
     controls->addWidget(fit);
 
     auto* cutControls = new QHBoxLayout;
     layout->addLayout(cutControls);
     auto* cutMode = new QComboBox;
-    cutMode->addItem(tr("Single copy"));
-    cutMode->addItem(tr("Left + right pair"));
-    cutMode->addItem(tr("Left copy"));
-    cutMode->addItem(tr("Right copy (mirrored)"));
-    cutMode->addItem(tr("On left fold"));
-    cutMode->addItem(tr("On right fold"));
-    cutControls->addWidget(new QLabel(tr("Cut mode")));
+    cutMode->addItem(QCoreApplication::translate("ProductionDialogs", "Single copy"));
+    cutMode->addItem(QCoreApplication::translate("ProductionDialogs", "Left + right pair"));
+    cutMode->addItem(QCoreApplication::translate("ProductionDialogs", "Left copy"));
+    cutMode->addItem(QCoreApplication::translate("ProductionDialogs", "Right copy (mirrored)"));
+    cutMode->addItem(QCoreApplication::translate("ProductionDialogs", "On left fold"));
+    cutMode->addItem(QCoreApplication::translate("ProductionDialogs", "On right fold"));
+    cutControls->addWidget(new QLabel(QCoreApplication::translate("ProductionDialogs", "Cut mode")));
     cutControls->addWidget(cutMode);
-    auto* fixedOrientation = new QCheckBox(tr("Fix orientation for new copies"));
+    auto* fixedOrientation = new QCheckBox(QCoreApplication::translate("ProductionDialogs", "Fix orientation for new copies"));
     cutControls->addWidget(fixedOrientation);
     cutControls->addStretch();
-    auto* reportButton = new QPushButton(tr("Cutting report…"));
+    auto* reportButton = new QPushButton(QCoreApplication::translate("ProductionDialogs", "Cutting report…"));
     cutControls->addWidget(reportButton);
-    auto* dxf = new QPushButton(tr("Export layout DXF…"));
+    auto* dxf = new QPushButton(QCoreApplication::translate("ProductionDialogs", "Export layout DXF…"));
     cutControls->addWidget(dxf);
-    auto* pdf = new QPushButton(tr("Export layout A4 PDF…"));
+    auto* pdf = new QPushButton(QCoreApplication::translate("ProductionDialogs", "Export layout A4 PDF…"));
     cutControls->addWidget(pdf);
 
     auto* automaticControls = new QHBoxLayout;
     layout->addLayout(automaticControls);
-    auto* automatic = new QPushButton(tr("Auto arrange"));
+    auto* automatic = new QPushButton(QCoreApplication::translate("ProductionDialogs", "Auto arrange"));
     automaticControls->addWidget(automatic);
-    auto* halfTurns = new QCheckBox(tr("Allow 180° turns in automatic layout"));
+    auto* halfTurns = new QCheckBox(QCoreApplication::translate("ProductionDialogs", "Allow 180° turns in automatic layout"));
     halfTurns->setChecked(data.allowHalfTurns);
     automaticControls->addWidget(halfTurns);
-    auto* directional = new QCheckBox(tr("One-way nap or print"));
+    auto* directional = new QCheckBox(QCoreApplication::translate("ProductionDialogs", "One-way nap or print"));
     directional->setChecked(data.directionalFabric);
     automaticControls->addWidget(directional);
-    auto* flawsButton = new QPushButton(tr("Fabric flaws…"));
+    auto* flawsButton = new QPushButton(QCoreApplication::translate("ProductionDialogs", "Fabric flaws…"));
     automaticControls->addWidget(flawsButton);
     halfTurns->setEnabled(!data.directionalFabric);
     automaticControls->addStretch();
@@ -1300,15 +1301,15 @@ std::optional<opc::ProductionData> editFabricLayout(QWidget* parent, const opc::
         input->setObjectName(name);
         input->setDecimals(3);
         input->setRange(0, 10000);
-        input->setSuffix(tr(" mm"));
-        input->setSpecialValueText(tr("Off"));
+        input->setSuffix(QCoreApplication::translate("ProductionDialogs", " mm"));
+        input->setSpecialValueText(QCoreApplication::translate("ProductionDialogs", "Off"));
         input->setValue(value);
         repeatControls->addWidget(new QLabel(label));
         repeatControls->addWidget(input);
         return input;
     };
-    auto* crossRepeat = repeatInput(tr("Repeat across width"), data.fabricRepeatMm.x(), "markerCrossRepeat");
-    auto* lengthRepeat = repeatInput(tr("Repeat along length"), data.fabricRepeatMm.y(), "markerLengthRepeat");
+    auto* crossRepeat = repeatInput(QCoreApplication::translate("ProductionDialogs", "Repeat across width"), data.fabricRepeatMm.x(), "markerCrossRepeat");
+    auto* lengthRepeat = repeatInput(QCoreApplication::translate("ProductionDialogs", "Repeat along length"), data.fabricRepeatMm.y(), "markerLengthRepeat");
     repeatControls->addStretch();
 
     auto* shrinkageControls = new QHBoxLayout;
@@ -1316,7 +1317,7 @@ std::optional<opc::ProductionData> editFabricLayout(QWidget* parent, const opc::
     const auto shrinkageInput = [&](const QString& label, double value, const QString& name) {
         auto* input = new QDoubleSpinBox;
         input->setObjectName(name);
-        input->setToolTip(QStringLiteral("Положительное значение для усадки, отрицательное для растяжения."));
+        input->setToolTip(QCoreApplication::translate("ProductionDialogs", "Положительное значение для усадки, отрицательное для растяжения."));
         input->setRange(-99, 99);
         input->setDecimals(2);
         input->setSuffix(QStringLiteral(" %"));
@@ -1327,30 +1328,30 @@ std::optional<opc::ProductionData> editFabricLayout(QWidget* parent, const opc::
         shrinkageControls->addWidget(input);
         return input;
     };
-    auto* weft = shrinkageInput(QStringLiteral("Усадка по утку"), data.fabricShrinkagePercent.x(), "markerWeftShrinkage");
-    auto* warp = shrinkageInput(QStringLiteral("Усадка по основе"), data.fabricShrinkagePercent.y(), "markerWarpShrinkage");
+    auto* weft = shrinkageInput(QCoreApplication::translate("ProductionDialogs", "Усадка по утку"), data.fabricShrinkagePercent.x(), "markerWeftShrinkage");
+    auto* warp = shrinkageInput(QCoreApplication::translate("ProductionDialogs", "Усадка по основе"), data.fabricShrinkagePercent.y(), "markerWarpShrinkage");
     shrinkageControls->addStretch();
 
     auto* registrationControls = new QHBoxLayout;
     layout->addLayout(registrationControls);
     auto* registration = new QComboBox;
     registration->setObjectName(QStringLiteral("markerRepeatEdge"));
-    registrationControls->addWidget(new QLabel(tr("Match motif at")));
+    registrationControls->addWidget(new QLabel(QCoreApplication::translate("ProductionDialogs", "Match motif at")));
     registrationControls->addWidget(registration, 1);
     auto* registrationParameter = new QDoubleSpinBox;
     registrationParameter->setObjectName(QStringLiteral("markerRepeatParameter"));
     registrationParameter->setRange(0, 100);
     registrationParameter->setValue(50);
     registrationParameter->setDecimals(2);
-    registrationParameter->setSuffix(tr("%"));
-    registrationParameter->setAccessibleName(tr("Parameter from the start of the seam edge"));
+    registrationParameter->setSuffix(QCoreApplication::translate("ProductionDialogs", "%"));
+    registrationParameter->setAccessibleName(QCoreApplication::translate("ProductionDialogs", "Parameter from the start of the seam edge"));
     registrationControls->addWidget(registrationParameter);
-    auto* setRegistration = new QPushButton(tr("Apply to selected copy"));
+    auto* setRegistration = new QPushButton(QCoreApplication::translate("ProductionDialogs", "Apply to selected copy"));
     setRegistration->setEnabled(false);
     registrationControls->addWidget(setRegistration);
     const auto fillRegistration = [&] {
         registration->clear();
-        registration->addItem(tr("Cutting outline corner"), QString{});
+        registration->addItem(QCoreApplication::translate("ProductionDialogs", "Cutting outline corner"), QString{});
         for (const auto& edge : document.entities()) {
             if (piece->currentIndex() >= 0 && edge.piece == piece->currentData().toLongLong() && edge.layer == opc::Layer::Main
                 && !edge.draftName.isEmpty() && (edge.shape == opc::Shape::Line || edge.shape == opc::Shape::Curve))
@@ -1362,9 +1363,9 @@ std::optional<opc::ProductionData> editFabricLayout(QWidget* parent, const opc::
     });
     fillRegistration();
 
-    auto* hint = new QLabel(tr("Grain runs along the fabric length. Fold copies need a straight outer edge and a finished cutting contour with zero added allowance. Set the width of the folded fabric for fold layouts. Each copy matches at its cutting outline corner or a named seam point. Fold copies match along the length only."));
+    auto* hint = new QLabel(QCoreApplication::translate("ProductionDialogs", "Grain runs along the fabric length. Fold copies need a straight outer edge and a finished cutting contour with zero added allowance. Set the width of the folded fabric for fold layouts. Each copy matches at its cutting outline corner or a named seam point. Fold copies match along the length only."));
     if (document.pieces().isEmpty()) {
-        hint->setText(tr("To begin a layout, close this window and use Pieces → Create Piece from Selection. "
+        hint->setText(QCoreApplication::translate("ProductionDialogs", "To begin a layout, close this window and use Pieces → Create Piece from Selection. "
                          "Select the objects that form a closed outline first."));
     }
     hint->setWordWrap(true);
@@ -1381,8 +1382,7 @@ std::optional<opc::ProductionData> editFabricLayout(QWidget* parent, const opc::
     optimization->hide();
     layout->addWidget(optimization);
     auto* buttons = dialogButtons(layout, dialog);
-    addContextHelp(dialog, *buttons, QStringLiteral("Раскладка лекал"), QStringLiteral(
-        "Укажите ширину ткани и минимальный зазор в миллиметрах. Добавьте копии деталей по размерам "
+    addContextHelp(dialog, *buttons, QCoreApplication::translate("ProductionDialogs", "Раскладка лекал"), QCoreApplication::translate("ProductionDialogs", "Укажите ширину ткани и минимальный зазор в миллиметрах. Добавьте копии деталей по размерам "
         "и проверьте количество деталей кроя. Для направленной ткани запретите разворот.\n\n"
         "Для ткани с рисунком задайте раппорт. Для совмещения рисунка на шве укажите точку на именованном срезе. "
         "После авторасстановки сравните длину с исходным алгоритмом и проверьте отчёт раскроя. Печатайте PDF в масштабе 100 %."));
@@ -1441,16 +1441,16 @@ std::optional<opc::ProductionData> editFabricLayout(QWidget* parent, const opc::
         fabric->setRect(0, 0, data.fabricWidth, displayLength);
         automatic->setEnabled(!items.isEmpty());
         dxf->setEnabled(!items.isEmpty());
-        auto summary = tr("Used length: %1 m · Copies: %2 · Outside fabric: %3 · Overlap or clearance conflicts: %4 · Invalid contours: %5")
+        auto summary = QCoreApplication::translate("ProductionDialogs", "Used length: %1 m · Copies: %2 · Outside fabric: %3 · Overlap or clearance conflicts: %4 · Invalid contours: %5")
                            .arg(usage.length / 1000, 0, 'f', 3).arg(items.size())
                            .arg(usage.outside).arg(usage.overlaps).arg(usage.invalid);
         if (!data.fabricFlaws.isEmpty())
-            summary += tr(" · Copies over flaws: %1").arg(usage.flawConflicts);
+            summary += QCoreApplication::translate("ProductionDialogs", " · Copies over flaws: %1").arg(usage.flawConflicts);
         if (!data.fabricRepeatMm.isNull() || repeats > 0)
-            summary += tr(" · Off repeat or missing seam point: %1").arg(repeats);
+            summary += QCoreApplication::translate("ProductionDialogs", " · Off repeat or missing seam point: %1").arg(repeats);
         if (const auto utilization = usage.utilization(data.fabricWidth)) {
             const double fabricArea = data.fabricWidth * usage.length;
-            summary += QLatin1Char('\n') + tr("Cut area: %1 m² · Unused area: %2 m² · Fabric utilization: %3%")
+            summary += QLatin1Char('\n') + QCoreApplication::translate("ProductionDialogs", "Cut area: %1 m² · Unused area: %2 m² · Fabric utilization: %3%")
                 .arg(usage.cutArea / 1e6, 0, 'f', 3)
                 .arg(std::max(0.0, fabricArea - usage.cutArea) / 1e6, 0, 'f', 3)
                 .arg(*utilization * 100, 0, 'f', 1);
@@ -1476,21 +1476,21 @@ std::optional<opc::ProductionData> editFabricLayout(QWidget* parent, const opc::
         item->setPos(lockedX.value_or(placement.position.x()), placement.position.y());
         const auto& entry = document.pieces()[placement.piece];
         auto* label = new QGraphicsSimpleTextItem(
-            tr("%1 · %2 (cut ×%3)").arg(entry.name, placement.size.isEmpty() ? tr("Base") : placement.size)
+            QCoreApplication::translate("ProductionDialogs", "%1 · %2 (cut ×%3)").arg(entry.name, placement.size.isEmpty() ? QCoreApplication::translate("ProductionDialogs", "Base") : placement.size)
                                      .arg(entry.cutCount), item);
         if (placement.hand == opc::CutHand::Left)
-            label->setText(label->text() + tr(" · Left"));
+            label->setText(label->text() + QCoreApplication::translate("ProductionDialogs", " · Left"));
         if (placement.hand == opc::CutHand::Right)
-            label->setText(label->text() + tr(" · Right"));
+            label->setText(label->text() + QCoreApplication::translate("ProductionDialogs", " · Right"));
         if (placement.fold != opc::FoldEdge::None)
-            label->setText(label->text() + tr(" · Fold"));
+            label->setText(label->text() + QCoreApplication::translate("ProductionDialogs", " · Fold"));
         if (placement.reversed && !opc::canTurn(data, placement))
-            label->setText(label->text() + tr(" · Rotation conflict"));
+            label->setText(label->text() + QCoreApplication::translate("ProductionDialogs", " · Rotation conflict"));
         label->setFlag(QGraphicsItem::ItemIgnoresTransformations);
         label->setPos(cut.cut.boundingRect().center());
         if (cut.cut.isEmpty()) {
             item->setBrush(QColor("#ffc2ae"));
-            label->setText(tr("Invalid: %1").arg(label->text()));
+            label->setText(QCoreApplication::translate("ProductionDialogs", "Invalid: %1").arg(label->text()));
         } else if (entry.grainAngle) {
             const auto tip = cut.grain.p2();
             const double head = std::min(8.0, cut.grain.length() / 4);
@@ -1608,9 +1608,9 @@ std::optional<opc::ProductionData> editFabricLayout(QWidget* parent, const opc::
         const auto cut = cutFor(placement).cut;
         if (cut.isEmpty()) {
             QMessageBox::warning(&dialog, dialog.windowTitle(), placement.fold == opc::FoldEdge::None
-                ? tr("This size needs a valid closed contour and allowance. "
+                ? QCoreApplication::translate("ProductionDialogs", "This size needs a valid closed contour and allowance. "
                      "Use Grading → Diagnose Pieces by Size to find the problem.")
-                : tr("Use a finished contour with zero added allowance and a straight outer edge on the selected side, parallel to the grain."));
+                : QCoreApplication::translate("ProductionDialogs", "Use a finished contour with zero added allowance and a straight outer edge on the selected side, parallel to the grain."));
             return;
         }
         for (auto* item : items) {
@@ -1666,7 +1666,7 @@ std::optional<opc::ProductionData> editFabricLayout(QWidget* parent, const opc::
         rebuild();
     });
     QObject::connect(dxf, &QPushButton::clicked, &dialog, [&] {
-        auto path = QFileDialog::getSaveFileName(&dialog, tr("Export fabric layout"), {}, tr("DXF (*.dxf)"));
+        auto path = QFileDialog::getSaveFileName(&dialog, QCoreApplication::translate("ProductionDialogs", "Export fabric layout"), {}, QCoreApplication::translate("ProductionDialogs", "DXF (*.dxf)"));
         if (path.isEmpty())
             return;
         if (!path.endsWith(QStringLiteral(".dxf"), Qt::CaseInsensitive))
@@ -1676,7 +1676,7 @@ std::optional<opc::ProductionData> editFabricLayout(QWidget* parent, const opc::
             QMessageBox::warning(&dialog, dialog.windowTitle(), error);
     });
     QObject::connect(pdf, &QPushButton::clicked, &dialog, [&] {
-        auto path = QFileDialog::getSaveFileName(&dialog, tr("Export 1:1 fabric layout"), {}, tr("PDF (*.pdf)"));
+        auto path = QFileDialog::getSaveFileName(&dialog, QCoreApplication::translate("ProductionDialogs", "Export 1:1 fabric layout"), {}, QCoreApplication::translate("ProductionDialogs", "PDF (*.pdf)"));
         if (path.isEmpty())
             return;
         if (!path.endsWith(QStringLiteral(".pdf"), Qt::CaseInsensitive))
@@ -1688,15 +1688,15 @@ std::optional<opc::ProductionData> editFabricLayout(QWidget* parent, const opc::
     QObject::connect(reportButton, &QPushButton::clicked, &dialog, [&] {
         const auto report = opc::cuttingReport(document, data);
         const auto& usage = report.usage;
-        QString text = tr("Working width: %1 mm · Used length: %2 m · Cut area: %3 m²")
+        QString text = QCoreApplication::translate("ProductionDialogs", "Working width: %1 mm · Used length: %2 m · Cut area: %3 m²")
             .arg(data.fabricWidth).arg(usage.length / 1000, 0, 'f', 3).arg(usage.cutArea / 1e6, 0, 'f', 3);
         if (!report.orientationViolations && !report.foldViolations) {
             if (const auto utilization = usage.utilization(data.fabricWidth))
-                text += tr(" · Utilization: %1%").arg(*utilization * 100, 0, 'f', 1);
+                text += QCoreApplication::translate("ProductionDialogs", " · Utilization: %1%").arg(*utilization * 100, 0, 'f', 1);
         }
-        text += tr("\nPlotted copies: %1. On-fold entries each count as one unfolded piece. Other counts are per cutting layer.")
+        text += QCoreApplication::translate("ProductionDialogs", "\nPlotted copies: %1. On-fold entries each count as one unfolded piece. Other counts are per cutting layer.")
             .arg(data.placements.size());
-        text += tr("\nOutside: %1 · Overlap or clearance conflicts: %2 · Invalid outlines: %3"
+        text += QCoreApplication::translate("ProductionDialogs", "\nOutside: %1 · Overlap or clearance conflicts: %2 · Invalid outlines: %3"
                    "\nRotation conflicts: %4 · Off fold: %5 · Off repeat: %6 · Copies over flaws: %7\n")
             .arg(usage.outside).arg(usage.overlaps).arg(usage.invalid)
             .arg(report.orientationViolations).arg(report.foldViolations).arg(report.repeatViolations)
@@ -1709,33 +1709,33 @@ std::optional<opc::ProductionData> editFabricLayout(QWidget* parent, const opc::
             if (!checkedSizes.contains(row.size))
                 checkedSizes.append(row.size);
             const auto& piece = document.pieces()[row.piece];
-            details += tr("\n%1 · %2 | Expected: %3 | Plotted: %4 (single %5, left %6, right %7, on fold %8)")
-                .arg(piece.name, row.size.isEmpty() ? tr("Base") : row.size)
+            details += QCoreApplication::translate("ProductionDialogs", "\n%1 · %2 | Expected: %3 | Plotted: %4 (single %5, left %6, right %7, on fold %8)")
+                .arg(piece.name, row.size.isEmpty() ? QCoreApplication::translate("ProductionDialogs", "Base") : row.size)
                 .arg(piece.cutCount).arg(row.copies()).arg(row.single).arg(row.left)
                 .arg(row.right).arg(row.onFold);
             if (row.copies() < piece.cutCount) {
-                details += tr(" | Missing: %1").arg(piece.cutCount - row.copies());
+                details += QCoreApplication::translate("ProductionDialogs", " | Missing: %1").arg(piece.cutCount - row.copies());
                 ++countIssues;
             } else if (row.copies() > piece.cutCount) {
-                details += tr(" | Extra: %1").arg(row.copies() - piece.cutCount);
+                details += QCoreApplication::translate("ProductionDialogs", " | Extra: %1").arg(row.copies() - piece.cutCount);
                 ++countIssues;
             }
             if (row.left != row.right) {
-                details += tr(" | Unmatched left/right copies");
+                details += QCoreApplication::translate("ProductionDialogs", " | Unmatched left/right copies");
                 ++pairIssues;
             }
             if (!piece.grainAngle)
-                details += tr(" | Grain direction unspecified");
+                details += QCoreApplication::translate("ProductionDialogs", " | Grain direction unspecified");
         }
         qsizetype seamIssues = 0;
         if (!document.seamLinks().isEmpty()) {
-            details += tr("\n\nSeam link checks");
+            details += QCoreApplication::translate("ProductionDialogs", "\n\nSeam link checks");
             for (const auto& size : checkedSizes) {
                 const auto pattern = opc::gradedPattern(document, size);
                 const auto checks = pattern.inspectSeamLinks().checks;
-                const auto label = size.isEmpty() ? tr("Base") : size;
+                const auto label = size.isEmpty() ? QCoreApplication::translate("ProductionDialogs", "Base") : size;
                 if (checks.size() != document.seamLinks().size()) {
-                    details += tr("\n%1 · Could not recalculate seam links").arg(label);
+                    details += QCoreApplication::translate("ProductionDialogs", "\n%1 · Could not recalculate seam links").arg(label);
                     ++seamIssues;
                     continue;
                 }
@@ -1743,12 +1743,12 @@ std::optional<opc::ProductionData> editFabricLayout(QWidget* parent, const opc::
                     const auto& check = checks[i];
                     const auto& link = document.seamLinks()[i];
                     const auto result = check.error.isEmpty()
-                        ? tr("Ease %L1 mm · Target %L2 ± %L3 mm · %4")
+                        ? QCoreApplication::translate("ProductionDialogs", "Ease %L1 mm · Target %L2 ± %L3 mm · %4")
                             .arg(check.secondMm - check.firstMm, 0, 'f', 2)
                             .arg(link.targetEaseMm, 0, 'f', 2).arg(link.toleranceMm, 0, 'f', 2)
-                            .arg(check.withinTolerance ? tr("Within tolerance") : tr("Outside tolerance"))
+                            .arg(check.withinTolerance ? QCoreApplication::translate("ProductionDialogs", "Within tolerance") : QCoreApplication::translate("ProductionDialogs", "Outside tolerance"))
                         : check.error;
-                    details += tr("\n%1 · Seam link %2 · %3").arg(label).arg(i + 1).arg(result);
+                    details += QCoreApplication::translate("ProductionDialogs", "\n%1 · Seam link %2 · %3").arg(label).arg(i + 1).arg(result);
                     if (!check.error.isEmpty() || !check.withinTolerance)
                         ++seamIssues;
                 }
@@ -1756,14 +1756,14 @@ std::optional<opc::ProductionData> editFabricLayout(QWidget* parent, const opc::
         }
         if (data.placements.isEmpty() || usage.invalid || usage.outside || usage.overlaps || usage.flawConflicts
             || report.orientationViolations || report.foldViolations || report.repeatViolations || countIssues || pairIssues || seamIssues) {
-            text += tr("\nReview the issues below before cutting.\n");
+            text += QCoreApplication::translate("ProductionDialogs", "\nReview the issues below before cutting.\n");
         } else {
-            text += tr("\nLayout geometry, copy counts and handed pairs pass the checks.\n");
+            text += QCoreApplication::translate("ProductionDialogs", "\nLayout geometry, copy counts and handed pairs pass the checks.\n");
         }
-        text += tr("Counts compare one kit per plotted size. Check fabric, markings and fit with a sample before production.\n");
+        text += QCoreApplication::translate("ProductionDialogs", "Counts compare one kit per plotted size. Check fabric, markings and fit with a sample before production.\n");
         text += details;
         QDialog reportDialog(&dialog);
-        reportDialog.setWindowTitle(tr("Cutting report"));
+        reportDialog.setWindowTitle(QCoreApplication::translate("ProductionDialogs", "Cutting report"));
         reportDialog.resize(700, 440);
         QVBoxLayout reportLayout(&reportDialog);
         auto* reportText = new QPlainTextEdit(text);
@@ -1772,7 +1772,7 @@ std::optional<opc::ProductionData> editFabricLayout(QWidget* parent, const opc::
         auto* close = new QDialogButtonBox(QDialogButtonBox::Close);
         reportLayout.addWidget(close);
         QObject::connect(close, &QDialogButtonBox::rejected, &reportDialog, &QDialog::reject);
-        reportDialog.exec();
+        execFittedDialog(reportDialog);
     });
     QObject::connect(automatic, &QPushButton::clicked, &dialog, [&] {
         QElapsedTimer timer;
@@ -1786,7 +1786,7 @@ std::optional<opc::ProductionData> editFabricLayout(QWidget* parent, const opc::
             rebuild();
             fitFabric();
             if (result.baselineLengthMm && result.optimizedLengthMm) {
-                optimization->setText(QStringLiteral("Автоматическая раскладка: %1 → %2 мм. Экономия: %3 мм. Время поиска: %4 с.")
+                optimization->setText(QCoreApplication::translate("ProductionDialogs", "Автоматическая раскладка: %1 → %2 мм. Экономия: %3 мм. Время поиска: %4 с.")
                     .arg(number(*result.baselineLengthMm), number(*result.optimizedLengthMm),
                          number(*result.baselineLengthMm - *result.optimizedLengthMm),
                          number(elapsed / 1000.0)));
@@ -1794,44 +1794,44 @@ std::optional<opc::ProductionData> editFabricLayout(QWidget* parent, const opc::
             }
             return;
         case opc::FabricLayoutError::TooManyCopies:
-            error = tr("Automatic layout supports up to %1 copies.").arg(opc::maxAutomaticCopies);
+            error = QCoreApplication::translate("ProductionDialogs", "Automatic layout supports up to %1 copies.").arg(opc::maxAutomaticCopies);
             break;
         case opc::FabricLayoutError::InvalidShrinkage:
-            error = QStringLiteral("Задайте компенсацию от −99 до 99 % по каждой оси.");
+            error = QCoreApplication::translate("ProductionDialogs", "Задайте компенсацию от −99 до 99 % по каждой оси.");
             break;
         case opc::FabricLayoutError::InvalidWidth:
-            error = tr("Enter a positive fabric width.");
+            error = QCoreApplication::translate("ProductionDialogs", "Enter a positive fabric width.");
             break;
         case opc::FabricLayoutError::InvalidClearance:
-            error = tr("Enter a piece clearance from 0 to 1000 mm.");
+            error = QCoreApplication::translate("ProductionDialogs", "Enter a piece clearance from 0 to 1000 mm.");
             break;
         case opc::FabricLayoutError::InvalidRepeat:
-            error = tr("Check the repeat dimensions and make sure the named seam point exists in the selected size.");
+            error = QCoreApplication::translate("ProductionDialogs", "Check the repeat dimensions and make sure the named seam point exists in the selected size.");
             break;
         case opc::FabricLayoutError::InvalidFlaws:
-            error = tr("Check the dimensions and coordinates of the fabric flaws.");
+            error = QCoreApplication::translate("ProductionDialogs", "Check the dimensions and coordinates of the fabric flaws.");
             break;
         case opc::FabricLayoutError::InvalidContour:
-            error = tr("The cutting outline, seam allowance, or required straight fold edge is invalid.");
+            error = QCoreApplication::translate("ProductionDialogs", "The cutting outline, seam allowance, or required straight fold edge is invalid.");
             break;
         case opc::FabricLayoutError::TooWide:
-            error = tr("The cutting outline is wider than the fabric with the grain aligned.");
+            error = QCoreApplication::translate("ProductionDialogs", "The cutting outline is wider than the fabric with the grain aligned.");
             break;
         case opc::FabricLayoutError::VerificationFailed:
-            error = tr("Automatic layout could not produce a verified arrangement.");
+            error = QCoreApplication::translate("ProductionDialogs", "Automatic layout could not produce a verified arrangement.");
             break;
         }
         if (result.failedCopy >= 0) {
             const auto& copy = data.placements[result.failedCopy];
-            error = tr("Copy %1 · %2 · %3\n%4").arg(result.failedCopy + 1)
-                .arg(document.pieces()[copy.piece].name, copy.size.isEmpty() ? tr("Base") : copy.size, error);
+            error = QCoreApplication::translate("ProductionDialogs", "Copy %1 · %2 · %3\n%4").arg(result.failedCopy + 1)
+                .arg(document.pieces()[copy.piece].name, copy.size.isEmpty() ? QCoreApplication::translate("ProductionDialogs", "Base") : copy.size, error);
         }
         QMessageBox::warning(&dialog, dialog.windowTitle(), error);
     });
     QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     rebuild();
     QTimer::singleShot(0, &dialog, fitFabric);
-    const bool accepted = dialog.exec() == QDialog::Accepted;
+    const bool accepted = execFittedDialog(dialog) == QDialog::Accepted;
     QObject::disconnect(&scene, nullptr, &dialog, nullptr);
     view->setScene(nullptr);
     return accepted ? std::optional(std::move(data)) : std::nullopt;
@@ -1871,18 +1871,16 @@ struct JointOrderResources {
 
 std::optional<JointOrderResources> editJointOrderResources(QWidget* parent, int maximumLayers) {
     QDialog dialog(parent);
-    dialog.setWindowTitle(QStringLiteral("Станки и рулоны заказа"));
+    dialog.setWindowTitle(QCoreApplication::translate("ProductionDialogs", "Станки и рулоны заказа"));
     QVBoxLayout layout(&dialog);
     QPlainTextEdit machineRows;
     QPlainTextEdit rollRows;
     machineRows.setObjectName(QStringLiteral("jointOrderMachines"));
     rollRows.setObjectName(QStringLiteral("jointOrderRolls"));
-    layout.addWidget(new QLabel(QStringLiteral(
-        "Один станок на строку. Разделитель — точка с запятой. Длина стола (мм), число слоёв, "
+    layout.addWidget(new QLabel(QCoreApplication::translate("ProductionDialogs", "Один станок на строку. Разделитель — точка с запятой. Длина стола (мм), число слоёв, "
         "скорость (мм/мин), рабочие окна (минуты от начала заказа, например 0-480 540-900).")));
     layout.addWidget(&machineRows);
-    layout.addWidget(new QLabel(QStringLiteral(
-        "Один рулон на строку. Через точку с запятой: материал, ширина (мм), остаток длины (мм). Необязательное четвёртое поле — дефекты x,y,ширина,длина (мм), через пробел.")));
+    layout.addWidget(new QLabel(QCoreApplication::translate("ProductionDialogs", "Один рулон на строку. Через точку с запятой: материал, ширина (мм), остаток длины (мм). Необязательное четвёртое поле — дефекты x,y,ширина,длина (мм), через пробел.")));
     layout.addWidget(&rollRows);
     QDialogButtonBox buttons(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     layout.addWidget(&buttons);
@@ -1963,11 +1961,10 @@ std::optional<JointOrderResources> editJointOrderResources(QWidget* parent, int 
         if (parse())
             dialog.accept();
         else
-            QMessageBox::warning(&dialog, dialog.windowTitle(), QStringLiteral(
-                "Проверьте строки станков и рулонов. Рабочие окна должны идти по порядку без пересечений."));
+            QMessageBox::warning(&dialog, dialog.windowTitle(), QCoreApplication::translate("ProductionDialogs", "Проверьте строки станков и рулонов. Рабочие окна должны идти по порядку без пересечений."));
     });
     dialog.resize(660, 390);
-    if (dialog.exec() != QDialog::Accepted)
+    if (execFittedDialog(dialog) != QDialog::Accepted)
         return std::nullopt;
     return resources;
 }
@@ -1983,11 +1980,11 @@ CutCopies cutCopies(const QVector<opc::FabricPlacement>& placements) {
 
 void editMaterialOrder(QWidget* parent, const opc::PatternDocument& document, const MaterialOrder& saved,
                        bool assignmentsPerCopy = false) {
-    const auto title = QStringLiteral("Многоматериальный настил");
+    const auto title = QCoreApplication::translate("ProductionDialogs", "Многоматериальный настил");
     const auto& original = document.production();
     const bool scheduled = !saved.schedule.isEmpty();
     if (original.placements.isEmpty()) {
-        QMessageBox::information(parent, title, QStringLiteral("Добавьте комплекты в раскладку."));
+        QMessageBox::information(parent, title, QCoreApplication::translate("ProductionDialogs", "Добавьте комплекты в раскладку."));
         return;
     }
 
@@ -2019,15 +2016,15 @@ void editMaterialOrder(QWidget* parent, const opc::PatternDocument& document, co
 
     if (!saved.assignments.isEmpty()
         && saved.assignments.size() != original.placements.size() - (assignmentsPerCopy ? 0 : pairedLater.size())) {
-        QMessageBox::warning(parent, title, QStringLiteral("Число назначений не соответствует исходному проекту."));
+        QMessageBox::warning(parent, title, QCoreApplication::translate("ProductionDialogs", "Число назначений не соответствует исходному проекту."));
         return;
     }
 
     QDialog assignment(parent);
     assignment.setWindowTitle(title);
     QVBoxLayout layout(&assignment);
-    auto* table = makeTable(&layout, {QStringLiteral("Деталь"), QStringLiteral("Копии"),
-                                     QStringLiteral("Материал"), QStringLiteral("№ настила")});
+    auto* table = makeTable(&layout, {QCoreApplication::translate("ProductionDialogs", "Деталь"), QCoreApplication::translate("ProductionDialogs", "Копии"),
+                                     QCoreApplication::translate("ProductionDialogs", "Материал"), QCoreApplication::translate("ProductionDialogs", "№ настила")});
     struct Assignment {
         QVector<qsizetype> copies;
         QLineEdit* material;
@@ -2040,16 +2037,16 @@ void editMaterialOrder(QWidget* parent, const opc::PatternDocument& document, co
             continue;
         const auto& copy = original.placements[i];
         if (copy.piece < 0 || copy.piece >= document.pieces().size()) {
-            QMessageBox::warning(parent, title, QStringLiteral("Одна из копий ссылается на отсутствующую деталь."));
+            QMessageBox::warning(parent, title, QCoreApplication::translate("ProductionDialogs", "Одна из копий ссылается на отсутствующую деталь."));
             return;
         }
         const int row = table->rowCount();
         table->insertRow(row);
-        const auto size = copy.size.isEmpty() ? QStringLiteral("База") : copy.size;
+        const auto size = copy.size.isEmpty() ? QCoreApplication::translate("ProductionDialogs", "База") : copy.size;
         auto* label = new QTableWidgetItem(QStringLiteral("%1 · %2").arg(document.pieces()[copy.piece].name, size));
         const auto pair = pairs.constFind(i);
         auto* count = new QTableWidgetItem(pair == pairs.cend() ? QString::number(i + 1)
-            : QStringLiteral("%1 и %2").arg(i + 1).arg(*pair + 1));
+            : QCoreApplication::translate("ProductionDialogs", "%1 и %2").arg(i + 1).arg(*pair + 1));
         label->setFlags(label->flags() & ~Qt::ItemIsEditable);
         count->setFlags(count->flags() & ~Qt::ItemIsEditable);
         table->setItem(row, 0, label);
@@ -2066,7 +2063,7 @@ void editMaterialOrder(QWidget* parent, const opc::PatternDocument& document, co
         if (!saved.assignments.isEmpty()) {
             const auto& planned = saved.assignments.at(assignmentsPerCopy ? i : row);
             if (assignmentsPerCopy && pair != pairs.cend() && saved.assignments.at(*pair) != planned) {
-                QMessageBox::warning(parent, title, QStringLiteral("Парные копии должны относиться к одному настилу."));
+                QMessageBox::warning(parent, title, QCoreApplication::translate("ProductionDialogs", "Парные копии должны относиться к одному настилу."));
                 return;
             }
             material->setText(planned.first);
@@ -2083,15 +2080,15 @@ void editMaterialOrder(QWidget* parent, const opc::PatternDocument& document, co
     tableLength.setObjectName(QStringLiteral("layTableLength"));
     tableLength.setRange(0, 1000000);
     tableLength.setDecimals(2);
-    tableLength.setSpecialValueText(QStringLiteral("Без ограничения"));
-    tableLength.setSuffix(QStringLiteral(" мм"));
+    tableLength.setSpecialValueText(QCoreApplication::translate("ProductionDialogs", "Без ограничения"));
+    tableLength.setSuffix(QCoreApplication::translate("ProductionDialogs", " мм"));
     tableLength.setValue(saved.tableLength);
-    limits->addRow(QStringLiteral("Предельная длина стола"), &tableLength);
+    limits->addRow(QCoreApplication::translate("ProductionDialogs", "Предельная длина стола"), &tableLength);
     QSpinBox maximumLayers;
     maximumLayers.setObjectName(QStringLiteral("layMaximumLayers"));
     maximumLayers.setRange(1, 10000);
     maximumLayers.setValue(saved.maximumLayers);
-    limits->addRow(QStringLiteral("Предельное число слоёв"), &maximumLayers);
+    limits->addRow(QCoreApplication::translate("ProductionDialogs", "Предельное число слоёв"), &maximumLayers);
     QSettings equipmentSettings;
     equipmentSettings.beginGroup(QStringLiteral("cuttingEquipment"));
     auto profiles = equipmentSettings.value(QStringLiteral("profiles")).toMap();
@@ -2103,12 +2100,12 @@ void editMaterialOrder(QWidget* parent, const opc::PatternDocument& document, co
     profile->addItem(QString());
     profile->addItems(profiles.keys());
     profile->setEditText(saved.equipmentName);
-    auto* saveProfile = new QPushButton(QStringLiteral("Сохранить профиль"), &assignment);
+    auto* saveProfile = new QPushButton(QCoreApplication::translate("ProductionDialogs", "Сохранить профиль"), &assignment);
     saveProfile->setObjectName(QStringLiteral("saveCuttingEquipmentProfile"));
     auto* profileControls = new QHBoxLayout;
     profileControls->addWidget(profile, 1);
     profileControls->addWidget(saveProfile);
-    limits->addRow(QStringLiteral("Профиль оборудования"), profileControls);
+    limits->addRow(QCoreApplication::translate("ProductionDialogs", "Профиль оборудования"), profileControls);
     QObject::connect(profile, &QComboBox::activated, &assignment, [&](int index) {
         const auto values = profiles.value(profile->itemText(index)).toMap();
         if (values.isEmpty())
@@ -2119,7 +2116,7 @@ void editMaterialOrder(QWidget* parent, const opc::PatternDocument& document, co
     QObject::connect(saveProfile, &QPushButton::clicked, &assignment, [&] {
         const auto name = profile->currentText().trimmed();
         if (!validMaterial(name)) {
-            QMessageBox::warning(&assignment, title, QStringLiteral("Укажите имя профиля оборудования."));
+            QMessageBox::warning(&assignment, title, QCoreApplication::translate("ProductionDialogs", "Укажите имя профиля оборудования."));
             return;
         }
         auto updated = profiles;
@@ -2128,7 +2125,7 @@ void editMaterialOrder(QWidget* parent, const opc::PatternDocument& document, co
         equipmentSettings.setValue(QStringLiteral("profiles"), updated);
         equipmentSettings.sync();
         if (equipmentSettings.status() != QSettings::NoError) {
-            QMessageBox::warning(&assignment, title, QStringLiteral("Не удалось сохранить профиль оборудования."));
+            QMessageBox::warning(&assignment, title, QCoreApplication::translate("ProductionDialogs", "Не удалось сохранить профиль оборудования."));
             return;
         }
         profiles = std::move(updated);
@@ -2145,9 +2142,9 @@ void editMaterialOrder(QWidget* parent, const opc::PatternDocument& document, co
         maximumLayers.setEnabled(false);
         profile->setEnabled(false);
         saveProfile->setEnabled(false);
-        auto* scheduleTable = makeTable(&layout, {QStringLiteral("Материал"), QStringLiteral("Настил"),
-            QStringLiteral("Станок"), QStringLiteral("Рулон"), QStringLiteral("Начало, мин"),
-            QStringLiteral("Конец, мин"), QStringLiteral("Участок рулона, мм")});
+        auto* scheduleTable = makeTable(&layout, {QCoreApplication::translate("ProductionDialogs", "Материал"), QCoreApplication::translate("ProductionDialogs", "Настил"),
+            QCoreApplication::translate("ProductionDialogs", "Станок"), QCoreApplication::translate("ProductionDialogs", "Рулон"), QCoreApplication::translate("ProductionDialogs", "Начало, мин"),
+            QCoreApplication::translate("ProductionDialogs", "Конец, мин"), QCoreApplication::translate("ProductionDialogs", "Участок рулона, мм")});
         scheduleTable->setObjectName(QStringLiteral("cuttingOrderSchedule"));
         scheduleTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
         for (auto entry = saved.schedule.cbegin(); entry != saved.schedule.cend(); ++entry) {
@@ -2162,7 +2159,7 @@ void editMaterialOrder(QWidget* parent, const opc::PatternDocument& document, co
                 scheduleTable->setItem(row, column, new QTableWidgetItem(values[column]));
         }
     }
-    QCheckBox saveOnly(QStringLiteral("Сохранить заказ без DXF и PDF"));
+    QCheckBox saveOnly(QCoreApplication::translate("ProductionDialogs", "Сохранить заказ без DXF и PDF"));
     saveOnly.setObjectName(QStringLiteral("saveMaterialOrderOnly"));
     layout.addWidget(&saveOnly);
 
@@ -2171,20 +2168,20 @@ void editMaterialOrder(QWidget* parent, const opc::PatternDocument& document, co
     QObject::connect(&buttons, &QDialogButtonBox::accepted, &assignment, [&] {
         const auto name = profile->currentText().trimmed();
         if (!name.isEmpty() && !validMaterial(name)) {
-            QMessageBox::warning(&assignment, title, QStringLiteral("Имя профиля не должно содержать переносы и табуляцию."));
+            QMessageBox::warning(&assignment, title, QCoreApplication::translate("ProductionDialogs", "Имя профиля не должно содержать переносы и табуляцию."));
             return;
         }
         if (saved.fixedSizePlan && std::ranges::any_of(saved.plannedLayers,
                 [&](int layers) { return layers > maximumLayers.value(); })) {
             QMessageBox::warning(&assignment, title,
-                QStringLiteral("Предел оборудования ниже числа слоёв в плане. Пересчитайте план с меньшим пределом."));
+                QCoreApplication::translate("ProductionDialogs", "Предел оборудования ниже числа слоёв в плане. Пересчитайте план с меньшим пределом."));
             return;
         }
         assignment.accept();
     });
     QObject::connect(&buttons, &QDialogButtonBox::rejected, &assignment, &QDialog::reject);
     assignment.resize(650, 420);
-    if (assignment.exec() != QDialog::Accepted)
+    if (execFittedDialog(assignment) != QDialog::Accepted)
         return;
 
     QVector<LayKey> savedAssignments(assignments.size());
@@ -2196,7 +2193,7 @@ void editMaterialOrder(QWidget* parent, const opc::PatternDocument& document, co
         ++previousGroupSizes[assignment.previousKey];
         const auto name = assignment.material->text().trimmed();
         if (!validMaterial(name)) {
-            QMessageBox::warning(parent, title, QStringLiteral("Укажите имя каждого материала без переносов и табуляции."));
+            QMessageBox::warning(parent, title, QCoreApplication::translate("ProductionDialogs", "Укажите имя каждого материала без переносов и табуляции."));
             return;
         }
         const auto lay = assignment.lay->value();
@@ -2230,20 +2227,20 @@ void editMaterialOrder(QWidget* parent, const opc::PatternDocument& document, co
             for (const auto index : assignments[row].copies)
                 copies.append(original.placements[index]);
         }
-        const auto label = QStringLiteral("%1 · настил %2").arg(name).arg(lay);
+        const auto label = QCoreApplication::translate("ProductionDialogs", "%1 · настил %2").arg(name).arg(lay);
         if (scheduled) {
             const auto plan = saved.schedule.constFind(current.key);
             const auto stored = saved.lays.constFind(current.key);
             if (plan == saved.schedule.cend() || stored == saved.lays.cend()
                 || cutCopies(stored->project.production().placements) != cutCopies(copies)) {
-                QMessageBox::warning(parent, title, QStringLiteral("Состав настила отличается от графика."));
+                QMessageBox::warning(parent, title, QCoreApplication::translate("ProductionDialogs", "Состав настила отличается от графика."));
                 return;
             }
             auto project = stored->project;
             const auto& fabric = project.production();
             const auto report = opc::cuttingReport(project, fabric);
             if (!report.canExport(fabric.fabricWidth) || std::abs(report.usage.length - plan->layerLengthMm) > 1e-6) {
-                QMessageBox::warning(parent, title, QStringLiteral("Раскладка больше не соответствует графику."));
+                QMessageBox::warning(parent, title, QCoreApplication::translate("ProductionDialogs", "Раскладка больше не соответствует графику."));
                 return;
             }
             for (const auto row : current.rows)
@@ -2284,12 +2281,12 @@ void editMaterialOrder(QWidget* parent, const opc::PatternDocument& document, co
         if (!current.splitSettings) {
             bool accepted = false;
             data.fabricWidth = QInputDialog::getDouble(parent, title,
-                QStringLiteral("Ширина материала «%1», мм").arg(label),
+                QCoreApplication::translate("ProductionDialogs", "Ширина материала «%1», мм").arg(label),
                 data.fabricWidth, 1, 1000000, 2, &accepted);
             if (!accepted)
                 return;
             if (!saved.fixedSizePlan) {
-                layers = QInputDialog::getInt(parent, title, QStringLiteral("Слоёв материала «%1»").arg(label),
+                layers = QInputDialog::getInt(parent, title, QCoreApplication::translate("ProductionDialogs", "Слоёв материала «%1»").arg(label),
                     layers, 1, maximumLayers.value(), 1, &accepted);
                 if (!accepted)
                     return;
@@ -2381,20 +2378,20 @@ void editMaterialOrder(QWidget* parent, const opc::PatternDocument& document, co
         // and layout, but changing the order quantity here would change the batch.
         if (cutCopies(edited->placements) != cutCopies(copies)) {
             QMessageBox::warning(parent, title,
-                QStringLiteral("Состав, парность и сгибы копий материала «%1» изменились.").arg(label));
+                QCoreApplication::translate("ProductionDialogs", "Состав, парность и сгибы копий материала «%1» изменились.").arg(label));
             return;
         }
         data = *edited;
         const auto report = opc::cuttingReport(project, data);
         if (!report.canExport(data.fabricWidth)) {
-            QMessageBox::warning(parent, title, QStringLiteral("Проверьте раскладку материала «%1».").arg(label));
+            QMessageBox::warning(parent, title, QCoreApplication::translate("ProductionDialogs", "Проверьте раскладку материала «%1».").arg(label));
             return;
         }
         if (splitIfTooLong(report))
             continue;
         if (tableLength.value() > 0 && report.usage.length > tableLength.value() + 1e-6) {
             QMessageBox::warning(parent, title,
-                QStringLiteral("Настил «%1» требует %2 мм при длине стола %3 мм.")
+                QCoreApplication::translate("ProductionDialogs", "Настил «%1» требует %2 мм при длине стола %3 мм.")
                     .arg(label).arg(report.usage.length, 0, 'f', 2).arg(tableLength.value(), 0, 'f', 2));
             return;
         }
@@ -2417,7 +2414,7 @@ void editMaterialOrder(QWidget* parent, const opc::PatternDocument& document, co
         return;
     }
 
-    QString usage = QStringLiteral("Материал\tПроект\tШирина, мм\tКопий на слой\tДлина слоя, мм\tСлоёв\tРасход, м\tУсадка по утку, %\tУсадка по основе, %\t№ настила\n");
+    QString usage = QCoreApplication::translate("ProductionDialogs", "Материал\tПроект\tШирина, мм\tКопий на слой\tДлина слоя, мм\tСлоёв\tРасход, м\tУсадка по утку, %\tУсадка по основе, %\t№ настила\n");
     QString error;
     if (!document.save(staging.filePath(QStringLiteral("source.sofit")), &error)) {
         QMessageBox::warning(parent, title, error);
@@ -2456,7 +2453,7 @@ void editMaterialOrder(QWidget* parent, const opc::PatternDocument& document, co
     QSaveFile orderFile(staging.filePath(QStringLiteral("order.sofit-order")));
     const auto orderBytes = QJsonDocument(manifest).toJson();
     if (orderBytes.size() > materialOrderLimit) {
-        QMessageBox::warning(parent, title, QStringLiteral("Файл заказа превышает 16 МБ."));
+        QMessageBox::warning(parent, title, QCoreApplication::translate("ProductionDialogs", "Файл заказа превышает 16 МБ."));
         return;
     }
     if (!orderFile.open(QIODevice::WriteOnly) || orderFile.write(orderBytes) != orderBytes.size()
@@ -2473,12 +2470,12 @@ void editMaterialOrder(QWidget* parent, const opc::PatternDocument& document, co
     }
     const auto folder = QStringLiteral("SOFIT-lay-%1").arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
     if (!output.rename(QDir(staging.path()).dirName(), folder)) {
-        QMessageBox::warning(parent, title, QStringLiteral("Не удалось сохранить комплект настила."));
+        QMessageBox::warning(parent, title, QCoreApplication::translate("ProductionDialogs", "Не удалось сохранить комплект настила."));
         return;
     }
     staging.setAutoRemove(false);
     QMessageBox::information(parent, title,
-        QStringLiteral("Производственный заказ и расход сохранены в %1").arg(output.filePath(folder)));
+        QCoreApplication::translate("ProductionDialogs", "Производственный заказ и расход сохранены в %1").arg(output.filePath(folder)));
 }
 } // namespace
 
@@ -2487,12 +2484,12 @@ void exportMaterialLay(QWidget* parent, const opc::PatternDocument& document) {
 }
 
 void planMaterialOrder(QWidget* parent, const opc::PatternDocument& document) {
-    const auto title = QStringLiteral("Заказ по размерам");
+    const auto title = QCoreApplication::translate("ProductionDialogs", "Заказ по размерам");
     qsizetype copiesPerKit = 0;
     for (const auto& piece : document.pieces())
         copiesPerKit += piece.cutCount;
     if (copiesPerKit < 1 || copiesPerKit > opc::maxAutomaticCopies) {
-        QMessageBox::warning(parent, title, QStringLiteral("Нужны лекала с числом копий от 1 до 200 на комплект."));
+        QMessageBox::warning(parent, title, QCoreApplication::translate("ProductionDialogs", "Нужны лекала с числом копий от 1 до 200 на комплект."));
         return;
     }
     QVector<QVector<opc::FabricPlacement>> baseKit(document.pieces().size());
@@ -2511,12 +2508,12 @@ void planMaterialOrder(QWidget* parent, const opc::PatternDocument& document) {
     QDialog dialog(parent);
     dialog.setWindowTitle(title);
     QVBoxLayout layout(&dialog);
-    auto* table = makeTable(&layout, {QStringLiteral("Размер"), QStringLiteral("Комплектов в заказе")});
+    auto* table = makeTable(&layout, {QCoreApplication::translate("ProductionDialogs", "Размер"), QCoreApplication::translate("ProductionDialogs", "Комплектов в заказе")});
     QMap<QString, QSpinBox*> inputs;
     const auto addSize = [&](const QString& size) {
         const int row = table->rowCount();
         table->insertRow(row);
-        auto* name = new QTableWidgetItem(size.isEmpty() ? QStringLiteral("База") : size);
+        auto* name = new QTableWidgetItem(size.isEmpty() ? QCoreApplication::translate("ProductionDialogs", "База") : size);
         name->setFlags(name->flags() & ~Qt::ItemIsEditable);
         table->setItem(row, 0, name);
         auto* quantity = new QSpinBox;
@@ -2524,7 +2521,7 @@ void planMaterialOrder(QWidget* parent, const opc::PatternDocument& document) {
         table->setCellWidget(row, 1, quantity);
         inputs.insert(size, quantity);
     };
-    layout.addWidget(new QLabel(QStringLiteral("Копии создаются по норме раскроя каждой детали. "
+    layout.addWidget(new QLabel(QCoreApplication::translate("ProductionDialogs", "Копии создаются по норме раскроя каждой детали. "
         "При нескольких комплектах на слое план может объединять размеры.")));
     addSize({});
     for (const auto& size : document.production().sizes)
@@ -2533,28 +2530,28 @@ void planMaterialOrder(QWidget* parent, const opc::PatternDocument& document) {
     QSpinBox maximumLayers;
     maximumLayers.setRange(1, 10000);
     maximumLayers.setValue(10000);
-    limits.addRow(QStringLiteral("Предельное число слоёв"), &maximumLayers);
+    limits.addRow(QCoreApplication::translate("ProductionDialogs", "Предельное число слоёв"), &maximumLayers);
     QSpinBox maximumKits;
     maximumKits.setRange(1, opc::maxAutomaticCopies / copiesPerKit);
     maximumKits.setValue(1);
-    limits.addRow(QStringLiteral("Предельное число комплектов на слой"), &maximumKits);
-    QCheckBox copyCutModes(QStringLiteral("Копировать парность и сгибы из базовой раскладки"));
+    limits.addRow(QCoreApplication::translate("ProductionDialogs", "Предельное число комплектов на слой"), &maximumKits);
+    QCheckBox copyCutModes(QCoreApplication::translate("ProductionDialogs", "Копировать парность и сгибы из базовой раскладки"));
     copyCutModes.setObjectName(QStringLiteral("copyBaseKitCutModes"));
     copyCutModes.setEnabled(completeBaseKit);
-    copyCutModes.setToolTip(QStringLiteral("В базовой раскладке должен быть один полный комплект с совпадающими левой и правой парностями."));
+    copyCutModes.setToolTip(QCoreApplication::translate("ProductionDialogs", "В базовой раскладке должен быть один полный комплект с совпадающими левой и правой парностями."));
     limits.addRow(&copyCutModes);
     QComboBox strategy;
     strategy.setObjectName(QStringLiteral("orderPlanningStrategy"));
-    strategy.addItems({QStringLiteral("Быстрое распределение"), QStringLiteral("Минимум настилов"),
-                       QStringLiteral("Минимум расхода одного материала"),
-                       QStringLiteral("Минимум расхода по материалам"),
-                       QStringLiteral("Совместный график станков и рулонов")});
-    strategy.setToolTip(QStringLiteral("Точные режимы доступны до 24 комплектов и четырёх размеров. "
+    strategy.addItems({QCoreApplication::translate("ProductionDialogs", "Быстрое распределение"), QCoreApplication::translate("ProductionDialogs", "Минимум настилов"),
+                       QCoreApplication::translate("ProductionDialogs", "Минимум расхода одного материала"),
+                       QCoreApplication::translate("ProductionDialogs", "Минимум расхода по материалам"),
+                       QCoreApplication::translate("ProductionDialogs", "Совместный график станков и рулонов")});
+    strategy.setToolTip(QCoreApplication::translate("ProductionDialogs", "Точные режимы доступны до 24 комплектов и четырёх размеров. "
         "Расход рассчитывается с настройками ткани исходного проекта по раскладкам до 6 деталей на слой."));
-    limits.addRow(QStringLiteral("Планирование"), &strategy);
+    limits.addRow(QCoreApplication::translate("ProductionDialogs", "Планирование"), &strategy);
     QDoubleSpinBox planTableLength;
     planTableLength.setRange(0, 1000000);
-    planTableLength.setSpecialValueText(QStringLiteral("Без ограничения"));
+    planTableLength.setSpecialValueText(QCoreApplication::translate("ProductionDialogs", "Без ограничения"));
     planTableLength.setEnabled(false);
     auto* equipment = new QComboBox(&dialog);
     equipment->setObjectName(QStringLiteral("orderPlanningEquipment"));
@@ -2570,12 +2567,12 @@ void planMaterialOrder(QWidget* parent, const opc::PatternDocument& document) {
             maximumLayers.setValue(profile.value(QStringLiteral("maximumLayers")).toInt());
         }
     });
-    limits.addRow(QStringLiteral("Профиль оборудования"), equipment);
+    limits.addRow(QCoreApplication::translate("ProductionDialogs", "Профиль оборудования"), equipment);
     QObject::connect(&strategy, &QComboBox::currentIndexChanged, &dialog, [&](int selected) {
         planTableLength.setEnabled(selected == 2 || selected == 3);
         equipment->setEnabled(selected == 3);
     });
-    limits.addRow(QStringLiteral("Длина стола для расчёта расхода, мм"), &planTableLength);
+    limits.addRow(QCoreApplication::translate("ProductionDialogs", "Длина стола для расчёта расхода, мм"), &planTableLength);
     layout.addLayout(&limits);
     QDialogButtonBox buttons(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     layout.addWidget(&buttons);
@@ -2615,9 +2612,9 @@ void planMaterialOrder(QWidget* parent, const opc::PatternDocument& document) {
     MaterialOrder optimizedOrder;
     const auto optimizeMaterials = [&](const QMap<QString, int>& demand) {
         QDialog materials(&dialog);
-        materials.setWindowTitle(QStringLiteral("Материалы заказа"));
+        materials.setWindowTitle(QCoreApplication::translate("ProductionDialogs", "Материалы заказа"));
         QVBoxLayout materialLayout(&materials);
-        auto* parts = makeTable(&materialLayout, {QStringLiteral("Деталь"), QStringLiteral("Материал")});
+        auto* parts = makeTable(&materialLayout, {QCoreApplication::translate("ProductionDialogs", "Деталь"), QCoreApplication::translate("ProductionDialogs", "Материал")});
         parts->setObjectName(QStringLiteral("orderPlanningMaterials"));
         QVector<QLineEdit*> names;
         for (const auto& piece : document.pieces()) {
@@ -2635,13 +2632,13 @@ void planMaterialOrder(QWidget* parent, const opc::PatternDocument& document) {
         materialLayout.addWidget(&materialButtons);
         QObject::connect(&materialButtons, &QDialogButtonBox::accepted, &materials, &QDialog::accept);
         QObject::connect(&materialButtons, &QDialogButtonBox::rejected, &materials, &QDialog::reject);
-        if (materials.exec() != QDialog::Accepted)
+        if (execFittedDialog(materials) != QDialog::Accepted)
             return false;
         QMap<QString, QSet<qsizetype>> partsByMaterial;
         for (qsizetype i = 0; i < names.size(); ++i) {
             const auto name = names[i]->text().trimmed();
             if (!validMaterial(name)) {
-                QMessageBox::warning(&dialog, title, QStringLiteral("Укажите материал для каждой детали."));
+                QMessageBox::warning(&dialog, title, QCoreApplication::translate("ProductionDialogs", "Укажите материал для каждой детали."));
                 return false;
             }
             partsByMaterial[name].insert(i);
@@ -2673,7 +2670,7 @@ void planMaterialOrder(QWidget* parent, const opc::PatternDocument& document) {
                         continue;
                     if (size.value() > 24 - totalKits) {
                         QMessageBox::warning(&dialog, title,
-                            QStringLiteral("Совместный расчёт доступен до 24 комплектов суммарно по материалам."));
+                            QCoreApplication::translate("ProductionDialogs", "Совместный расчёт доступен до 24 комплектов суммарно по материалам."));
                         return false;
                     }
                     totalKits += size.value();
@@ -2681,7 +2678,7 @@ void planMaterialOrder(QWidget* parent, const opc::PatternDocument& document) {
                 }
             }
             if (std::ranges::count_if(demand, [](int quantity) { return quantity > 0; }) > 4) {
-                QMessageBox::warning(&dialog, title, QStringLiteral("Совместный расчёт доступен до четырёх размеров."));
+                QMessageBox::warning(&dialog, title, QCoreApplication::translate("ProductionDialogs", "Совместный расчёт доступен до четырёх размеров."));
                 return false;
             }
             for (qsizetype roll = 0; roll < resources->rolls.size(); ++roll) {
@@ -2736,6 +2733,9 @@ void planMaterialOrder(QWidget* parent, const opc::PatternDocument& document) {
                 }
                 return local;
             };
+            // The search and the saved order must use the same placements for a roll segment.
+            using Segment = std::tuple<qsizetype, qsizetype, double, int>;
+            QMap<Segment, std::optional<RollLayout>> segmentLayouts;
             const auto measure = [&](qsizetype index, qsizetype roll, double offset, int layers)
                 -> std::optional<double> {
                 const auto& layout = layouts[index];
@@ -2749,16 +2749,42 @@ void planMaterialOrder(QWidget* parent, const opc::PatternDocument& document) {
                     return layout.length;
                 auto data = layout.data;
                 data.fabricFlaws = flaws;
-                if (!opc::cuttingReport(document, data).canExport(data.fabricWidth))
-                    return std::nullopt;
-                return layout.length;
+                if (opc::cuttingReport(document, data).canExport(data.fabricWidth))
+                    return layout.length;
+                const Segment key{index, roll, offset, layers};
+                const auto existing = segmentLayouts.constFind(key);
+                if (existing != segmentLayouts.cend())
+                    return *existing ? std::optional{(**existing).length} : std::nullopt;
+                // Changing layer length changes which defects coincide across layers.
+                // Retry distinct projections and validate the resulting geometry before saving it.
+                QSet<double> tried{layout.length};
+                for (int attempt = 0; attempt < 5; ++attempt) {
+                    const auto arranged = opc::arrangeFabric(document, data);
+                    if (!arranged.optimizedLengthMm)
+                        break;
+                    const auto length = *arranged.optimizedLengthMm;
+                    if (offset + length * layers > resources->rolls[roll].availableLengthMm
+                        || (repeat > 0 && layers > 1 && std::abs(std::remainder(length, repeat)) > 1e-6))
+                        break;
+                    data.placements = arranged.placements;
+                    data.fabricFlaws = foldFlaws(roll, offset, length, layers);
+                    if (opc::cuttingReport(document, data).canExport(data.fabricWidth)) {
+                        segmentLayouts.insert(key, RollLayout{std::move(data), length});
+                        return length;
+                    }
+                    if (tried.contains(length))
+                        break;
+                    tried.insert(length);
+                }
+                segmentLayouts.insert(key, std::nullopt);
+                return std::nullopt;
             };
             const auto schedule = opc::scheduleCuttingOrder(jointDemand, markers, resources->machines,
                                                             resources->rolls, measure);
             if (schedule.status != opc::CuttingScheduleStatus::Optimal) {
                 const auto message = schedule.status == opc::CuttingScheduleStatus::SearchLimit
-                    ? QStringLiteral("Достигнут предел поиска графика. Уменьшите заказ или число вариантов.")
-                    : QStringLiteral("Для заказа не найден график с проверенными раскладками на доступных рулонах.");
+                    ? QCoreApplication::translate("ProductionDialogs", "Достигнут предел поиска графика. Уменьшите заказ или число вариантов.")
+                    : QCoreApplication::translate("ProductionDialogs", "Для заказа не найден график с проверенными раскладками на доступных рулонах.");
                 QMessageBox::warning(&dialog, title, message);
                 return false;
             }
@@ -2768,7 +2794,8 @@ void planMaterialOrder(QWidget* parent, const opc::PatternDocument& document) {
                 const LayKey key{markers[lay.marker].material, number};
                 auto project = document;
                 auto& data = project.production();
-                data = layouts[lay.marker].data;
+                const auto alternative = segmentLayouts.constFind({lay.marker, lay.roll, lay.rollStartMm, lay.layers});
+                data = alternative != segmentLayouts.cend() && *alternative ? (**alternative).data : layouts[lay.marker].data;
                 data.fabricFlaws = foldFlaws(lay.roll, lay.rollStartMm, lay.layerLengthMm, lay.layers);
                 candidate.production().placements.append(data.placements);
                 for (qsizetype i = 0; i < data.placements.size(); ++i)
@@ -2797,7 +2824,7 @@ void planMaterialOrder(QWidget* parent, const opc::PatternDocument& document) {
             auto data = document.production();
             bool accepted = false;
             data.fabricWidth = QInputDialog::getDouble(&dialog, title,
-                QStringLiteral("Ширина материала «%1», мм").arg(material.key()), data.fabricWidth, 1, 1000000, 2, &accepted);
+                QCoreApplication::translate("ProductionDialogs", "Ширина материала «%1», мм").arg(material.key()), data.fabricWidth, 1, 1000000, 2, &accepted);
             if (!accepted)
                 return false;
             const auto flaws = editFabricFlaws(&dialog, data.fabricFlaws);
@@ -2821,7 +2848,7 @@ void planMaterialOrder(QWidget* parent, const opc::PatternDocument& document) {
                                                          std::min(maximumKits.value(), 6), measure);
             if (lays.isEmpty()) {
                 QMessageBox::warning(&dialog, title,
-                    QStringLiteral("Для материала «%1» не найден подходящий план. Проверьте параметры ткани и оборудования.")
+                    QCoreApplication::translate("ProductionDialogs", "Для материала «%1» не найден подходящий план. Проверьте параметры ткани и оборудования.")
                         .arg(material.key()));
                 return false;
             }
@@ -2830,7 +2857,7 @@ void planMaterialOrder(QWidget* parent, const opc::PatternDocument& document) {
                 const auto marker = std::ranges::find(evaluated, lay.kitsPerSize, &MeasuredMarker::kits);
                 if (marker == evaluated.end() || number > 9999
                     || order.assignments.size() + marker->placements.size() > 5000) {
-                    QMessageBox::warning(&dialog, title, QStringLiteral("Превышен предел назначений деталей."));
+                    QMessageBox::warning(&dialog, title, QCoreApplication::translate("ProductionDialogs", "Превышен предел назначений деталей."));
                     return false;
                 }
                 const LayKey key{material.key(), number};
@@ -2845,7 +2872,7 @@ void planMaterialOrder(QWidget* parent, const opc::PatternDocument& document) {
             }
         }
         if (order.lays.isEmpty()) {
-            QMessageBox::warning(&dialog, title, QStringLiteral("Укажите тираж и материалы деталей."));
+            QMessageBox::warning(&dialog, title, QCoreApplication::translate("ProductionDialogs", "Укажите тираж и материалы деталей."));
             return false;
         }
         plannedSource = std::move(candidate);
@@ -2903,16 +2930,16 @@ void planMaterialOrder(QWidget* parent, const opc::PatternDocument& document) {
         if (planned.isEmpty() || assignments > 5000) {
             QMessageBox::warning(&dialog, title,
                 method == 2
-                    ? QStringLiteral("Подходящего плана нет. Проверьте тираж, ширину и дефекты ткани, длину стола и предел в 6 деталей на слой.")
+                    ? QCoreApplication::translate("ProductionDialogs", "Подходящего плана нет. Проверьте тираж, ширину и дефекты ткани, длину стола и предел в 6 деталей на слой.")
                     : method == 1
-                    ? QStringLiteral("Для точного плана укажите от 1 до 24 комплектов и не более 4 размеров.")
-                    : QStringLiteral("Укажите тираж. План должен содержать не более 5000 назначений деталей."));
+                    ? QCoreApplication::translate("ProductionDialogs", "Для точного плана укажите от 1 до 24 комплектов и не более 4 размеров.")
+                    : QCoreApplication::translate("ProductionDialogs", "Укажите тираж. План должен содержать не более 5000 назначений деталей."));
             return;
         }
         dialog.accept();
     });
     dialog.resize(460, 380);
-    if (dialog.exec() != QDialog::Accepted)
+    if (execFittedDialog(dialog) != QDialog::Accepted)
         return;
 
     if (strategy.currentIndex() >= 3) {
@@ -2946,12 +2973,12 @@ void planMaterialOrder(QWidget* parent, const opc::PatternDocument& document) {
 }
 
 void reopenMaterialOrder(QWidget* parent) {
-    const auto title = QStringLiteral("Открыть производственный заказ");
-    const auto path = QFileDialog::getOpenFileName(parent, title, {}, QStringLiteral("Заказ SOFIT (*.sofit-order)"));
+    const auto title = QCoreApplication::translate("ProductionDialogs", "Открыть производственный заказ");
+    const auto path = QFileDialog::getOpenFileName(parent, title, {}, QCoreApplication::translate("ProductionDialogs", "Заказ SOFIT (*.sofit-order)"));
     if (path.isEmpty())
         return;
     auto invalid = [&] {
-        QMessageBox::warning(parent, title, QStringLiteral("Файл заказа повреждён или имеет неизвестный формат."));
+        QMessageBox::warning(parent, title, QCoreApplication::translate("ProductionDialogs", "Файл заказа повреждён или имеет неизвестный формат."));
     };
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly) || file.size() > materialOrderLimit) {

@@ -1,4 +1,5 @@
 #include "NeckFinish.h"
+#include <QCoreApplication>
 
 #include "PieceGeometry.h"
 #include "Production.h"
@@ -106,27 +107,27 @@ bool addLinkedNeckStand(PatternDocument& document, const QVector<qsizetype>& nec
     };
     if (!(depthMm >= 1 && depthMm <= 300 && riseMm >= 0 && riseMm <= 100)
         || notchPairs < 0 || notchPairs > 20)
-        return fail(QStringLiteral("Use a stand depth from 1 to 300 mm, a rise up to 100 mm and up to 20 notch pairs."));
+        return fail(QCoreApplication::translate("NeckFinish", "Use a stand depth from 1 to 300 mm, a rise up to 100 mm and up to 20 notch pairs."));
     if (neckline.isEmpty() || neckline.size() > 16)
-        return fail(QStringLiteral("Select a continuous open chain of up to 16 neckline edges."));
+        return fail(QCoreApplication::translate("NeckFinish", "Select a continuous open chain of up to 16 neckline edges."));
     QMap<qsizetype, QVector<qsizetype>> byPiece;
     for (const auto index : neckline) {
         if (index < 0 || index >= document.entities().size())
-            return fail(QStringLiteral("Choose a valid neckline edge."));
+            return fail(QCoreApplication::translate("NeckFinish", "Choose a valid neckline edge."));
         const auto piece = document.entities()[index].piece;
         if (piece < 0 || piece >= document.pieces().size())
-            return fail(QStringLiteral("Each neckline edge must belong to a piece."));
+            return fail(QCoreApplication::translate("NeckFinish", "Each neckline edge must belong to a piece."));
         byPiece[piece].append(index);
     }
     QVector<SeamSection> seams;
     QRectF bounds;
     for (auto piece = byPiece.cbegin(); piece != byPiece.cend(); ++piece) {
         if (std::ranges::any_of(document.production().rules, [&](const auto& rule) { return rule.piece == piece.key(); }))
-            return fail(QStringLiteral("The neckline must use measurement-based grading."));
+            return fail(QCoreApplication::translate("NeckFinish", "The neckline must use measurement-based grading."));
         const auto section = measureSeamSection(document, piece.value());
         const auto geometry = analyzePiece(document, piece.key());
         if (!section || geometry.error != ContourError::None)
-            return fail(QStringLiteral("Select one open neckline chain on each closed piece."));
+            return fail(QCoreApplication::translate("NeckFinish", "Select one open neckline chain on each closed piece."));
         seams.append(*section);
         bounds = bounds.united(geometry.bounds);
     }
@@ -163,7 +164,7 @@ bool addLinkedNeckStand(PatternDocument& document, const QVector<qsizetype>& nec
             const auto& entity = document.entities()[section.index];
             const auto definition = definitions.constFind(entity.draftName);
             if (definition == definitions.cend())
-                return fail(QStringLiteral("Each neckline edge needs an original formula definition."));
+                return fail(QCoreApplication::translate("NeckFinish", "Each neckline edge needs an original formula definition."));
             sectionTerms.append(entity.draftName + ".len");
             link.first.append(entity.draftName);
         }
@@ -251,10 +252,10 @@ bool addLinkedNeckStand(PatternDocument& document, const QVector<qsizetype>& nec
             && std::ranges::all_of(checks.sliced(checks.size() - count), &SeamLinkCheck::withinTolerance);
     };
     if (!fits(candidate))
-        return fail(QStringLiteral("The generated stand does not match the base neckline."));
+        return fail(QCoreApplication::translate("NeckFinish", "The generated stand does not match the base neckline."));
     for (const auto& size : candidate.production().sizes) {
         if (!fits(gradedPattern(candidate, size.name)))
-            return fail(QStringLiteral("The generated stand does not match the neckline in size %1.").arg(size.name));
+            return fail(QCoreApplication::translate("NeckFinish", "The generated stand does not match the neckline in size %1.").arg(size.name));
     }
     document = std::move(candidate);
     return true;

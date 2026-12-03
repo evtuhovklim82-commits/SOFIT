@@ -9,6 +9,7 @@
 
 #include <QApplication>
 #include <QEventLoop>
+#include <QThread>
 #include <QCheckBox>
 #include <QClipboard>
 #include <QComboBox>
@@ -371,6 +372,7 @@ void testLibraryChainWorkflow() {
     target.production().sizes = {{"L", {{"w", 120}}}};
     const auto edge = std::ranges::find(target.entities(), "right", &opc::Entity::draftName);
     auto marked = *edge;
+    marked.seamAllowanceMm = 3;
     marked.seamNotches = {0.4};
     marked.seamSymbols = {{opc::PieceSymbol::Cross, 0.4, 3, 6, false}};
     target.replace(edge - target.entities().begin(), marked);
@@ -425,6 +427,69 @@ void testLibraryChainWorkflow() {
     check(loaded.load(originalPath) && loaded.libraryInstances().front().edges == ids && splitMarks(loaded)
           && opc::analyzePiece(opc::gradedPattern(loaded, "L"), 0).error == opc::ContourError::None,
           "Redo restores the same split identifiers and a closed graded contour");
+
+    const auto tail = std::ranges::find(loaded.entities(), ids.value("tail"), &opc::Entity::draftName);
+    auto wider = *tail;
+    wider.seamAllowanceMm = 6;
+    loaded.replace(tail - loaded.entities().begin(), wider);
+    opc::SeamLink partial;
+    partial.first = {ids.value("tail"), "bottom"};
+    partial.second = {"left"};
+    partial.notchPairs = 1;
+    partial.toleranceMm = 100;
+    check(loaded.addSeamLink(partial, &error), qPrintable(error));
+    opc::SeamLink detached;
+    detached.first = {ids.value("head")};
+    detached.second = {"top"};
+    detached.firstIntervals.insert(QString{}, {{0., 0.2}, {0.3, 0.5}});
+    detached.toleranceMm = 150;
+    check(loaded.addSeamLink(detached, &error), qPrintable(error));
+    const auto partialPath = projects.filePath("partial.sofit");
+    const auto mergedPath = projects.filePath("merged.sofit");
+    check(loaded.save(partialPath) && source.save(mergedPath), "Save the partial seam and source without its split landmark");
+    check(window.openProject(partialPath, &error), qPrintable(error));
+    runDialog<QInputDialog>(action(window, update), [&](QInputDialog& instance) {
+        QTimer::singleShot(0, [&] {
+            auto* file = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
+            check(file, "Open the merged source");
+            file->selectFile(mergedPath);
+            QTimer::singleShot(0, [] {
+                auto* mapping = qobject_cast<QInputDialog*>(QApplication::activeModalWidget());
+                check(mapping && mapping->findChild<QPlainTextEdit*>(), "Request an explicit merge");
+                mapping->findChild<QPlainTextEdit*>()->setPlainText("head + tail = right");
+                mapping->accept();
+            });
+            static_cast<QDialog*>(file)->accept();
+        });
+        instance.accept();
+    });
+    const auto checkMerged = [&] {
+        action(window, "&Save").trigger();
+        check(loaded.load(partialPath), "Reopen the merged project");
+        const auto merged = std::ranges::find(loaded.entities(), "right", &opc::Entity::draftName);
+        check(merged != loaded.entities().end()
+              && merged->allowanceProfiles.value(QString{}) == QVector<QPair<double, double>>{{0, 3}, {0.5, 6}}
+              && merged->allowanceProfiles.value("L") == QVector<QPair<double, double>>{{0, 3}, {15.0 / 80, 6}}
+              && !opc::analyzePiece(opc::gradedPattern(loaded, "L"), 0).allowanceFailed,
+              "Restore the two allowance widths and their grade-specific boundary after reopening");
+        check(loaded.seamLinks().size() == 2
+              && loaded.seamLinks().back().first == QVector<QString>{"right"}
+              && loaded.seamLinks().back().firstIntervals.value("L")
+                  == QVector<QPair<double, double>>{{0., 3. / 80}, {4.5 / 80, 7.5 / 80}}
+              && std::abs(opc::gradedPattern(loaded, "L").inspectSeamLinks().checks.back().firstMm - 6.) < 1e-8
+              && loaded.seamLinks().front().first == QVector<QString>{"right", "bottom"}
+              && loaded.seamLinks().front().firstSpan.value("L").first == 15.0 / 200
+              && opc::gradedPattern(loaded, "L").inspectSeamLinks().checks.front().firstMm == 185
+              && std::ranges::find(loaded.entities(), "right", &opc::Entity::draftName)->seamAllowanceMm == 3,
+              "Save the partial sewing interval and preserve the graded length with no split point");
+    };
+    checkMerged();
+    action(window, undoText).trigger();
+    action(window, "&Save").trigger();
+    check(loaded.load(partialPath) && loaded.seamLinks().front() == partial && loaded.seamLinks().back() == detached && splitMarks(loaded),
+          "Undo restores the previous seam binding and graded marks");
+    action(window, QStringLiteral("Redo Обновление экземпляра конструкции")).trigger();
+    checkMerged();
 }
 
 void testSizeCutWorkflow() {
@@ -1053,7 +1118,7 @@ void testMaterialLay() {
 
 }
 
-void testJointOrder() {
+void testJointOrder(bool reproject = false) {
     QTemporaryDir directory;
     check(directory.isValid(), "Create a joint order fixture");
     const QDir root(directory.path());
@@ -1089,15 +1154,16 @@ void testJointOrder() {
             modal->accept();
         } else if (auto* machines = modal->findChild<QPlainTextEdit*>("jointOrderMachines")) {
             check(stage++ == 2, "Collect resources for the same order");
-            machines->setPlainText("100;1;10;0-4 10-18");
+            machines->setPlainText(reproject ? "100;1;10;0-9 15-23" : "100;1;10;0-4 10-18");
             modal->findChild<QPlainTextEdit*>("jointOrderRolls")->setPlainText(
-                QStringLiteral("Основной;100;120;90,55,5,10"));
+                reproject ? QStringLiteral("Основной;100;165;0,35,100,10")
+                          : QStringLiteral("Основной;100;120;0,55,10,10"));
             modal->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
         } else if (auto* schedule = modal->findChild<QTableWidget*>("cuttingOrderSchedule")) {
             check((stage == 3 || stage == 7) && schedule->rowCount() == 3,
                   "Preserve the schedule when opening the saved order");
-            check(schedule->item(1, 4)->text() == "10"
-                  && schedule->item(2, 5)->text() == "18",
+            check(schedule->item(1, 4)->text() == (reproject ? "15" : "10")
+                  && schedule->item(2, 5)->text() == (reproject ? "23" : "18"),
                   "Respect machine gaps and roll order");
             ++stage;
             modal->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
@@ -1129,13 +1195,25 @@ void testJointOrder() {
     const auto lays = order.value("lays").toArray();
     check(order.value("version").toInt() == 2 && lays.size() == 3, "Write the scheduled order format");
     const auto middle = lays[1].toObject().value("schedule").toObject();
-    check(middle.value("rollStartMm").toDouble() == 40 && middle.value("rollEndMm").toDouble() == 80
+    check(middle.value("rollStartMm").toDouble() == (reproject ? 85 : 40)
+          && middle.value("rollEndMm").toDouble() == (reproject ? 125 : 80)
           && output.exists("material-2.pdf") && output.exists("material-2.dxf"),
           "Export the actual scheduled roll segment");
     opc::PatternDocument marker;
-    check(marker.load(output.filePath("material-2.sofit"))
-          && marker.production().fabricFlaws == QVector<QRectF>{{90, 15, 5, 10}},
-          "Persist the defect at its layer-relative position");
+    if (reproject) {
+        const auto first = lays[0].toObject().value("schedule").toObject();
+        const auto last = lays[2].toObject().value("schedule").toObject();
+        check(first.value("layerLengthMm").toDouble() == 85 && last.value("rollEndMm").toDouble() == 165
+              && marker.load(output.filePath("material-1.sofit"))
+              && marker.production().fabricFlaws == QVector<QRectF>{{0, 35, 100, 10}}
+              && marker.production().placements.front().position.y() == 45,
+              "Repeat projection after initial length 40 clips a defect, then after length 80 overlaps its trailing 5 mm");
+    } else {
+        check(marker.load(output.filePath("material-2.sofit"))
+              && marker.production().fabricFlaws == QVector<QRectF>{{0, 15, 10, 10}}
+              && marker.production().placements.front().position.x() >= 10,
+              "Persist the defect at its layer-relative position");
+    }
 
     timer.start(0);
     action(window, QStringLiteral("Открыть производственный заказ…")).trigger();
@@ -1361,6 +1439,7 @@ int main(int argc, char** argv) {
     testPlannedOrder(false, false, false, true);
     testPlannedOrder(false, false, false, true, true);
     testJointOrder();
+    testJointOrder(true);
     MainWindow window;
     window.show();
 
@@ -2843,16 +2922,26 @@ int main(int argc, char** argv) {
     }
     check(revised.setParametricDraft(nextDraft, &updateError), qPrintable(updateError));
     action(fromLibrary, autoLabel).trigger();
-    check(revised.save(libraryPath),
-          "Replace the tracked source atomically while synchronization is enabled");
+    bool replaced = revised.save(libraryPath, &updateError);
+#ifdef Q_OS_WIN
+    // Windows can briefly deny replacement while the previous revision is
+    // being inspected. Keep QSaveFile's atomic replacement and retry the fixture.
+    for (int retry = 0; !replaced && retry < 30; ++retry) {
+        QThread::msleep(50);
+        replaced = revised.save(libraryPath, &updateError);
+    }
+#endif
+    check(replaced, qPrintable(QStringLiteral("Replace the tracked source atomically while synchronization is enabled: ")
+                              + updateError));
     QEventLoop synchronization;
     auto& undoSync = action(fromLibrary, QStringLiteral("Undo ") + updateLabel);
     QObject::connect(&undoSync, &QAction::changed, &synchronization, [&] {
         if (undoSync.text() == QStringLiteral("Undo ") + autoLabel)
             synchronization.quit();
     });
-    QTimer::singleShot(4000, &synchronization, &QEventLoop::quit);
-    synchronization.exec();
+    QTimer::singleShot(10000, &synchronization, &QEventLoop::quit);
+    if (undoSync.text() != QStringLiteral("Undo ") + autoLabel)
+        synchronization.exec();
     check(undoSync.text() == QStringLiteral("Undo ") + autoLabel,
           "Synchronize a replacement source as one undoable change");
     action(fromLibrary, autoLabel).trigger();

@@ -1,4 +1,5 @@
 #include "Workflow.h"
+#include "DialogLayout.h"
 
 #include <QAction>
 #include <QCoreApplication>
@@ -9,6 +10,7 @@
 #include <QLabel>
 #include <QMainWindow>
 #include <QMenuBar>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QSettings>
 #include <QTextBrowser>
@@ -18,9 +20,7 @@
 #include <QVBoxLayout>
 
 namespace {
-QString tr(const char* text) {
-    return QCoreApplication::translate("Workflow", text);
-}
+
 
 QString shortcutKey(const WorkflowShortcut& command) {
     return QStringLiteral("workflow/shortcuts/") + QString::fromLatin1(command.id);
@@ -50,7 +50,7 @@ bool supported(const QKeySequence& sequence) {
 
 void showGuide(QMainWindow& window) {
     QDialog dialog(&window);
-    dialog.setWindowTitle(tr("GRAFIS ⇄ SOFIT"));
+    dialog.setWindowTitle(QCoreApplication::translate("Workflow", "GRAFIS ⇄ SOFIT"));
     dialog.resize(850, 500);
     auto* layout = new QVBoxLayout(&dialog);
     auto* guide = new QTextBrowser(&dialog);
@@ -58,13 +58,12 @@ void showGuide(QMainWindow& window) {
     guide->setOpenExternalLinks(true);
     guide->document()->setDefaultStyleSheet(QStringLiteral("a { color: %1; }")
                                                 .arg(guide->palette().color(QPalette::Text).name()));
-    const auto header = tr("<p>Use this guide in either direction to find the same task in GRAFIS and SOFIT. "
+    const auto header = QCoreApplication::translate("Workflow", "<p>Use this guide in either direction to find the same task in GRAFIS and SOFIT. "
                            "The tools and their options can differ.</p>"
                            "<table cellpadding='7' cellspacing='0' border='1'><thead>"
                            "<tr><th>Task</th><th>GRAFIS 26 documentation</th><th>SOFIT command</th></tr>"
                            "</thead><tbody>");
-    const auto content = tr(
-        "<tr><td>Открыть историю построения текущего проекта</td><td><a href='https://help.grafis.de/en-gb/Content/Interaktive_Konstruktionen-Basiswissen/Interaktive_Oberflaeche.htm'>Интерактивная конструкция</a></td>"
+    const auto content = QCoreApplication::translate("Workflow", "<tr><td>Открыть историю построения текущего проекта</td><td><a href='https://help.grafis.de/en-gb/Content/Interaktive_Konstruktionen-Basiswissen/Interaktive_Oberflaeche.htm'>Интерактивная конструкция</a></td>"
         "<td>По умолчанию F12 открывает дерево построения. В нём можно редактировать долю раствора разделённой вытачки. "
         "Базовые конструкции доступны в мастере шаблонов.</td></tr>"
         "<tr><td>Измерить расстояние между двумя точками</td><td><a href='https://help.grafis.de/en-gb/Content/Grundlegendes/Grafis-Oberflaeche.htm'>Панель управления</a></td>"
@@ -95,21 +94,21 @@ void showGuide(QMainWindow& window) {
         "<tr><td>Exchange a single size</td><td><a href='https://help.grafis.de/en-gb/Content/ExportIImport/Import_von_Sprungwertschnitten.htm'>Import as AutoCAD DXF</a></td>"
         "<td>File → Export DXF…; choose the size, then check a known dimension and contours in GRAFIS. "
         "Keep the SOFIT project for editing. SOFIT currently exports DXF and PDF.</td></tr>");
-    const auto footer = tr("</tbody></table><p>Exact GRAFIS keystrokes and click-by-click sequences "
+    const auto footer = QCoreApplication::translate("Workflow", "</tbody></table><p>Exact GRAFIS keystrokes and click-by-click sequences "
                            "require verification with an experienced GRAFIS 26 operator.</p>");
     guide->setHtml(header + content + footer);
     layout->addWidget(guide);
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
     QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     layout->addWidget(buttons);
-    dialog.exec();
+    execFittedDialog(dialog);
 }
 }
 
 void installWorkflow(QMainWindow& window, const std::array<QMenu*, 5>& stages, QMenu& viewMenu,
                      const QList<WorkflowShortcut>& shortcuts) {
     QSettings settings;
-    auto* toolbar = new QToolBar(tr("Workflow"), &window);
+    auto* toolbar = new QToolBar(QCoreApplication::translate("Workflow", "Workflow"), &window);
     toolbar->setObjectName(QStringLiteral("workflowToolbar"));
     toolbar->setMovable(false);
     window.addToolBarBreak(Qt::TopToolBarArea);
@@ -165,13 +164,18 @@ void installWorkflow(QMainWindow& window, const std::array<QMenu*, 5>& stages, Q
             shortcuts[i].action->setShortcut(restored[i]);
     }
 
-    auto* help = window.menuBar()->addMenu(tr("&Help"));
-    help->addAction(tr("GRAFIS ⇄ SOFIT"), &window, [&window] { showGuide(window); });
-    viewMenu.addAction(tr("Keyboard Shortcuts…"), &window, [&window, shortcuts, defaults, fixed] {
+    auto* help = window.menuBar()->addMenu(QCoreApplication::translate("Workflow", "&Help"));
+    help->addAction(QCoreApplication::translate("Workflow", "GRAFIS ⇄ SOFIT"), &window, [&window] { showGuide(window); });
+    auto* about = help->addAction(QCoreApplication::translate("Workflow", "About SOFIT…"), &window, [&window] {
+        QMessageBox::about(&window, QCoreApplication::translate("Workflow", "About SOFIT"),
+                           QStringLiteral("SOFIT %1").arg(QCoreApplication::applicationVersion()));
+    });
+    about->setObjectName(QStringLiteral("aboutSofit"));
+    viewMenu.addAction(QCoreApplication::translate("Workflow", "Keyboard Shortcuts…"), &window, [&window, shortcuts, defaults, fixed] {
         QDialog dialog(&window);
-        dialog.setWindowTitle(tr("SOFIT Keyboard Shortcuts"));
+        dialog.setWindowTitle(QCoreApplication::translate("Workflow", "SOFIT Keyboard Shortcuts"));
         auto* form = new QFormLayout(&dialog);
-        auto* description = new QLabel(tr("Set a personal shortcut for each command. "
+        auto* description = new QLabel(QCoreApplication::translate("Workflow", "Set a personal shortcut for each command. "
                                           "Use one key combination per command. Leave a field empty to disable its shortcut."), &dialog);
         description->setWordWrap(true);
         form->addRow(description);
@@ -185,7 +189,7 @@ void installWorkflow(QMainWindow& window, const std::array<QMenu*, 5>& stages, Q
         }
         auto* error = new QLabel(&dialog);
         error->setWordWrap(true);
-        error->setAccessibleName(tr("Shortcut conflict"));
+        error->setAccessibleName(QCoreApplication::translate("Workflow", "Shortcut conflict"));
         form->addRow(error);
 
         auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel
@@ -205,13 +209,13 @@ void installWorkflow(QMainWindow& window, const std::array<QMenu*, 5>& stages, Q
                 if (sequence.isEmpty())
                     continue;
                 if (!supported(sequence)) {
-                    error->setText(tr("Use one key combination. Alt alone with a key is reserved for menu access."));
+                    error->setText(QCoreApplication::translate("Workflow", "Use one key combination. Alt alone with a key is reserved for menu access."));
                     editors[i]->setFocus();
                     return;
                 }
                 const auto existing = collision(used, sequence);
                 if (!existing.isEmpty()) {
-                    error->setText(tr("%1 is already assigned to %2.")
+                    error->setText(QCoreApplication::translate("Workflow", "%1 is already assigned to %2.")
                                        .arg(sequence.toString(QKeySequence::NativeText), existing));
                     editors[i]->setFocus();
                     return;
@@ -225,13 +229,13 @@ void installWorkflow(QMainWindow& window, const std::array<QMenu*, 5>& stages, Q
             }
             settings.sync();
             if (settings.status() != QSettings::NoError) {
-                error->setText(tr("Could not save the shortcuts in user settings."));
+                error->setText(QCoreApplication::translate("Workflow", "Could not save the shortcuts in user settings."));
                 return;
             }
             for (qsizetype i = 0; i < editors.size(); ++i)
                 shortcuts[i].action->setShortcut(editors[i]->keySequence());
             dialog.accept();
         });
-        dialog.exec();
+        execFittedDialog(dialog);
     });
 }

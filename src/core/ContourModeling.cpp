@@ -27,14 +27,14 @@ ContourEditResult failure(const char* message) {
 
 ContourEditResult invalidContour(ContourError error) {
     switch (error) {
-    case ContourError::Empty: return failure("The piece has no main contour.");
-    case ContourError::Open: return failure("The contour has open ends.");
-    case ContourError::Branched: return failure("The contour has a shared endpoint with more than two edges.");
-    case ContourError::Disconnected: return failure("The piece has multiple disconnected contours.");
-    case ContourError::SelfIntersecting: return failure("The contour crosses, touches, or overlaps itself.");
-    case ContourError::Degenerate: return failure("The contour has a zero-length or folded edge.");
-    case ContourError::TooComplex: return failure("The contour exceeds the geometry limits.");
-    default: return failure("The contour could not be validated.");
+    case ContourError::Empty: return failure(QT_TRANSLATE_NOOP("ContourModeling", "The piece has no main contour."));
+    case ContourError::Open: return failure(QT_TRANSLATE_NOOP("ContourModeling", "The contour has open ends."));
+    case ContourError::Branched: return failure(QT_TRANSLATE_NOOP("ContourModeling", "The contour has a shared endpoint with more than two edges."));
+    case ContourError::Disconnected: return failure(QT_TRANSLATE_NOOP("ContourModeling", "The piece has multiple disconnected contours."));
+    case ContourError::SelfIntersecting: return failure(QT_TRANSLATE_NOOP("ContourModeling", "The contour crosses, touches, or overlaps itself."));
+    case ContourError::Degenerate: return failure(QT_TRANSLATE_NOOP("ContourModeling", "The contour has a zero-length or folded edge."));
+    case ContourError::TooComplex: return failure(QT_TRANSLATE_NOOP("ContourModeling", "The contour exceeds the geometry limits."));
+    default: return failure(QT_TRANSLATE_NOOP("ContourModeling", "The contour could not be validated."));
     }
 }
 
@@ -297,53 +297,53 @@ ContourEditResult modelContour(const PatternDocument& document, qsizetype piece,
     const bool spread = usesSpreadWidth(operation);
     const qsizetype guideCount = redistribute ? 5 : dart ? 3 : 1;
     if (piece < 0 || piece >= document.pieces().size())
-        return failure("Choose a piece.");
+        return failure(QT_TRANSLATE_NOOP("ContourModeling", "Choose a piece."));
     std::optional<Entity> curvedSeam;
     if (splitDart ? !validDartOutletCount(guides.size()) : redistribute && guides.size() != guideCount)
-        return failure("Select the source dart leg pairs and the required outlet lines.");
+        return failure(QT_TRANSLATE_NOOP("ContourModeling", "Select the source dart leg pairs and the required outlet lines."));
     double weightTotal = 0;
     if (!outletWeights.isEmpty()) {
         if (!splitDart || outletWeights.size() != guides.size() - 2)
-            return failure("Enter one weight per dart outlet.");
+            return failure(QT_TRANSLATE_NOOP("ContourModeling", "Enter one weight per dart outlet."));
         for (const double weight : outletWeights) {
             if (!std::isfinite(weight) || weight <= 0)
-                return failure("Dart outlet weights must be finite and positive.");
+                return failure(QT_TRANSLATE_NOOP("ContourModeling", "Dart outlet weights must be finite and positive."));
             weightTotal += weight;
         }
         if (!std::isfinite(weightTotal))
-            return failure("The sum of dart outlet weights is too large.");
+            return failure(QT_TRANSLATE_NOOP("ContourModeling", "The sum of dart outlet weights is too large."));
     }
     if (splitDart && outletWeights.isEmpty() && !(spreadMm > 0 && spreadMm < 100))
-        return failure("Enter a first-outlet share between 0 and 100 percent.");
+        return failure(QT_TRANSLATE_NOOP("ContourModeling", "Enter a first-outlet share between 0 and 100 percent."));
     if (pleatTabs && (guides.size() != 1 || guides.front() < 0 || guides.front() >= document.entities().size()
                       || document.entities()[guides.front()].shape != Shape::Line))
-        return failure("Fold extensions require a single straight guide.");
+        return failure(QT_TRANSLATE_NOOP("ContourModeling", "Fold extensions require a single straight guide."));
     if (spread && (guides.isEmpty() || guides.size() > 32))
-        return failure("Use one to 32 connected spread guide segments.");
+        return failure(QT_TRANSLATE_NOOP("ContourModeling", "Use one to 32 connected spread guide segments."));
     if (!redistribute && !spread && guides.size() != guideCount)
         return failure(dart ? "Select two dart legs and an outlet line on the Construction layer."
                             : "Select one cut line on the Construction layer.");
     if (spread && (!std::isfinite(spreadMm) || spreadMm <= tolerance))
-        return failure("Enter a positive spread width.");
+        return failure(QT_TRANSLATE_NOOP("ContourModeling", "Enter a positive spread width."));
     const auto& metadata = document.pieces()[piece];
     if (!metadata.notches.isEmpty()
         || std::ranges::any_of(document.production().rules, [piece](const auto& rule) { return rule.piece == piece; })
         || std::ranges::any_of(document.production().placements, [piece](const auto& placement) {
                return placement.piece == piece;
            }))
-        return failure("This piece has notches, grading rules, or fabric placements. Remove those before modeling.");
+        return failure(QT_TRANSLATE_NOOP("ContourModeling", "This piece has notches, grading rules, or fabric placements. Remove those before modeling."));
 
     const auto& entities = document.entities();
     if (std::ranges::any_of(entities, [piece](const auto& edge) {
-            return edge.piece == piece && (edge.seamAllowanceMm || !edge.seamNotches.isEmpty()
+            return edge.piece == piece && (edge.seamAllowanceMm || !edge.allowanceProfiles.isEmpty() || !edge.seamNotches.isEmpty()
                 || edge.bevelAtStart || edge.bevelAtEnd || !edge.seamSymbols.isEmpty() || !edge.gradedMarks.isEmpty());
         }))
-        return failure("Clear edge allowances, corner overrides and automatic notches before modeling this piece.");
+        return failure(QT_TRANSLATE_NOOP("ContourModeling", "Clear edge allowances, corner overrides and automatic notches before modeling this piece."));
     QSet<qsizetype> guideSet;
     for (qsizetype i = 0; i < guides.size(); ++i) {
         const auto index = guides[i];
         if (index < 0 || index >= entities.size() || guideSet.contains(index))
-            return failure("Select distinct lines for the modeling operation.");
+            return failure(QT_TRANSLATE_NOOP("ContourModeling", "Select distinct lines for the modeling operation."));
         const auto& guide = entities[index];
         const bool contourLeg = openDart && i < 2;
         const bool assigned = contourLeg ? guide.piece == piece : guide.piece == -1 || guide.piece == piece;
@@ -366,12 +366,12 @@ ContourEditResult modelContour(const PatternDocument& document, qsizetype piece,
             removed.append(i);
         } else if (entity.piece == piece) {
             if (!entity.draftName.isEmpty())
-                return failure("This piece is generated by a parametric draft.");
+                return failure(QT_TRANSLATE_NOOP("ContourModeling", "This piece is generated by a parametric draft."));
             if (entity.layer != Layer::Main)
-                return failure("Remove or unassign the other construction and allowance objects on this piece.");
+                return failure(QT_TRANSLATE_NOOP("ContourModeling", "Remove or unassign the other construction and allowance objects on this piece."));
             const bool allowedCurve = supportsCurvedBoundary(operation) && entity.shape == Shape::Curve;
             if (!allowedCurve && entity.shape != Shape::Line && entity.shape != Shape::Rectangle)
-                return failure("Use straight contour edges for this operation.");
+                return failure(QT_TRANSLATE_NOOP("ContourModeling", "Use straight contour edges for this operation."));
             curvedBoundary |= allowedCurve;
             removed.append(i);
         }
@@ -428,22 +428,22 @@ ContourEditResult modelContour(const PatternDocument& document, qsizetype piece,
         };
         const auto pivot = isPivot(firstLeg.a) ? firstLeg.a : firstLeg.b;
         if (!isPivot(pivot) || !ring.containsPoint(pivot, Qt::OddEvenFill))
-            return failure("All dart guides must share one pivot inside the piece.");
+            return failure(QT_TRANSLATE_NOOP("ContourModeling", "All dart guides must share one pivot inside the piece."));
         QVector<QPointF> mouths;
         for (const auto index : guides) {
             const auto& line = entities[index];
             const auto mouth = near(pivot, line.a) ? line.b : line.a;
             if (std::ranges::any_of(mouths, [&](QPointF point) { return near(point, mouth); }))
-                return failure("Dart guides must end at distinct points on the contour.");
+                return failure(QT_TRANSLATE_NOOP("ContourModeling", "Dart guides must end at distinct points on the contour."));
             mouths.append(mouth);
         }
         if (!splitAt(mouths))
-            return failure("All dart guides must end on the exact contour.");
+            return failure(QT_TRANSLATE_NOOP("ContourModeling", "All dart guides must end on the exact contour."));
         QVector<qsizetype> vertices;
         for (const auto mouth : mouths) {
             const auto vertex = insertBoundaryPoint(ring, mouth);
             if (vertex < 0 || !interiorSegment(ring, pivot, ring[vertex]))
-                return failure("Each guide must stay inside the piece up to the contour.");
+                return failure(QT_TRANSLATE_NOOP("ContourModeling", "Each guide must stay inside the piece up to the contour."));
             vertices.append(vertex);
         }
 
@@ -463,15 +463,15 @@ ContourEditResult modelContour(const PatternDocument& document, qsizetype piece,
             const auto mouth = arc(ring, a, b);
             const auto from = ring[b] - pivot, to = ring[a] - pivot;
             if (!straight(mouth) || std::abs(length(from) - length(to)) > tolerance)
-                return failure("Each source dart must have equal legs and a straight mouth.");
+                return failure(QT_TRANSLATE_NOOP("ContourModeling", "Each source dart must have equal legs and a straight mouth."));
             const double turn = std::atan2(cross(from, to), QPointF::dotProduct(from, to));
             if (std::abs(turn) <= tolerance || (closedAngle != 0 && closedAngle * turn <= 0))
-                return failure("Source darts must close in the same direction.");
+                return failure(QT_TRANSLATE_NOOP("ContourModeling", "Source darts must close in the same direction."));
             events.append({a, b, turn, false});
             closedAngle += turn;
         }
         if (std::abs(closedAngle) >= std::numbers::pi)
-            return failure("The combined dart angle must be smaller than 180 degrees.");
+            return failure(QT_TRANSLATE_NOOP("ContourModeling", "The combined dart angle must be smaller than 180 degrees."));
         if (splitDart) {
             const double firstShare = spreadMm / 100;
             const double remainingShare = (1 - firstShare) / (vertices.size() - legCount - 1);
@@ -501,7 +501,7 @@ ContourEditResult modelContour(const PatternDocument& document, qsizetype piece,
             const auto endDistance = distance(event.start)
                 + (event.end - event.start + ring.size()) % ring.size();
             if (endDistance >= (next == origin ? ring.size() : distance(next)))
-                return failure("Dart mouths must not overlap each other or contain an outlet.");
+                return failure(QT_TRANSLATE_NOOP("ContourModeling", "Dart mouths must not overlap each other or contain an outlet."));
             const auto before = rotate(ring[event.start]);
             angle += event.turn;
             const auto after = rotate(ring[event.end]);
@@ -515,7 +515,7 @@ ContourEditResult modelContour(const PatternDocument& document, qsizetype piece,
             auto section = traceBoundary(remaining, ring[event.end], ring[next],
                                           ring[(event.end + 1) % ring.size()]);
             if (section.isEmpty())
-                return failure("Could not follow the exact sewing edges between dart guides.");
+                return failure(QT_TRANSLATE_NOOP("ContourModeling", "Could not follow the exact sewing edges between dart guides."));
             for (auto& edge : section) {
                 edge.a = rotate(edge.a);
                 edge.b = rotate(edge.b);
@@ -536,7 +536,7 @@ ContourEditResult modelContour(const PatternDocument& document, qsizetype piece,
         if (!sharedByAll(apex))
             apex = leg.b;
         if (!sharedByAll(apex) || (!openDart && !ring.containsPoint(apex, Qt::OddEvenFill)))
-            return failure("The selected lines must share a dart apex.");
+            return failure(QT_TRANSLATE_NOOP("ContourModeling", "The selected lines must share a dart apex."));
 
         QVector<QPointF> mouths;
         for (const auto index : guides) {
@@ -544,12 +544,12 @@ ContourEditResult modelContour(const PatternDocument& document, qsizetype piece,
             mouths.append(near(line.a, apex) ? line.b : line.a);
         }
         if (curvedBoundary && !splitAt(mouths))
-            return failure("The selected lines must end on the exact contour.");
+            return failure(QT_TRANSLATE_NOOP("ContourModeling", "The selected lines must end on the exact contour."));
         QVector<QPointF> snapped;
         for (const auto mouth : mouths) {
             const auto vertex = insertBoundaryPoint(ring, mouth);
             if (vertex < 0 || snapped.contains(ring[vertex]))
-                return failure("The selected lines must end at distinct points on the contour.");
+                return failure(QT_TRANSLATE_NOOP("ContourModeling", "The selected lines must end at distinct points on the contour."));
             snapped.append(ring[vertex]);
         }
         mouths = std::move(snapped);
@@ -557,7 +557,7 @@ ContourEditResult modelContour(const PatternDocument& document, qsizetype piece,
         for (qsizetype i = 0; i < mouths.size(); ++i) {
             const auto mouth = mouths[i];
             if ((!openDart || i == 2) && !interiorSegment(ring, apex, mouth))
-                return failure("The dart and outlet lines must stay inside the piece.");
+                return failure(QT_TRANSLATE_NOOP("ContourModeling", "The dart and outlet lines must stay inside the piece."));
             vertices.append(ring.indexOf(mouth));
         }
         qsizetype a = -1, b = -1, outlet = -1;
@@ -573,7 +573,7 @@ ContourEditResult modelContour(const PatternDocument& document, qsizetype piece,
                 if (!isMouth || candidate.contains(mouths[3 - i - j]))
                     continue;
                 if (a >= 0)
-                    return failure("Use two dart legs on one straight edge and an outlet on a different edge.");
+                    return failure(QT_TRANSLATE_NOOP("ContourModeling", "Use two dart legs on one straight edge and an outlet on a different edge."));
                 a = vertices[i];
                 b = vertices[j];
                 outlet = vertices[3 - i - j];
@@ -585,7 +585,7 @@ ContourEditResult modelContour(const PatternDocument& document, qsizetype piece,
         const auto fixed = ring[a] - apex;
         const auto moving = ring[b] - apex;
         if (std::abs(length(fixed) - length(moving)) > tolerance)
-            return failure("The old dart legs must have equal length to close by rotation.");
+            return failure(QT_TRANSLATE_NOOP("ContourModeling", "The old dart legs must have equal length to close by rotation."));
         const double angle = std::atan2(cross(moving, fixed), QPointF::dotProduct(moving, fixed));
         const double cosine = std::cos(angle);
         const double sine = std::sin(angle);
@@ -604,7 +604,7 @@ ContourEditResult modelContour(const PatternDocument& document, qsizetype piece,
             firstEdges = trace(b, outlet);
             auto stationary = trace(outlet, a);
             if (firstEdges.isEmpty() || stationary.isEmpty())
-                return failure("Could not follow the exact sewing edges around the dart.");
+                return failure(QT_TRANSLATE_NOOP("ContourModeling", "Could not follow the exact sewing edges around the dart."));
             for (auto& edge : firstEdges) {
                 edge.a = rotate(edge.a);
                 edge.b = rotate(edge.b);
@@ -636,7 +636,7 @@ ContourEditResult modelContour(const PatternDocument& document, qsizetype piece,
                 if (near(chain[i - 1].b, chain[i].b))
                     std::swap(chain[i].a, chain[i].b);
                 if (!near(chain[i - 1].b, chain[i].a))
-                    return failure("Spread guide segments must join end to end in order.");
+                    return failure(QT_TRANSLATE_NOOP("ContourModeling", "Spread guide segments must join end to end in order."));
                 chain[i].a = chain[i - 1].b;
             }
         }
@@ -644,21 +644,21 @@ ContourEditResult modelContour(const PatternDocument& document, qsizetype piece,
         auto& endPoint = chain.last().b;
         if (curvedBoundary) {
             if (!splitAt({startPoint, endPoint}))
-                return failure("Both ends of the cut must be distinct points on the contour.");
+                return failure(QT_TRANSLATE_NOOP("ContourModeling", "Both ends of the cut must be distinct points on the contour."));
             if (!spread) {
                 firstEdges = traceBoundary(boundary, startPoint, endPoint);
                 secondEdges = traceBoundary(boundary, endPoint, startPoint);
                 if (firstEdges.isEmpty() || secondEdges.isEmpty() || !boundary.isEmpty())
-                    return failure("The cut endpoints do not divide the contour into two boundaries.");
+                    return failure(QT_TRANSLATE_NOOP("ContourModeling", "The cut endpoints do not divide the contour into two boundaries."));
             }
         }
         const auto start = insertBoundaryPoint(ring, startPoint);
         if (start < 0)
-            return failure("Both ends of the cut must be distinct points on the contour.");
+            return failure(QT_TRANSLATE_NOOP("ContourModeling", "Both ends of the cut must be distinct points on the contour."));
         const auto a = ring[start];
         const auto end = insertBoundaryPoint(ring, endPoint);
         if (end < 0 || a == ring[end])
-            return failure("Both ends of the cut must be distinct points on the contour.");
+            return failure(QT_TRANSLATE_NOOP("ContourModeling", "Both ends of the cut must be distinct points on the contour."));
         const auto b = ring[end];
         startPoint = a;
         endPoint = b;
@@ -673,10 +673,10 @@ ContourEditResult modelContour(const PatternDocument& document, qsizetype piece,
                     ? u * u * segment.a + 2 * u * t * segment.control + t * t * segment.b : segment.b;
                 if (!interiorSegment(ring, previous, point)) {
                     if (chain.size() > 1)
-                        return failure("The cut must stay inside the contour between its two ends.");
+                        return failure(QT_TRANSLATE_NOOP("ContourModeling", "The cut must stay inside the contour between its two ends."));
                     return segment.shape == Shape::Curve
-                        ? failure("The curved cut must stay inside the contour.")
-                        : failure("The cut must run through the interior without touching or crossing another edge.");
+                        ? failure(QT_TRANSLATE_NOOP("ContourModeling", "The curved cut must stay inside the contour."))
+                        : failure(QT_TRANSLATE_NOOP("ContourModeling", "The cut must run through the interior without touching or crossing another edge."));
                 }
                 cutPath.append(point);
                 previous = point;
@@ -686,7 +686,7 @@ ContourEditResult modelContour(const PatternDocument& document, qsizetype piece,
             auto boundaryCheck = ring;
             for (qsizetype i = 1; i < chain.size(); ++i) {
                 if (insertBoundaryPoint(boundaryCheck, chain[i].a) >= 0)
-                    return failure("Only the two ends of a compound cut may touch the contour.");
+                    return failure(QT_TRANSLATE_NOOP("ContourModeling", "Only the two ends of a compound cut may touch the contour."));
             }
             // A closed panel on either side must be simple. This also checks
             // that the sampled chain never doubles back onto an earlier segment.
@@ -701,7 +701,7 @@ ContourEditResult modelContour(const PatternDocument& document, qsizetype piece,
                 cutPanel.insert(cutPanel.entities().size(), segment);
             }
             if (analyzePiece(cutPanel, 0).error != ContourError::None)
-                return failure("The compound cut must form a simple path.");
+                return failure(QT_TRANSLATE_NOOP("ContourModeling", "The compound cut must form a simple path."));
         }
         if (!spread && chain.first().shape == Shape::Curve)
             curvedSeam = Entity{Shape::Curve, b, a, chain.first().control, piece};
@@ -725,7 +725,7 @@ ContourEditResult modelContour(const PatternDocument& document, qsizetype piece,
                 firstEdges = traceBoundary(boundary, a, b, first[1]);
                 secondEdges = traceBoundary(boundary, b, a, ring[(end + 1) % ring.size()]);
                 if (firstEdges.isEmpty() || secondEdges.isEmpty() || !boundary.isEmpty())
-                    return failure("The cut endpoints do not divide the contour into two boundaries.");
+                    return failure(QT_TRANSLATE_NOOP("ContourModeling", "The cut endpoints do not divide the contour into two boundaries."));
             }
             std::optional<QPointF> aTab, bTab;
             QPointF aTabControl, bTabControl;
@@ -771,7 +771,7 @@ ContourEditResult modelContour(const PatternDocument& document, qsizetype piece,
                     bTab = tab(b, first[first.size() - 2] - b, second[1] - b, nullptr, bTabControl, bTabCurved);
                 }
                 if (!aTab || !bTab)
-                    return failure("The guide ends must cross seam edges with a continuous tangent.");
+                    return failure(QT_TRANSLATE_NOOP("ContourModeling", "The guide ends must cross seam edges with a continuous tangent."));
             }
             auto movingPanel = second;
             for (qsizetype i = 1; i < cutPath.size(); ++i)
@@ -876,7 +876,7 @@ ContourEditResult modelContour(const PatternDocument& document, qsizetype piece,
         if (result.error != ContourError::None)
             return invalidContour(result.error);
         if (result.allowanceFailed)
-            return failure("The existing seam allowance cannot be rebuilt on the new contour.");
+            return failure(QT_TRANSLATE_NOOP("ContourModeling", "The existing seam allowance cannot be rebuilt on the new contour."));
     }
     return {std::move(edit), {}};
 }
@@ -884,33 +884,33 @@ ContourEditResult modelContour(const PatternDocument& document, qsizetype piece,
 static ContourEditResult cutGuideNetwork(const PatternDocument& document, qsizetype piece,
                                         const QVector<qsizetype>& guideIndices, bool requireCrossings) {
     if (piece < 0 || piece >= document.pieces().size())
-        return failure("Choose a piece.");
+        return failure(QT_TRANSLATE_NOOP("ContourModeling", "Choose a piece."));
     if (guideIndices.size() < (requireCrossings ? 2 : 1) || guideIndices.size() > maxCrossingGuides)
-        return failure("Select two to eight manual construction guides.");
+        return failure(QT_TRANSLATE_NOOP("ContourModeling", "Select two to eight manual construction guides."));
 
     const auto& entities = document.entities();
     QSet<qsizetype> selected;
     QVector<Entity> guides;
     for (const auto index : guideIndices) {
         if (index < 0 || index >= entities.size() || selected.contains(index))
-            return failure("Select distinct construction guides.");
+            return failure(QT_TRANSLATE_NOOP("ContourModeling", "Select distinct construction guides."));
         const auto& guide = entities[index];
         if ((guide.shape != Shape::Line && guide.shape != Shape::Curve) || guide.layer != Layer::Construction
             || !guide.draftName.isEmpty()
             || (guide.piece != -1 && guide.piece != piece)
             || !std::isfinite(length(guide.b - guide.a)) || near(guide.a, guide.b))
-            return failure("Select manual construction guides assigned to this piece or unassigned.");
+            return failure(QT_TRANSLATE_NOOP("ContourModeling", "Select manual construction guides assigned to this piece or unassigned."));
         auto cutGuide = guide;
         if (guide.shape == Shape::Curve) {
             const auto offset = guide.control - guide.a;
             if (!std::isfinite(length(offset)))
-                return failure("Use a quadratic guide with a finite control point.");
+                return failure(QT_TRANSLATE_NOOP("ContourModeling", "Use a quadratic guide with a finite control point."));
             const auto chord = guide.b - guide.a;
             const auto unit = chord / length(chord);
             if (std::abs(cross(offset, unit)) <= tolerance) {
                 const double distance = QPointF::dotProduct(offset, unit);
                 if (distance < -tolerance || distance > length(chord) + tolerance)
-                    return failure("A straight quadratic guide must not double back on itself.");
+                    return failure(QT_TRANSLATE_NOOP("ContourModeling", "A straight quadratic guide must not double back on itself."));
                 cutGuide.shape = Shape::Line;
             }
         }
@@ -969,7 +969,7 @@ static ContourEditResult cutGuideNetwork(const PatternDocument& document, qsizet
                 if (std::ranges::all_of(polynomial, [&](double coefficient) {
                     return std::abs(coefficient) <= 1e-14 * projectionScale * projectionScale;
                 }))
-                    return failure("The cut guides must not overlap on the same curve.");
+                    return failure(QT_TRANSLATE_NOOP("ContourModeling", "The cut guides must not overlap on the same curve."));
                 for (const auto t : crossingRoots(polynomial)) {
                     const auto point = pointAt(guide, t);
                     const auto previousT = contourEdgeParameter(previous, point);
@@ -998,7 +998,7 @@ static ContourEditResult cutGuideNetwork(const PatternDocument& document, qsizet
                     if (std::abs(b) > 1e-12)
                         accept(-c / b);
                     else if (std::abs(c) <= tolerance)
-                        return failure("The cut guides must not overlap on the same line.");
+                        return failure(QT_TRANSLATE_NOOP("ContourModeling", "The cut guides must not overlap on the same line."));
                     continue;
                 }
                 const auto discriminant = b * b - 4 * a * c;
@@ -1014,14 +1014,14 @@ static ContourEditResult cutGuideNetwork(const PatternDocument& document, qsizet
             const auto intersection = line.intersects(baseline, &point);
             if (intersection == QLineF::NoIntersection
                 && std::abs(cross(previous.a - guide.a, guide.b - guide.a)) <= tolerance * line.length())
-                return failure("The cut guides must not overlap on the same line.");
+                return failure(QT_TRANSLATE_NOOP("ContourModeling", "The cut guides must not overlap on the same line."));
             if (intersection == QLineF::BoundedIntersection)
                 addCrossing(length(point - guide.a) / line.length(), point);
         }
         std::ranges::sort(breaks);
     }
     if (requireCrossings && std::ranges::find(crossesAnother, false) != crossesAnother.end())
-        return failure("Each guide must cross another guide between their endpoints.");
+        return failure(QT_TRANSLATE_NOOP("ContourModeling", "Each guide must cross another guide between their endpoints."));
 
     auto panels = document;
     auto removeGuides = guideIndices;
@@ -1048,11 +1048,11 @@ static ContourEditResult cutGuideNetwork(const PatternDocument& document, qsizet
                 if (!contour.value().containsPoint(midpoint, Qt::OddEvenFill))
                     continue;
                 if (target >= 0)
-                    return failure("A cut segment must divide exactly one panel.");
+                    return failure(QT_TRANSLATE_NOOP("ContourModeling", "A cut segment must divide exactly one panel."));
                 target = contour.key();
             }
             if (target < 0)
-                return failure("Each cut segment must lie inside the piece.");
+                return failure(QT_TRANSLATE_NOOP("ContourModeling", "Each cut segment must lie inside the piece."));
             const auto index = panels.entities().size();
             const auto control = guide.shape == Shape::Curve ? 2 * midpoint - (start + end) / 2 : QPointF{};
             panels.insert(index, {guide.shape, start, end, control, target, Layer::Construction});
@@ -1084,18 +1084,18 @@ ContourEditResult evaluateSizeCuts(const PatternDocument& document, qsizetype pi
                                    const QVector<QString>& guides, const QString& countFormula,
                                    const QString& size) {
     if (piece < 0 || piece >= document.pieces().size())
-        return failure("Choose a piece.");
+        return failure(QT_TRANSLATE_NOOP("ContourModeling", "Choose a piece."));
     if (guides.isEmpty() || guides.size() > maxCrossingGuides)
-        return failure("Choose one to eight named construction guides.");
+        return failure(QT_TRANSLATE_NOOP("ContourModeling", "Choose one to eight named construction guides."));
     QString error;
     const auto count = document.evaluateSizeFormula(size, countFormula, &error);
     if (!count)
         return {{}, error};
     if (!std::isfinite(*count) || *count < 0 || *count > guides.size() || std::trunc(*count) != *count)
-        return failure("The cut count must be a whole number between zero and the number of guides.");
+        return failure(QT_TRANSLATE_NOOP("ContourModeling", "The cut count must be a whole number between zero and the number of guides."));
     const auto graded = uncutGradedPattern(document, size, nullptr, GradeEdgeNames::Preserve);
     if (piece >= graded.pieces().size())
-        return failure("The chosen size could not be evaluated.");
+        return failure(QT_TRANSLATE_NOOP("ContourModeling", "The chosen size could not be evaluated."));
     QSet<QString> names;
     QVector<Entity> active;
     for (qsizetype i = 0; i < guides.size(); ++i) {
@@ -1104,7 +1104,7 @@ ContourEditResult evaluateSizeCuts(const PatternDocument& document, qsizetype pi
         if (name.isEmpty() || names.contains(name) || found == graded.entities().end()
             || found->layer != Layer::Construction || (found->piece != -1 && found->piece != piece)
             || (found->shape != Shape::Line && found->shape != Shape::Curve))
-            return failure("Choose distinct named lines or quadratic curves on the construction layer.");
+            return failure(QT_TRANSLATE_NOOP("ContourModeling", "Choose distinct named lines or quadratic curves on the construction layer."));
         names.insert(name);
         if (i < *count) {
             auto guide = *found;
@@ -1113,21 +1113,34 @@ ContourEditResult evaluateSizeCuts(const PatternDocument& document, qsizetype pi
             active.append(std::move(guide));
         }
     }
-    if (std::ranges::any_of(graded.seamLinks(), [&](const auto& link) {
-        const auto affectsPiece = [&](const QString& edge) {
-            return std::ranges::any_of(graded.entities(), [&](const auto& entity) {
-                return entity.piece == piece && entity.draftName == edge;
-            });
-        };
-        return std::ranges::any_of(link.first, affectsPiece) || std::ranges::any_of(link.second, affectsPiece);
-    })) {
-        return failure("Remove seam links from the source piece before dividing its size.");
+    QSet<QString> linked;
+    for (const auto& link : graded.seamLinks()) {
+        for (const auto* section : {&link.first, &link.second})
+            for (const auto& name : *section)
+                linked.insert(name);
+    }
+    QSet<QString> retained = linked;
+    for (const auto& entity : graded.entities()) {
+        if (entity.piece == piece && !entity.draftName.isEmpty()
+            && (entity.seamAllowanceMm || !entity.allowanceProfiles.isEmpty() || !entity.seamNotches.isEmpty()
+                || !entity.seamSymbols.isEmpty() || entity.bevelAtStart || entity.bevelAtEnd))
+            retained.insert(entity.draftName);
     }
     PatternDocument panels;
     panels.pieces().append(graded.pieces()[piece]);
     for (auto entity : graded.entities()) {
         if (entity.piece != piece || names.contains(entity.draftName))
             continue;
+        if (retained.contains(entity.draftName)) {
+            // The original metadata is restored only if the complete edge survives.
+            entity.seamAllowanceMm.reset();
+            entity.allowanceProfiles.clear();
+            entity.seamNotches.clear();
+            entity.seamSymbols.clear();
+            entity.gradedMarks.clear();
+            entity.bevelAtStart.reset();
+            entity.bevelAtEnd.reset();
+        }
         entity.draftName.clear();
         entity.piece = 0;
         panels.insert(panels.entities().size(), entity);
@@ -1136,36 +1149,204 @@ ContourEditResult evaluateSizeCuts(const PatternDocument& document, qsizetype pi
     if (source.error != ContourError::None)
         return invalidContour(source.error);
     if (source.allowanceFailed)
-        return failure("The source piece has an invalid seam allowance.");
-    if (active.isEmpty())
-        return {ContourEdit{std::move(panels), {}, {}, {QStringLiteral("root")}}, {}};
-    QVector<qsizetype> indices;
-    for (const auto& guide : active) {
-        indices.append(panels.entities().size());
-        panels.insert(indices.back(), guide);
-    }
-    auto result = cutGuideNetwork(panels, 0, indices, false);
-    if (result.edit)
+        return failure(QT_TRANSLATE_NOOP("ContourModeling", "The source piece has an invalid seam allowance."));
+    ContourEditResult result;
+    if (active.isEmpty()) {
+        result.edit = ContourEdit{std::move(panels), {}, {}, {QStringLiteral("root")}};
+    } else {
+        QVector<qsizetype> indices;
+        for (const auto& guide : active) {
+            indices.append(panels.entities().size());
+            panels.insert(indices.back(), guide);
+        }
+        result = cutGuideNetwork(panels, 0, indices, false);
+        if (!result.edit)
+            return result;
         result.edit->removedEntities.clear();
+    }
+
+    // Restore source identities on the projected boundary. A straight cut output
+    // may coalesce the source seam with adjacent collinear geometry.
+    auto& output = result.edit->document;
+    for (const auto& edge : graded.entities()) {
+        if (edge.piece != piece || !retained.contains(edge.draftName))
+            continue;
+        qsizetype match = -1;
+        QPair<double, double> interval{0., 1.};
+        for (qsizetype i = 0; i < output.entities().size(); ++i) {
+            const auto& candidate = output.entities()[i];
+            if (candidate.layer != edge.layer || candidate.shape != edge.shape)
+                continue;
+            QPair<double, double> candidateInterval{0., 1.};
+            if (candidate.shape == Shape::Line) {
+                const auto chord = candidate.b - candidate.a;
+                const auto width = length(chord);
+                if (width <= tolerance)
+                    continue;
+                const auto unit = chord / width;
+                const auto parameter = [&](QPointF point) {
+                    return QPointF::dotProduct(point - candidate.a, unit) / width;
+                };
+                const auto x = parameter(edge.a);
+                const auto y = parameter(edge.b);
+                const auto lower = std::min(x, y), upper = std::max(x, y);
+                if (std::abs(cross(edge.a - candidate.a, unit)) > tolerance
+                    || std::abs(cross(edge.b - candidate.a, unit)) > tolerance
+                    || lower * width < -tolerance || (upper - 1) * width > tolerance)
+                    continue;
+                candidateInterval = {std::clamp(lower, 0., 1.), std::clamp(upper, 0., 1.)};
+            } else if (!near(candidate.control, edge.control)
+                       || ((!near(candidate.a, edge.a) || !near(candidate.b, edge.b))
+                           && (!near(candidate.a, edge.b) || !near(candidate.b, edge.a)))) {
+                continue;
+            }
+            if (match >= 0 || !candidate.draftName.isEmpty() || !candidate.seamSourceName.isEmpty())
+                return {{}, QCoreApplication::translate("ContourModeling", "Cut correspondence for edge '%1' is ambiguous. The sewing or manufacturing data requires an explicit replacement.").arg(edge.draftName)};
+            match = i;
+            interval = candidateInterval;
+        }
+        if (match < 0) {
+            struct Fragment {
+                qsizetype index;
+                double start, end;
+                bool reversed;
+            };
+            QVector<Fragment> fragments;
+            const auto pointAt = [&](double t) {
+                if (edge.shape == Shape::Line)
+                    return edge.a + t * (edge.b - edge.a);
+                const auto u = 1 - t;
+                return u * u * edge.a + 2 * u * t * edge.control + t * t * edge.b;
+            };
+            for (qsizetype i = 0; i < output.entities().size(); ++i) {
+                const auto& part = output.entities()[i];
+                if (part.layer != edge.layer || part.shape != edge.shape)
+                    continue;
+                const auto a = contourEdgeParameter(edge, part.a);
+                const auto b = contourEdgeParameter(edge, part.b);
+                if (!a || !b || std::abs(*a - *b) <= 1e-9)
+                    continue;
+                const auto lower = std::min(*a, *b), upper = std::max(*a, *b);
+                if (edge.shape == Shape::Curve
+                    && !near(part.control, 2 * pointAt((lower + upper) / 2) - (part.a + part.b) / 2))
+                    continue;
+                fragments.append({i, lower, upper, *a > *b});
+            }
+            std::ranges::sort(fragments, {}, &Fragment::start);
+            const auto unbound = [&] {
+                return ContourEditResult{{}, QCoreApplication::translate("ContourModeling", "Cut fragments cannot be matched unambiguously to edge '%1'. An explicit replacement is required.").arg(edge.draftName)};
+            };
+            if (fragments.size() < 2)
+                return unbound();
+            double previous = 0;
+            QVector<double> lengths;
+            double total = 0;
+            for (const auto& fragment : fragments) {
+                const auto& part = output.entities()[fragment.index];
+                const auto measured = seamLength(part);
+                if (std::abs(previous - fragment.start) > 1e-8 || !measured || *measured <= tolerance
+                    || !part.draftName.isEmpty() || !part.seamSourceName.isEmpty())
+                    return unbound();
+                lengths.append(*measured);
+                total += *measured;
+                previous = fragment.end;
+            }
+            if (std::abs(previous - 1) > 1e-8)
+                return unbound();
+            double offset = 0;
+            for (qsizetype j = 0; j < fragments.size(); ++j) {
+                const auto& fragment = fragments[j];
+                const auto& part = output.entities()[fragment.index];
+                auto restored = edge;
+                restored.draftName.clear();
+                restored.seamSourceName = edge.draftName;
+                restored.seamSourceStart = fragment.start;
+                restored.piece = part.piece;
+                restored.a = fragment.reversed ? part.b : part.a;
+                restored.b = fragment.reversed ? part.a : part.b;
+                restored.control = part.control;
+                if (j > 0)
+                    restored.bevelAtStart.reset();
+                if (j + 1 < fragments.size())
+                    restored.bevelAtEnd.reset();
+                const auto start = offset / total;
+                offset += lengths[j];
+                const auto end = offset / total;
+                const auto local = [&](double fraction) { return (fraction - start) / (end - start); };
+                const auto interior = [&](double fraction) {
+                    return fraction > start + 1e-8 && fraction < end - 1e-8;
+                };
+                const auto junction = [&](double fraction) {
+                    return std::abs(fraction - start) <= 1e-8 || std::abs(fraction - end) <= 1e-8;
+                };
+                restored.seamNotches.clear();
+                for (const auto fraction : edge.seamNotches) {
+                    if (junction(fraction))
+                        return unbound();
+                    if (interior(fraction))
+                        restored.seamNotches.append(local(fraction));
+                }
+                restored.seamSymbols.clear();
+                for (auto symbol : edge.seamSymbols) {
+                    if (junction(symbol.fraction))
+                        return unbound();
+                    if (interior(symbol.fraction)) {
+                        symbol.fraction = local(symbol.fraction);
+                        restored.seamSymbols.append(symbol);
+                    }
+                }
+                restored.allowanceProfiles.clear();
+                for (const auto& [at, width] : edge.allowanceProfiles.value(QString{})) {
+                    auto& profile = restored.allowanceProfiles[QString{}];
+                    if (at <= start + 1e-8)
+                        profile = {{0., width}};
+                    else if (at < end - 1e-8)
+                        profile.append({local(at), width});
+                }
+                output.replace(fragment.index, restored);
+            }
+            continue;
+        }
+        const auto covering = output.entities()[match];
+        auto restored = edge;
+        restored.piece = covering.piece;
+        output.replace(match, restored);
+        if (covering.shape == Shape::Line) {
+            const auto chord = covering.b - covering.a;
+            const bool forward = QPointF::dotProduct(chord, edge.b - edge.a) > 0;
+            const auto start = forward ? edge.a : edge.b;
+            const auto end = forward ? edge.b : edge.a;
+            if (interval.first * length(chord) > tolerance) {
+                auto before = covering;
+                before.b = start;
+                output.insert(match++, before);
+            }
+            if ((1 - interval.second) * length(chord) > tolerance) {
+                auto after = covering;
+                after.a = end;
+                output.insert(match + 1, after);
+            }
+        }
+    }
     return result;
 }
 
 ContourEditResult shapeSilhouette(const PatternDocument& document, qsizetype piece,
                                  double axisX, double topScale, double bottomScale, double lengthScale) {
     if (piece < 0 || piece >= document.pieces().size())
-        return failure("Choose a piece.");
+        return failure(QT_TRANSLATE_NOOP("ContourModeling", "Choose a piece."));
     const auto validScale = [](double scale) { return scale >= 0.2 && scale <= 5; };
     if (!std::isfinite(axisX) || !validScale(topScale) || !validScale(bottomScale) || !validScale(lengthScale))
-        return failure("Use a finite axis and width and length factors between 20% and 500%.");
+        return failure(QT_TRANSLATE_NOOP("ContourModeling", "Use a finite axis and width and length factors between 20% and 500%."));
     const auto source = analyzePiece(document, piece);
     if (source.error != ContourError::None)
         return invalidContour(source.error);
     if (!document.pieces()[piece].notches.isEmpty())
-        return failure("Remove perimeter-percentage notches or replace them with edge notches before shaping.");
+        return failure(QT_TRANSLATE_NOOP("ContourModeling", "Remove perimeter-percentage notches or replace them with edge notches before shaping."));
     if (std::ranges::any_of(document.production().placements, [piece](const auto& placement) {
             return placement.piece == piece;
         }))
-        return failure("Remove fabric placements for this piece before shaping.");
+        return failure(QT_TRANSLATE_NOOP("ContourModeling", "Remove fabric placements for this piece before shaping."));
     const auto transform = [&](QPointF point) {
         const double level = std::clamp((point.y() - source.bounds.top()) / source.bounds.height(), 0., 1.);
         const double scale = std::lerp(topScale, bottomScale, level);
@@ -1182,12 +1363,12 @@ ContourEditResult shapeSilhouette(const PatternDocument& document, qsizetype pie
         if (entity.piece != piece)
             continue;
         if (!entity.draftName.isEmpty())
-            return failure("Adjust this piece in its parametric draft. This tool edits manually drawn pieces.");
+            return failure(QT_TRANSLATE_NOOP("ContourModeling", "Adjust this piece in its parametric draft. This tool edits manually drawn pieces."));
         if (entity.layer == Layer::Allowance)
-            return failure("Use calculated seam allowances for the piece before shaping.");
+            return failure(QT_TRANSLATE_NOOP("ContourModeling", "Use calculated seam allowances for the piece before shaping."));
         if (entity.shape == Shape::Rectangle && entity.layer == Layer::Main) {
-            if (entity.seamAllowanceMm || !entity.seamNotches.isEmpty())
-                return failure("Set rectangle allowances on the piece before shaping.");
+            if (entity.seamAllowanceMm || !entity.allowanceProfiles.isEmpty() || !entity.seamNotches.isEmpty())
+                return failure(QT_TRANSLATE_NOOP("ContourModeling", "Set rectangle allowances on the piece before shaping."));
             const auto [a, b] = std::pair(entity.a, entity.b);
             rectangularOutlines.append(QPolygonF{transform(a), transform({a.x(), b.y()}),
                                                  transform(b), transform({b.x(), a.y()})});
@@ -1195,7 +1376,7 @@ ContourEditResult shapeSilhouette(const PatternDocument& document, qsizetype pie
             continue;
         }
         if (entity.shape != Shape::Point && entity.shape != Shape::Line && entity.shape != Shape::Curve)
-            return failure("Use lines or curves for construction guides before shaping.");
+            return failure(QT_TRANSLATE_NOOP("ContourModeling", "Use lines or curves for construction guides before shaping."));
         entity.a = transform(entity.a);
         entity.b = entity.shape == Shape::Point ? entity.a : transform(entity.b);
         if (entity.shape == Shape::Curve)
@@ -1220,7 +1401,7 @@ ContourEditResult shapeSilhouette(const PatternDocument& document, qsizetype pie
     if (result.error != ContourError::None)
         return invalidContour(result.error);
     if (result.allowanceFailed)
-        return failure("The existing seam allowance cannot be rebuilt on the new contour.");
+        return failure(QT_TRANSLATE_NOOP("ContourModeling", "The existing seam allowance cannot be rebuilt on the new contour."));
     for (const auto& size : changedSizes) {
         const auto geometry = analyzePiece(gradedPattern(updated, size), piece);
         if (geometry.error != ContourError::None || geometry.allowanceFailed)
