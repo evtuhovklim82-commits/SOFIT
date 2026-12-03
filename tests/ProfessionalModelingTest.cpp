@@ -1,3 +1,7 @@
+#include "DraftTools.h"
+#include "EntityPath.h"
+#include <QBuffer>
+#include <QImage>
 #include "BodiceDraft.h"
 #include "ContourModeling.h"
 #include "FittingBlocks.h"
@@ -2722,8 +2726,129 @@ void checkPatchPocket() {
 
 } // namespace
 
+void checkDesignerTools() {
+    QString error;
+    QTemporaryDir directory;
+    for (const auto style : {PatchPocketStyle::Square, PatchPocketStyle::Pointed}) {
+        auto pocket = draftPatchPocket({150, 170, 22, 25}, &error, style);
+        check(pocket.has_value(), error);
+        pocket->production().sizes.append(PatternSize{"L", {{"pocket_width", 180}, {"pocket_height", 205}}});
+        const auto cutting = analyzePiece(gradedPattern(*pocket, "L"), 0);
+        check(cutting.error == ContourError::None && !cutting.allowance.isEmpty()
+              && near(cutting.bounds.width(), 180) && near(cutting.bounds.height(), 230),
+              "Draft square and pointed patch pockets with grade and allowance");
+    }
+
+    const BodiceMeasurements collarMeasurements{920, 740, 420, 210, 68, 75, 22, 116, 38, 60, 40,
+        115, 300, 50, 220, 570, 87};
+    auto collar = draftBodiceAndSleeve(collarMeasurements, BodiceOptions{NeckFinish::RoundedCollar}, &error);
+    check(collar.has_value(), error);
+    collar->production().sizes.append(PatternSize{"L", {{"neck_width", 74}, {"back_neck_depth", 24}}});
+    const auto gradedCollar = gradedPattern(*collar, "L", nullptr, GradeEdgeNames::Preserve);
+    check(analyzePiece(gradedCollar, gradedCollar.pieces().size() - 1).error == ContourError::None
+          && std::ranges::any_of(gradedCollar.entities(), [](const auto& item) {
+              return item.draftName == QStringLiteral("finish_collar_front_end") && item.shape == Shape::Curve;
+          }), "Preserve the rounded collar tip and closed graded contour");
+
+    auto hood = draftTwoPieceHood(460, 350, 295, &error);
+    check(hood.has_value(), error);
+    hood->production().sizes.append(PatternSize{"L", {{"hood_neckline", 520}, {"hood_height", 370}}});
+    const auto gradedHood = gradedPattern(*hood, "L", nullptr, GradeEdgeNames::Preserve);
+    const auto hoodCut = analyzePiece(gradedHood, 0);
+    const auto hoodNeck = std::ranges::find(gradedHood.entities(), QStringLiteral("hood_neck"), &Entity::draftName);
+    check(hoodCut.error == ContourError::None && !hoodCut.allowance.isEmpty()
+          && hoodNeck != gradedHood.entities().end() && near(QLineF(hoodNeck->a, hoodNeck->b).length(), 260),
+          "Draft a two-panel hood to half the graded neckline sewing length");
+
+    BodiceOptions bellOptions;
+    bellOptions.sleeveStyle = SleeveStyle::Bell;
+    auto bell = draftBodiceAndSleeve(collarMeasurements, bellOptions, &error);
+    check(bell.has_value(), error);
+    bell->production().sizes.append(PatternSize{"L", {{"upper_arm", 320}, {"sleeve_extra_width", 120}}});
+    const auto gradedBell = gradedPattern(*bell, "L", nullptr, GradeEdgeNames::Preserve);
+    const auto bellHem = std::ranges::find(gradedBell.entities(), QStringLiteral("sleeve_hem"), &Entity::draftName);
+    const auto bellSide = std::ranges::find(gradedBell.entities(), QStringLiteral("sleeve_front_seam"), &Entity::draftName);
+    check(analyzePiece(gradedBell, 2).error == ContourError::None && bellHem != gradedBell.entities().end()
+          && near(QLineF(bellHem->a, bellHem->b).length(), 490)
+          && bellSide != gradedBell.entities().end() && bellSide->shape == Shape::Curve,
+          "Grade the bell sleeve hem and curved side seams");
+
+    auto source = draftPatchPocket({150, 170, 22, 25}, &error, PatchPocketStyle::Square);
+    check(source.has_value(), error);
+    const auto indexOf = [](const PatternDocument& doc, const QString& name) -> qsizetype {
+        const auto it = std::ranges::find(doc.entities(), name, &Entity::draftName);
+        return it == doc.entities().end() ? -1 : it - doc.entities().begin();
+    };
+    source->production().sizes.append(PatternSize{"L", {{"pocket_width", 180}}});
+    const auto selected = indexOf(*source, QStringLiteral("pocket_top"));
+    check(selected >= 0, "Find the pocket formula edge");
+    check(setDraftEdgeRise(*source, selected, -10, error), error);
+    const auto large = gradedPattern(*source, "L", nullptr, GradeEdgeNames::Preserve);
+    const auto edge = large.entities()[indexOf(large, QStringLiteral("pocket_top"))];
+    check(edge.shape == Shape::Curve && near(edge.a.x(), -90) && near(edge.b.x(), 90)
+          && near(edge.control.y(), edge.a.y() - 20), "Recalculate named curve rise on the larger size");
+    const auto native = directory.filePath("curve.sofit");
+    PatternDocument restored;
+    check(source->save(native, &error) && restored.load(native, &error), error);
+    check(setDraftEdgeRise(restored, indexOf(restored, QStringLiteral("pocket_top")), 0, error) &&
+          restored.entities()[indexOf(restored, QStringLiteral("pocket_top"))].shape == Shape::Line,
+          "Restore a straight edge through the same formula name after reopening");
+
+    PatternDocument closure;
+    closure.pieces() = {{"Left"}, {"Right"}};
+    ParametricDraft draft{{{"measure", 160}}, {}, {{"A", "0", "0"}, {"B", "measure", "0"},
+        {"C", "0", "100"}, {"D", "measure", "100"}}, {{"first", "A", "B", {}}, {"second", "C", "D", {}}}};
+    check(closure.setParametricDraft(draft, &error), error);
+    const auto first = indexOf(closure, QStringLiteral("first"));
+    const auto second = indexOf(closure, QStringLiteral("second"));
+    auto other = closure.entities()[second];
+    other.piece = 1;
+    closure.replace(second, other);
+    auto one = closure.entities()[first];
+    one.piece = 0;
+    closure.replace(first, one);
+    closure.production().sizes.append(PatternSize{"M", {{"measure", 190}}});
+    check(addCoordinatedFasteners(closure, first, second, 2, 45, 12, true, error), error);
+    check(!addCoordinatedFasteners(closure, indexOf(closure, QStringLiteral("first")),
+          indexOf(closure, QStringLiteral("second")), 4, 50, 12, false, error),
+          "Reject strip groups that cannot fit all sizes");
+    auto& information = closure.productInformation();
+    QImage photo(20, 10, QImage::Format_RGB32);
+    photo.fill(Qt::red);
+    QBuffer png;
+    check(png.open(QIODevice::WriteOnly) && photo.save(&png, "PNG"), "Encode sample photo");
+    information.photoPng = png.data();
+    information.sketchPng = png.data();
+    information.landscapeReport = true;
+    information.mediaAfterNotes = true;
+    const auto path = directory.filePath("fasteners.sofit");
+    check(closure.save(path, &error) && restored.load(path, &error)
+          && restored.productInformation() == information, "Save and reopen embedded photo, sketch and report settings: " + error);
+    const auto grade = gradedPattern(restored, "M");
+    int counts[2]{};
+    for (const auto& line : grade.entities()) {
+        if (line.dxfLayer != QStringLiteral("SOFIT_SYMBOL"))
+            continue;
+        check(line.piece >= 0 && line.piece <= 1 && (near(QLineF(line.a, line.b).length(), 45)
+              || near(QLineF(line.a, line.b).length(), 12)), "Paired fasteners use shared lengths in the graded size");
+        ++counts[line.piece];
+    }
+    check(counts[0] == 8 && counts[1] == 8, "Each panel receives two closed strips after reopening");
+    const auto pdf = directory.filePath("product.pdf");
+    check(exportProductInformationPdf(pdf, restored, error) && readFile(pdf).contains("/Subtype /Image"),
+          "Export the embedded artwork in the tech pack");
+
+    const QVector<Entity> lines{{Shape::Line, {0, 0}, {100, 0}}, {Shape::Line, {130, 0}, {60, 0}},
+                               {Shape::Line, {100, 0}, {100, 10}}, {Shape::Line, {40, 2}, {70, 2}}};
+    const auto overlaps = overlappingLineSpans(lines, {true, true, true, true});
+    check(overlaps.size() == 1 && overlaps.front() == QLineF(60, 0, 100, 0),
+          "Report the overlap only, skipping point contacts and parallel lines");
+    check(overlappingLineSpans(lines, {true, false, true, true}).isEmpty(), "Ignore a hidden overlapping edge");
+}
+
 int main(int argc, char** argv) {
     QGuiApplication app(argc, argv);
+    checkDesignerTools();
     checkModeling();
     checkContourHistory();
     checkCurvedReliefAndHandles();

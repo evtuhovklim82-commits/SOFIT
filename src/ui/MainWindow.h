@@ -14,6 +14,8 @@
 namespace opc { enum class ContourOperation; }
 
 class PatternView;
+class QComboBox;
+class QGraphicsView;
 class QTreeWidget;
 class QDockWidget;
 class QLabel;
@@ -62,11 +64,14 @@ private:
     void joinSelectedEdges();
     void alignSelectedCurve();
     void shapeSilhouette();
-    void rotateConstruction();
+    void rotateConstruction(bool repeat = false);
+    void editDraftCurvature();
+    void addFastenerStrips();
     void showModelingHistory();
     void editSeamLink(qsizetype index);
     void editModelingStep(qsizetype index);
     void refreshModelingHistory();
+    void refreshConstructionPreview();
     void setModelingError(const QString& error);
     void diagnoseGradedPieces(const QVector<QAction*>& productionActions = {});
     void drapePiece();
@@ -107,6 +112,8 @@ private:
     QTreeWidget* objects_;
     QLabel* selectionProperties_;
     QDockWidget* modelingDock_ = nullptr;
+    QComboBox* modelingSize_ = nullptr;
+    QGraphicsView* modelingPreview_ = nullptr;
     QTreeWidget* modelingTree_ = nullptr;
     QLabel* modelingError_ = nullptr;
     QPushButton* removeModelingStep_ = nullptr;

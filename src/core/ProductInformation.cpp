@@ -3,6 +3,10 @@
 #include "Production.h"
 
 #include <QCoreApplication>
+#include <QBuffer>
+#include <QFile>
+#include <QImageReader>
+#include <QTextImageFormat>
 #include <QPageSize>
 #include <QPdfWriter>
 #include <QSaveFile>
@@ -12,6 +16,53 @@
 #include <algorithm>
 
 namespace opc {
+
+namespace {
+constexpr int maximumImageSide = 1200;
+constexpr int maximumImageBytes = 6 * 1024 * 1024;
+}
+
+bool validProductImage(const QByteArray& png) {
+    if (png.isEmpty())
+        return true;
+    if (png.size() > maximumImageBytes || !png.startsWith(QByteArray::fromHex("89504e470d0a1a0a")))
+        return false;
+    QBuffer buffer;
+    buffer.setData(png);
+    if (!buffer.open(QIODevice::ReadOnly))
+        return false;
+    QImageReader reader(&buffer, "png");
+    const auto size = reader.size();
+    return !size.isEmpty() && size.width() <= maximumImageSide && size.height() <= maximumImageSide
+        && !reader.read().isNull();
+}
+
+QByteArray loadProductImage(const QString& path, QString& error) {
+    const auto fail = [&]() -> QByteArray {
+        error = QCoreApplication::translate("ProductInformation", "Choose a PNG or JPEG image up to 24 MiB and 25 megapixels.");
+        return {};
+    };
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly) || file.size() > 24 * 1024 * 1024)
+        return fail();
+    QImageReader reader(&file);
+    if (reader.format() != "png" && reader.format() != "jpeg")
+        return fail();
+    const auto size = reader.size();
+    if (size.isEmpty() || qint64(size.width()) * size.height() > 25'000'000)
+        return fail();
+    if (size.width() > maximumImageSide || size.height() > maximumImageSide)
+        reader.setScaledSize(size.scaled(maximumImageSide, maximumImageSide, Qt::KeepAspectRatio));
+    reader.setAutoTransform(true);
+    const auto image = reader.read();
+    QByteArray png;
+    QBuffer buffer(&png);
+    if (image.isNull() || !buffer.open(QIODevice::WriteOnly)
+        || !image.convertToFormat(QImage::Format_ARGB32).save(&buffer, "PNG") || png.size() > maximumImageBytes)
+        return fail();
+    error.clear();
+    return png;
+}
 
 std::optional<double> finishedMeasurementMm(const PatternDocument& graded, const FinishedMeasurement& measurement) {
     const auto& entities = graded.entities();
@@ -41,11 +92,35 @@ bool exportProductInformationPdf(const QString& path, const PatternDocument& doc
             cursor.insertText(label + QStringLiteral(" — ") + value);
         }
     };
+    const auto media = [&] {
+        const auto addImage = [&](const QByteArray& bytes, const QString& label, const QString& id) {
+            if (bytes.isEmpty())
+                return;
+            const auto image = QImage::fromData(bytes, "PNG");
+            if (image.isNull())
+                return;
+            section(label);
+            cursor.insertBlock(QTextBlockFormat(), QTextCharFormat());
+            report.addResource(QTextDocument::ImageResource, QUrl(id), image);
+            const auto size = image.size().scaled(480, 350, Qt::KeepAspectRatio);
+            QTextImageFormat format;
+            format.setName(id);
+            format.setWidth(size.width());
+            format.setHeight(size.height());
+            cursor.insertImage(format);
+        };
+        addImage(info.photoPng, QCoreApplication::translate("ProductInformation", "Product photo"), QStringLiteral("photo.png"));
+        addImage(info.sketchPng, QCoreApplication::translate("ProductInformation", "Technical sketch"), QStringLiteral("sketch.png"));
+    };
+    if (!info.mediaAfterNotes)
+        media();
     field(QCoreApplication::translate("ProductInformation", "Style code"), info.styleCode);
     field(QCoreApplication::translate("ProductInformation", "Title"), info.title);
     field(QCoreApplication::translate("ProductInformation", "Revision"), info.revision);
     field(QCoreApplication::translate("ProductInformation", "Material"), info.material);
     field(QCoreApplication::translate("ProductInformation", "Notes"), info.notes);
+    if (info.mediaAfterNotes)
+        media();
 
     const auto textSection = [&](const QString& label, const QString& text) {
         if (text.trimmed().isEmpty())
@@ -172,6 +247,8 @@ bool exportProductInformationPdf(const QString& path, const PatternDocument& doc
     {
         QPdfWriter writer(&output);
         writer.setPageSize(QPageSize(QPageSize::A4));
+        if (info.landscapeReport)
+            writer.setPageOrientation(QPageLayout::Landscape);
         writer.setResolution(96);
         writer.setTitle(info.reportTitle.isEmpty() && !info.title.isEmpty() ? info.title : reportTitle);
         report.print(&writer);

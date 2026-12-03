@@ -184,6 +184,8 @@ struct AutomaticFabricLayout {
     std::optional<double> optimizedLengthMm;
 };
 
-AutomaticFabricLayout arrangeFabric(const PatternDocument& document, const ProductionData& data);
+enum class FabricSearch { Standard, Extended };
+AutomaticFabricLayout arrangeFabric(const PatternDocument& document, const ProductionData& data,
+                                    FabricSearch search = FabricSearch::Standard);
 
 }

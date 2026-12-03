@@ -3246,6 +3246,94 @@ Notches require closed pieces with valid cut outlines.</source>
             <source>Highlight Coincident Objects</source>
             <translation>Подсветить совпадающие объекты</translation>
         </message>
+        <message>
+            <source>Repeat Construction Rotation…</source>
+            <translation>Повторить поворот построения…</translation>
+        </message>
+        <message>
+            <source>Set Formula Edge Curvature…</source>
+            <translation>Задать кривизну формульной кромки…</translation>
+        </message>
+        <message>
+            <source>Set Formula Edge Curvature</source>
+            <translation>Кривизна формульной кромки</translation>
+        </message>
+        <message>
+            <source>Select one original formula edge.</source>
+            <translation>Выберите одну исходную формульную кромку.</translation>
+        </message>
+        <message>
+            <source>Signed rise at midpoint (mm). Zero makes a straight line.</source>
+            <translation>Стрела прогиба в середине, со знаком (мм). Ноль выпрямляет кромку.</translation>
+        </message>
+        <message>
+            <source>Add Coordinated Fastener Strips…</source>
+            <translation>Добавить парные полосы застёжки…</translation>
+        </message>
+        <message>
+            <source>Add Coordinated Fastener Strips</source>
+            <translation>Парные полосы застёжки</translation>
+        </message>
+        <message>
+            <source>Select two straight formula edges on different pieces.</source>
+            <translation>Выберите две прямые формульные кромки на разных деталях.</translation>
+        </message>
+        <message>
+            <source>The paired strips are centered on their edges. Use original edges before contour or rotation steps.</source>
+            <translation>Парные полосы располагаются по центру своих кромок. Используйте исходные кромки до разрезов и поворотов.</translation>
+        </message>
+        <message>
+            <source>Reverse second edge direction</source>
+            <translation>Развернуть направление второй кромки</translation>
+        </message>
+        <message>
+            <source>Number of matched strips</source>
+            <translation>Число парных полос</translation>
+        </message>
+        <message>
+            <source>Strip length</source>
+            <translation>Длина полосы</translation>
+        </message>
+        <message>
+            <source>Strip width</source>
+            <translation>Ширина полосы</translation>
+        </message>
+        <message>
+            <source>The project has no previous construction rotation.</source>
+            <translation>В проекте ещё нет поворота построения.</translation>
+        </message>
+        <message>
+            <source>Choose image…</source>
+            <translation>Выбрать изображение…</translation>
+        </message>
+        <message>
+            <source>Remove image</source>
+            <translation>Удалить изображение</translation>
+        </message>
+        <message>
+            <source>Images (*.png *.jpg *.jpeg)</source>
+            <translation>Изображения (*.png *.jpg *.jpeg)</translation>
+        </message>
+        <message>
+            <source>Product photo</source>
+            <translation>Фотография изделия</translation>
+        </message>
+        <message>
+            <source>Technical sketch</source>
+            <translation>Технический эскиз</translation>
+        </message>
+        <message>
+            <source>Landscape report</source>
+            <translation>Альбомная ориентация отчёта</translation>
+        </message>
+        <message>
+            <source>Place images after product details</source>
+            <translation>Разместить изображения после сведений об изделии</translation>
+        </message>
+        <message>
+            <source>Construction preview size</source>
+            <translation>Размер для просмотра построения</translation>
+        </message>
     </context>
     <context>
         <name>ModelingHistory</name>
@@ -4397,6 +4485,10 @@ Notches require closed pieces with valid cut outlines.</source>
             <source>The variable cut history is missing panel identifiers</source>
             <translation>В истории разрезов по размерам отсутствуют идентификаторы деталей</translation>
         </message>
+        <message>
+            <source>Invalid product images or report layout</source>
+            <translation>Некорректные изображения изделия или макет отчёта</translation>
+        </message>
     </context>
     <context>
         <name>PatternDxf</name>
@@ -4582,6 +4674,10 @@ Notches require closed pieces with valid cut outlines.</source>
             <source>The pocket bag does not match the opening in size '%1'.</source>
             <translation>Мешковина не сопрягается со входом в карман в размере «%1».</translation>
         </message>
+        <message>
+            <source>These measurements do not produce a usable hood contour.</source>
+            <translation>По этим меркам не удалось построить пригодный контур капюшона.</translation>
+        </message>
     </context>
     <context>
         <name>PatternView</name>
@@ -4715,6 +4811,18 @@ Notches require closed pieces with valid cut outlines.</source>
         <message>
             <source>Could not write the product information PDF</source>
             <translation>Не удалось записать паспорт изделия в PDF</translation>
+        </message>
+        <message>
+            <source>Choose a PNG or JPEG image up to 24 MiB and 25 megapixels.</source>
+            <translation>Выберите изображение PNG или JPEG размером до 24 МиБ и 25 мегапикселей.</translation>
+        </message>
+        <message>
+            <source>Product photo</source>
+            <translation>Фотография изделия</translation>
+        </message>
+        <message>
+            <source>Technical sketch</source>
+            <translation>Технический эскиз</translation>
         </message>
     </context>
     <context>
@@ -5972,6 +6080,10 @@ Layout geometry, copy counts and handed pairs pass the checks.
             <source>Show favorites only</source>
             <translation>Только избранные мерки</translation>
         </message>
+        <message>
+            <source>Extended layout search</source>
+            <translation>Расширенный поиск раскладки</translation>
+        </message>
     </context>
     <context>
         <name>ProjectRecovery</name>
@@ -6517,6 +6629,54 @@ Open this fitting block?</source>
             <source>Could not measure both sleeve cap sections and armholes.</source>
             <translation>Не удалось измерить оба участка оката и обе проймы.</translation>
         </message>
+        <message>
+            <source>Rounded pocket bottom</source>
+            <translation>Скруглённый низ кармана</translation>
+        </message>
+        <message>
+            <source>Square pocket bottom</source>
+            <translation>Прямоугольный низ кармана</translation>
+        </message>
+        <message>
+            <source>Pointed pocket bottom</source>
+            <translation>Заострённый низ кармана</translation>
+        </message>
+        <message>
+            <source>Pocket bottom shape</source>
+            <translation>Форма низа кармана</translation>
+        </message>
+        <message>
+            <source>Corner radius or point depth</source>
+            <translation>Радиус скругления или глубина острия</translation>
+        </message>
+        <message>
+            <source>Rounded-front collar</source>
+            <translation>Воротник с закруглёнными концами</translation>
+        </message>
+        <message>
+            <source>Two-piece hood from measurements</source>
+            <translation>Двухдетальный капюшон по меркам</translation>
+        </message>
+        <message>
+            <source>Measured neckline sewing length</source>
+            <translation>Измеренная длина шва горловины</translation>
+        </message>
+        <message>
+            <source>Hood height</source>
+            <translation>Высота капюшона</translation>
+        </message>
+        <message>
+            <source>Hood depth</source>
+            <translation>Глубина капюшона</translation>
+        </message>
+        <message>
+            <source>Cut two mirrored panels. Each lower sewing edge is half the measured neckline. Check hood fit before cutting.</source>
+            <translation>Выкроите две зеркальные детали. Длина нижнего среза каждой детали по линии шва равна половине измеренной горловины. Проверьте посадку на макете.</translation>
+        </message>
+        <message>
+            <source>Bell sleeve with curved sides</source>
+            <translation>Рукав-колокол с криволинейными боковыми срезами</translation>
+        </message>
     </context>
     <context>
         <name>Workflow</name>
@@ -6633,6 +6793,17 @@ Open this fitting block?</source>
         <message>
             <source>No plottable paths or plot coordinates out of range.</source>
             <translation>Нет контуров для вывода или координаты выходят за допустимые пределы.</translation>
+        </message>
+    </context>
+    <context>
+        <name>DraftTools</name>
+        <message>
+            <source>Select an original formula line or curve with a valid rise for all sizes.</source>
+            <translation>Выберите исходную формульную прямую или кривую и допустимый прогиб для всех размеров.</translation>
+        </message>
+        <message>
+            <source>Choose two original straight formula edges on different pieces. The strips must fit in every size.</source>
+            <translation>Выберите исходные прямые формульные кромки разных деталей. Полосы должны помещаться во всех размерах.</translation>
         </message>
     </context>
 </TS>

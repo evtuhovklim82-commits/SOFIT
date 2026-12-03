@@ -25,6 +25,7 @@ add_library(sofit_core STATIC
     src/core/PieceMarkings.cpp
     src/core/PatternDxf.cpp
     src/core/DxfImport.cpp
+    src/core/DraftTools.cpp
     src/core/GradeRuleExchange.cpp
     src/core/ParametricDraft.cpp
     src/core/PatternTemplates.cpp

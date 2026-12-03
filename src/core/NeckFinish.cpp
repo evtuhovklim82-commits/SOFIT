@@ -87,13 +87,19 @@ void addNeckFinish(ParametricDraft& draft, PatternDocument& document, const Bodi
     };
     section("neck", "0");
     section("outer", "finish_depth");
+    const bool rounded = options.neckFinish == NeckFinish::RoundedCollar;
+    if (rounded) {
+        draft.points.append({"NCRoundedTip", "NCFrontneck.x+finish_depth/2",
+                             "(NCFrontneck.y+NCFrontouter.y)/2"});
+    }
     draft.edges.append({
         {"finish_collar_fold", "NCBackouter", "NCBackneck", {}},
-        {"finish_collar_front_end", "NCFrontneck", "NCFrontouter", {}},
+        {"finish_collar_front_end", "NCFrontneck", "NCFrontouter", rounded ? QStringLiteral("NCRoundedTip") : QString{}},
         {"finish_collar_guide_shoulder", "NCShoulderneck", "NCShoulderouter", {}}
     });
     const auto* name = stand ? "Straight neck stand (center back fold)"
-                     : pointed ? "Pointed collar (center back fold)" : "Flat collar (center back fold)";
+                     : pointed ? "Pointed collar (center back fold)"
+                     : rounded ? "Rounded-front collar (center back fold)" : "Flat collar (center back fold)";
     document.pieces().append({name,
                               0, 2, {}, true, 90});
 }

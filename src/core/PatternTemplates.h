@@ -37,6 +37,11 @@ struct ShirtCuffMeasurements {
 std::optional<PatternDocument> draftShirtCuff(const ShirtCuffMeasurements& input,
                                              QString* error = nullptr);
 
+// Two mirrored hood panels. The lower sewing edge of each panel is half
+// the measured neckline circumference.
+std::optional<PatternDocument> draftTwoPieceHood(double necklineMm, double heightMm, double depthMm,
+                                                QString* error = nullptr);
+
 struct PatchPocketMeasurements {
     double widthMm;
     double heightMm;
@@ -44,8 +49,11 @@ struct PatchPocketMeasurements {
     double turnbackMm;
 };
 
+enum class PatchPocketStyle { Rounded, Square, Pointed };
+
 std::optional<PatternDocument> draftPatchPocket(const PatchPocketMeasurements& input,
-                                               QString* error = nullptr);
+                                               QString* error = nullptr,
+                                               PatchPocketStyle style = PatchPocketStyle::Rounded);
 
 bool addLinkedSeamPocket(PatternDocument& document, qsizetype opening, double depthMm, int notchPairs,
                          QString* error = nullptr);

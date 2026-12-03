@@ -1183,7 +1183,7 @@ QVector<int> minimumMarkerPartition(const QVector<double>& lengths, double table
     return markers;
 }
 
-AutomaticFabricLayout arrangeFabric(const PatternDocument& document, const ProductionData& data) {
+AutomaticFabricLayout arrangeFabric(const PatternDocument& document, const ProductionData& data, FabricSearch search) {
     if (!validShrinkage(data.fabricShrinkagePercent))
         return {{}, FabricLayoutError::InvalidShrinkage};
     if (!(data.fabricWidth > 0) || !std::isfinite(data.fabricWidth))
@@ -1280,7 +1280,8 @@ AutomaticFabricLayout arrangeFabric(const PatternDocument& document, const Produ
     // orders give priority to constrained pieces and try small pieces first.
     constexpr int baselinePasses = 3;
     QVector<QVector<qsizetype>> testedOrders;
-    for (int pass = 0; pass < 6; ++pass) {
+    const int passes = search == FabricSearch::Extended ? 10 : 6;
+    for (int pass = 0; pass < passes; ++pass) {
         if (pass == baselinePasses) {
             if (std::isfinite(bestLength))
                 best.baselineLengthMm = bestLength;
@@ -1297,7 +1298,12 @@ AutomaticFabricLayout arrangeFabric(const PatternDocument& document, const Produ
             case 2: return std::tuple(0, -bounds.width(), index);
             case 3: return std::tuple(int(copy.fold == FoldEdge::None), -bounds.height(), index);
             case 4: return std::tuple(int(!cut.layouts[1].cut.isEmpty()), -cut.area, index);
-            default: return std::tuple(0, cut.area, index);
+            case 5: return std::tuple(0, cut.area, index);
+            case 6: return std::tuple(0, bounds.width(), index);
+            case 7: return std::tuple(0, bounds.height(), index);
+            case 8: return std::tuple(0, -bounds.width() / bounds.height(), index);
+            default: return std::tuple(int(copy.fold == FoldEdge::None),
+                                        -(bounds.width() * bounds.height() - cut.area), index);
             }
         };
         std::ranges::sort(order, {}, priority);

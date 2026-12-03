@@ -30,6 +30,7 @@ constexpr int sizeCutEnvelopeVersion = 22;
 constexpr int gradedMarksEnvelopeVersion = 23;
 constexpr int allowanceProfilesEnvelopeVersion = 24;
 constexpr int projectVersion = 25;
+constexpr int productMediaEnvelopeVersion = 26;
 constexpr qint64 maxProjectBytes = 64 * 1024 * 1024;
 
 bool validNotches(const QVector<double>& notches) {
@@ -499,6 +500,11 @@ bool PatternDocument::save(const QString& path, QString* error) const {
             {"assemblyInstructions", info.assemblyInstructions}, {"includeCuttingQuantities", info.includeCuttingQuantities},
             {"includeSizeMeasurements", info.includeSizeMeasurements}});
     }
+    if (info.usesProductMediaOptions()) {
+        root.insert("productMedia", QJsonObject{{"photo", QString::fromLatin1(info.photoPng.toBase64())},
+            {"sketch", QString::fromLatin1(info.sketchPng.toBase64())},
+            {"landscape", info.landscapeReport}, {"mediaAfterNotes", info.mediaAfterNotes}});
+    }
     if (!info.finishedMeasurements.isEmpty()) {
         QJsonArray measurements;
         for (const auto& row : info.finishedMeasurements)
@@ -524,7 +530,8 @@ bool PatternDocument::save(const QString& path, QString* error) const {
     const bool hasIntervals = std::ranges::any_of(seamLinks_, [](const auto& link) {
         return !link.firstIntervals.isEmpty() || !link.secondIntervals.isEmpty();
     });
-    const int envelopeVersion = hasIntervals ? projectVersion
+    const int envelopeVersion = info.usesProductMediaOptions() ? productMediaEnvelopeVersion
+        : hasIntervals ? projectVersion
         : hasAllowanceProfiles ? allowanceProfilesEnvelopeVersion
         : hasGradedMarks ? gradedMarksEnvelopeVersion
         : !sizeCuts_.isEmpty() ? sizeCutEnvelopeVersion
@@ -585,12 +592,12 @@ bool PatternDocument::load(const QString& path, QString* error) {
     if (!json.isObject())
         return fail(QCoreApplication::translate("PatternDocument", "Project JSON must contain an object"));
     const auto root = json.object();
-    if (root.value("format") == QStringLiteral("SOFIT") && root.value("version").toDouble() > projectVersion)
+    if (root.value("format") == QStringLiteral("SOFIT") && root.value("version").toDouble() > productMediaEnvelopeVersion)
         return fail(QCoreApplication::translate("PatternDocument", "This project requires a newer version of SOFIT"));
     const auto directory = projectDirectory(path);
     const auto envelopeVersion = root.value("version").toDouble();
     if (root.value("format") != QStringLiteral("SOFIT")
-        || (envelopeVersion != projectVersion && envelopeVersion != allowanceProfilesEnvelopeVersion
+        || (envelopeVersion != productMediaEnvelopeVersion && envelopeVersion != projectVersion && envelopeVersion != allowanceProfilesEnvelopeVersion
             && envelopeVersion != gradedMarksEnvelopeVersion
             && envelopeVersion != sizeCutEnvelopeVersion
             && envelopeVersion != libraryEnvelopeVersion && envelopeVersion != bevelEnvelopeVersion
@@ -838,6 +845,25 @@ bool PatternDocument::loadPayload(const QJsonObject& root, bool native, const QD
         info.assemblyInstructions = pack.value("assemblyInstructions").toString();
         info.includeCuttingQuantities = pack.value("includeCuttingQuantities").toBool();
         info.includeSizeMeasurements = pack.value("includeSizeMeasurements").toBool();
+    }
+    if (native && root.contains("productMedia")) {
+        const auto media = root.value("productMedia").toObject();
+        auto& info = loaded.productInformation_;
+        const auto read = [&](const char* key, QByteArray& image) {
+            const auto value = media.value(QLatin1String(key));
+            if (!value.isString() || value.toString().size() > 8 * 1024 * 1024)
+                return false;
+            const auto decoded = QByteArray::fromBase64Encoding(value.toString().toLatin1(), QByteArray::AbortOnBase64DecodingErrors);
+            if (!decoded || !validProductImage(decoded.decoded))
+                return false;
+            image = decoded.decoded;
+            return true;
+        };
+        if (!read("photo", info.photoPng) || !read("sketch", info.sketchPng)
+            || !media.value("landscape").isBool() || !media.value("mediaAfterNotes").isBool())
+            return fail(QCoreApplication::translate("PatternDocument", "Invalid product images or report layout"));
+        info.landscapeReport = media.value("landscape").toBool();
+        info.mediaAfterNotes = media.value("mediaAfterNotes").toBool();
     }
     if (native && root.contains("finishedMeasurements")) {
         const auto measurements = root.value("finishedMeasurements").toArray();

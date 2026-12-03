@@ -1,0 +1,168 @@
+#include "DraftTools.h"
+
+#include "PieceGeometry.h"
+#include "Production.h"
+#include <QCoreApplication>
+#include <algorithm>
+#include <cmath>
+
+namespace opc {
+namespace {
+QString uniquePrefix(const ParametricDraft& draft, const QString& root) {
+    for (int id = 1; ; ++id) {
+        const auto prefix = root + QString::number(id) + u'_';
+        const auto used = [&](const auto& items) {
+            return std::ranges::any_of(items, [&](const auto& item) { return item.name.startsWith(prefix); });
+        };
+        if (!used(draft.points) && !used(draft.edges) && !used(draft.measurements) && !used(draft.parameters))
+            return prefix;
+    }
+}
+
+bool hasManualEndpointGrade(const PatternDocument& document, const Entity& edge) {
+    return std::ranges::any_of(document.production().rules, [&](const auto& rule) {
+        return rule.piece == edge.piece && (rule.point == edge.a || rule.point == edge.b);
+    });
+}
+
+QString number(double value) {
+    return QString::number(value, 'g', 16);
+}
+}
+
+bool setDraftEdgeRise(PatternDocument& document, qsizetype index, double riseMm, QString& error) {
+    const auto fail = [&] {
+        error = QCoreApplication::translate("DraftTools", "Select an original formula line or curve with a valid rise for all sizes.");
+        return false;
+    };
+    if (index < 0 || index >= document.entities().size() || !std::isfinite(riseMm) || std::abs(riseMm) > 10000)
+        return fail();
+    const auto& original = document.entities()[index];
+    if (hasManualEndpointGrade(document, original))
+        return fail();
+    auto draft = document.parametricDraft();
+    auto edge = std::ranges::find(draft.edges, original.draftName, &DraftEdge::name);
+    if (edge == draft.edges.end())
+        return fail();
+    const auto oldControl = edge->control;
+    if (riseMm == 0) {
+        edge->control.clear();
+    } else {
+        const auto prefix = uniquePrefix(draft, QStringLiteral("curve"));
+        const auto a = edge->start;
+        const auto b = edge->end;
+        const auto dx = QStringLiteral("(%1.x-%2.x)").arg(b, a);
+        const auto dy = QStringLiteral("(%1.y-%2.y)").arg(b, a);
+        const auto len = QStringLiteral("positive(sqrt(%1*%1+%2*%2))").arg(dx, dy);
+        const auto amplitude = number(2 * riseMm);
+        const auto x = QStringLiteral("(%1.x+%2.x)/2-(%3)*%4/%5").arg(a, b, amplitude, dy, len);
+        const auto y = QStringLiteral("(%1.y+%2.y)/2+(%3)*%4/%5").arg(a, b, amplitude, dx, len);
+        edge->control = prefix + QStringLiteral("control");
+        draft.points.append({edge->control, x, y});
+    }
+    const auto newControl = edge->control;
+    auto candidate = document;
+    if (!candidate.setParametricDraft(std::move(draft), &error))
+        return false;
+    // Keep an old control point because other formulas or edges may use it.
+    if (!newControl.isEmpty() && newControl != oldControl) {
+        for (qsizetype i = 0; i < candidate.entities().size(); ++i) {
+            auto entity = candidate.entities()[i];
+            if (entity.draftName == newControl) {
+                entity.layer = Layer::Construction;
+                entity.piece = original.piece;
+                candidate.replace(i, entity);
+                break;
+            }
+        }
+    }
+    const auto acceptable = [&](const PatternDocument& before, const PatternDocument& after) {
+        return original.piece < 0 || analyzePiece(before, original.piece).error != ContourError::None
+            || analyzePiece(after, original.piece).error == ContourError::None;
+    };
+    if (!acceptable(document, candidate))
+        return fail();
+    for (const auto& size : document.production().sizes) {
+        if (!acceptable(gradedPattern(document, size.name), gradedPattern(candidate, size.name)))
+            return fail();
+    }
+    document = std::move(candidate);
+    return true;
+}
+
+bool addCoordinatedFasteners(PatternDocument& document, qsizetype first, qsizetype second,
+                            int count, double lengthMm, double widthMm, bool reverseSecond, QString& error) {
+    const auto fail = [&] {
+        error = QCoreApplication::translate("DraftTools", "Choose two original straight formula edges on different pieces. The strips must fit in every size.");
+        return false;
+    };
+    if (first < 0 || second < 0 || first >= document.entities().size() || second >= document.entities().size()
+        || count < 1 || count > 15 || !(lengthMm > 0 && lengthMm <= 10000) || !(widthMm > 0 && widthMm <= 10000))
+        return fail();
+    if (!document.modelingHistory().isEmpty() || !document.sizeCutHistory().isEmpty())
+        return fail();
+    const auto& a = document.entities()[first];
+    const auto& b = document.entities()[second];
+    if (a.piece < 0 || b.piece < 0 || a.piece == b.piece || hasManualEndpointGrade(document, a)
+        || hasManualEndpointGrade(document, b))
+        return fail();
+    auto draft = document.parametricDraft();
+    const auto aEdge = std::ranges::find(draft.edges, a.draftName, &DraftEdge::name);
+    const auto bEdge = std::ranges::find(draft.edges, b.draftName, &DraftEdge::name);
+    if (aEdge == draft.edges.end() || bEdge == draft.edges.end() || !aEdge->control.isEmpty() || !bEdge->control.isEmpty())
+        return fail();
+    const auto firstEdge = *aEdge;
+    const auto secondEdge = *bEdge;
+    const auto prefix = uniquePrefix(draft, QStringLiteral("fastener"));
+    const auto length = prefix + QStringLiteral("length");
+    const auto width = prefix + QStringLiteral("width");
+    draft.measurements.append({length, lengthMm});
+    draft.measurements.append({width, widthMm});
+
+    const auto add = [&](QString side, QString start, QString end) {
+        const auto dx = side + QStringLiteral("dx");
+        const auto dy = side + QStringLiteral("dy");
+        const auto span = side + QStringLiteral("span");
+        const auto gap = side + QStringLiteral("gap");
+        draft.parameters.append({dx, end + QStringLiteral(".x-") + start + QStringLiteral(".x")});
+        draft.parameters.append({dy, end + QStringLiteral(".y-") + start + QStringLiteral(".y")});
+        draft.parameters.append({span, QStringLiteral("positive(sqrt(%1*%1+%2*%2))").arg(dx, dy)});
+        draft.parameters.append({gap, QStringLiteral("positive(%1-%2*positive(%3))/%4").arg(span).arg(count).arg(length).arg(count + 1)});
+        for (int i = 0; i < count; ++i) {
+            const auto part = side + QString::number(i + 1) + u'_';
+            const auto distance = QStringLiteral("(%1*%2+%3*%4)").arg(i + 1).arg(gap).arg(i).arg(length);
+            const auto half = QStringLiteral("positive(%1)/2").arg(width);
+            const QStringList corners{"start_l", "end_l", "end_r", "start_r"};
+            for (int corner = 0; corner < 4; ++corner) {
+                const auto t = corner == 1 || corner == 2 ? QStringLiteral("(%1+%2)").arg(distance, length) : distance;
+                const auto sign = corner < 2 ? QStringLiteral("+") : QStringLiteral("-");
+                const auto x = QStringLiteral("%1.x+(%2*%3%4%5*(-%6))/%7").arg(start, t, dx, sign, half, dy, span);
+                const auto y = QStringLiteral("%1.y+(%2*%3%4%5*%6)/%7").arg(start, t, dy, sign, half, dx, span);
+                draft.points.append({part + corners[corner], x, y});
+                draft.edges.append({part + QStringLiteral("edge%1").arg(corner + 1), part + corners[corner],
+                                    part + corners[(corner + 1) % 4], {}});
+            }
+        }
+    };
+    const auto firstPrefix = prefix + QStringLiteral("a_");
+    const auto secondPrefix = prefix + QStringLiteral("b_");
+    add(firstPrefix, firstEdge.start, firstEdge.end);
+    add(secondPrefix, reverseSecond ? secondEdge.end : secondEdge.start,
+        reverseSecond ? secondEdge.start : secondEdge.end);
+    auto candidate = document;
+    if (!candidate.setParametricDraft(std::move(draft), &error))
+        return false;
+    for (qsizetype i = 0; i < candidate.entities().size(); ++i) {
+        auto entity = candidate.entities()[i];
+        if (!entity.draftName.startsWith(prefix))
+            continue;
+        entity.piece = entity.draftName.startsWith(firstPrefix) ? a.piece : b.piece;
+        entity.layer = Layer::Construction;
+        if (entity.shape == Shape::Line)
+            entity.dxfLayer = QStringLiteral("SOFIT_SYMBOL");
+        candidate.replace(i, entity);
+    }
+    document = std::move(candidate);
+    return true;
+}
+}

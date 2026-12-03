@@ -2196,6 +2196,18 @@ int main(int argc, char** argv) {
     verifyRotation(0, {130, 0});
     action(draftWindow, "Redo Rotate Construction").trigger();
     verifyRotation(90, {0, 130});
+    draftView.selectEntities({2, 3});
+    runDialog<QDialog>(action(draftWindow, "Repeat Construction Rotation…"), [](QDialog& dialog) {
+        auto* angle = dialog.findChild<QDoubleSpinBox*>();
+        check(angle && angle->value() == 90, "Repeat uses the previous rotation angle");
+        dialog.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+    });
+    action(draftWindow, "&Save").trigger();
+    check(loaded.load(draftFile) && loaded.modelingHistory().size() == 2
+          && QLineF(loaded.entities().last().b, QPointF(-130, 0)).length() < 0.001,
+          "Repeat rotation records another transformation and saves its result");
+    action(draftWindow, "Undo Rotate Construction").trigger();
+    verifyRotation(90, {0, 130});
     const auto draftDocks = draftWindow.findChildren<QDockWidget*>();
     const auto historyDock = std::ranges::find_if(draftDocks, [](const QDockWidget* dock) {
         return dock->windowTitle() == "Construction Tree";
@@ -2360,6 +2372,11 @@ int main(int argc, char** argv) {
         return dock->windowTitle() == "Construction Tree";
     });
     check(construction != docks.end(), "Open the construction dock");
+    auto* sizePreview = (*construction)->findChild<QGraphicsView*>("constructionSizePreview");
+    auto* previewSizes = (*construction)->findChild<QComboBox*>("constructionPreviewSize");
+    check(sizePreview && previewSizes && previewSizes->count() >= 1
+          && !sizePreview->scene()->itemsBoundingRect().isEmpty(),
+          "The construction dock displays the projected piece geometry");
     auto* constructionTree = (*construction)->findChild<QTreeWidget*>();
     check(constructionTree && constructionTree->topLevelItem(0)->childCount() == 1
           && constructionTree->topLevelItem(0)->child(0)->childCount() > 0,

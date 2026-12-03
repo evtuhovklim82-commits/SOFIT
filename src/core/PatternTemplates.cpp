@@ -181,7 +181,42 @@ std::optional<PatternDocument> draftShirtCuff(const ShirtCuffMeasurements& input
     return document;
 }
 
-std::optional<PatternDocument> draftPatchPocket(const PatchPocketMeasurements& input, QString* error) {
+std::optional<PatternDocument> draftTwoPieceHood(double necklineMm, double heightMm, double depthMm,
+                                                QString* error) {
+    ParametricDraft draft{
+        {{"hood_neckline", necklineMm}, {"hood_height", heightMm}, {"hood_depth", depthMm}},
+        {{"hood_neck_half", "positive(hood_neckline)/2"}, {"hood_h", "positive(hood_height)"},
+         {"hood_d", "hood_neck_half+positive(hood_depth-hood_neck_half)"}},
+        {{"HoodBackNeck", "0", "hood_h"}, {"HoodFrontNeck", "hood_neck_half", "hood_h"},
+         {"HoodOpeningTop", "hood_d", "0.28*hood_h"}, {"HoodCrown", "0.55*hood_d", "0"},
+         {"HoodBackHead", "0", "0.42*hood_h"}, {"HoodOpeningControl", "hood_d", "0.80*hood_h"},
+         {"HoodCrownFrontControl", "hood_d", "0"}, {"HoodCrownBackControl", "0", "0"}},
+        {{"hood_neck", "HoodBackNeck", "HoodFrontNeck", {}},
+         {"hood_opening", "HoodFrontNeck", "HoodOpeningTop", "HoodOpeningControl"},
+         {"hood_crown_front", "HoodOpeningTop", "HoodCrown", "HoodCrownFrontControl"},
+         {"hood_crown_back", "HoodCrown", "HoodBackHead", "HoodCrownBackControl"},
+         {"hood_center_back", "HoodBackHead", "HoodBackNeck", {}}}
+    };
+    PatternDocument document;
+    if (!document.setParametricDraft(std::move(draft), error))
+        return {};
+    document.pieces().append({"Two-piece hood panel", 10, 2, {}, true, 90});
+    for (qsizetype i = 0; i < document.entities().size(); ++i) {
+        auto entity = document.entities()[i];
+        entity.layer = entity.shape == Shape::Point ? Layer::Construction : Layer::Main;
+        entity.piece = 0;
+        document.replace(i, entity);
+    }
+    const auto geometry = analyzePiece(document, 0);
+    if (geometry.error != ContourError::None || geometry.allowance.isEmpty()) {
+        if (error)
+            *error = QCoreApplication::translate("PatternTemplates", "These measurements do not produce a usable hood contour.");
+        return {};
+    }
+    return document;
+}
+
+std::optional<PatternDocument> draftPatchPocket(const PatchPocketMeasurements& input, QString* error, PatchPocketStyle style) {
     ParametricDraft draft{
         {{"pocket_width", input.widthMm}, {"pocket_height", input.heightMm},
          {"pocket_radius", input.cornerRadiusMm}, {"pocket_turnback", input.turnbackMm}},
@@ -206,10 +241,33 @@ std::optional<PatternDocument> draftPatchPocket(const PatchPocketMeasurements& i
          {"pocket_left", "SideL", "TopL", {}},
          {"pocket_fold", "FoldL", "FoldR", {}}}
     };
+    QString name = QStringLiteral("Rounded patch pocket");
+    if (style != PatchPocketStyle::Rounded) {
+        const bool pointed = style == PatchPocketStyle::Pointed;
+        name = pointed ? QStringLiteral("Pointed patch pocket") : QStringLiteral("Square patch pocket");
+        draft.parameters = {{"half_width", "positive(pocket_width / 2)"}};
+        draft.points = {{"TopL", "-half_width", "-positive(pocket_turnback)"},
+                        {"TopR", "half_width", "TopL.y"},
+                        {"FoldR", "half_width", "0"},
+                        {"FoldL", "-half_width", "0"},
+                        {"BottomR", "half_width", pointed ? "positive(pocket_height-pocket_radius)" : "positive(pocket_height)"},
+                        {"BottomL", "-half_width", "BottomR.y"}};
+        draft.edges = {{"pocket_top", "TopL", "TopR", {}}, {"pocket_right", "TopR", "BottomR", {}}};
+        if (pointed) {
+            draft.parameters.append(DraftParameter{"point_depth", "positive(pocket_radius)"});
+            draft.points.append({"Tip", "0", "BottomR.y+point_depth"});
+            draft.edges.append({"pocket_bottom_right", "BottomR", "Tip", {}});
+            draft.edges.append({"pocket_bottom_left", "Tip", "BottomL", {}});
+        } else {
+            draft.edges.append({"pocket_bottom", "BottomR", "BottomL", {}});
+        }
+        draft.edges.append({"pocket_left", "BottomL", "TopL", {}});
+        draft.edges.append({"pocket_fold", "FoldL", "FoldR", {}});
+    }
     PatternDocument document;
     if (!document.setParametricDraft(std::move(draft), error))
         return std::nullopt;
-    document.pieces().append({"Rounded patch pocket", 8, 1, {}, true, 90});
+    document.pieces().append({name, 8, 1, {}, true, 90});
     for (qsizetype i = 0; i < document.entities().size(); ++i) {
         auto entity = document.entities()[i];
         entity.piece = 0;

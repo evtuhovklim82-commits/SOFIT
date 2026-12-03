@@ -351,6 +351,10 @@ int main(int argc, char** argv) {
     windowMarker.fabricFlaws = {{0, 0, 15, 100}, {80, 0, 20, 100}, {15, 0, 65, 20}, {30, 60, 50, 40}};
     windowMarker.placements = {{0, {}, {}}};
     const auto windowLayout = arrangeFabric(defectWindow, windowMarker);
+    const auto extended = arrangeFabric(defectWindow, windowMarker, FabricSearch::Extended);
+    check(extended.error == FabricLayoutError::None && extended.optimizedLengthMm
+          && windowLayout.optimizedLengthMm && *extended.optimizedLengthMm <= *windowLayout.optimizedLengthMm,
+          "Extended deterministic search retains the best feasible standard result around defects");
     check(windowLayout.error == FabricLayoutError::None && windowLayout.baselineLengthMm
           && windowLayout.optimizedLengthMm && *windowLayout.baselineLengthMm > *windowLayout.optimizedLengthMm
           && windowLayout.placements.front().position == QPointF(30, 20),

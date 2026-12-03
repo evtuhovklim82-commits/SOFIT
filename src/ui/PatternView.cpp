@@ -461,8 +461,14 @@ void PatternView::highlightCoincident(bool enabled) {
     for (auto* item : items_)
         visible.append(item->isVisible());
     QPainterPath highlighted;
-    for (const auto i : opc::coincidentObjects(entities_, visible))
-        highlighted.addPath(opc::entityPath(entities_[i]));
+    for (const auto i : opc::coincidentObjects(entities_, visible)) {
+        if (entities_[i].shape != opc::Shape::Line)
+            highlighted.addPath(opc::entityPath(entities_[i]));
+    }
+    for (const auto& overlap : opc::overlappingLineSpans(entities_, visible)) {
+        highlighted.moveTo(overlap.p1());
+        highlighted.lineTo(overlap.p2());
+    }
     if (!highlighted.isEmpty()) {
         QPen pen(QColor(QStringLiteral("#e6398b")), 2);
         pen.setCosmetic(true);

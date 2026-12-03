@@ -1326,6 +1326,12 @@ std::optional<opc::ProductionData> editFabricLayout(QWidget* parent, const opc::
     automaticControls->addWidget(configuredDxf);
     auto* automatic = new QPushButton(QCoreApplication::translate("ProductionDialogs", "Auto arrange"));
     automaticControls->addWidget(automatic);
+    auto* extendedSearch = new QCheckBox(QCoreApplication::translate("ProductionDialogs", "Extended layout search"));
+    extendedSearch->setChecked(QSettings().value(QStringLiteral("marker/extendedSearch"), false).toBool());
+    automaticControls->addWidget(extendedSearch);
+    QObject::connect(extendedSearch, &QCheckBox::toggled, &dialog, [](bool enabled) {
+        QSettings().setValue(QStringLiteral("marker/extendedSearch"), enabled);
+    });
     auto* halfTurns = new QCheckBox(QCoreApplication::translate("ProductionDialogs", "Allow 180° turns in automatic layout"));
     halfTurns->setChecked(data.allowHalfTurns);
     automaticControls->addWidget(halfTurns);
@@ -1866,7 +1872,8 @@ std::optional<opc::ProductionData> editFabricLayout(QWidget* parent, const opc::
     QObject::connect(automatic, &QPushButton::clicked, &dialog, [&] {
         QElapsedTimer timer;
         timer.start();
-        auto result = opc::arrangeFabric(document, data);
+        auto result = opc::arrangeFabric(document, data, extendedSearch->isChecked()
+            ? opc::FabricSearch::Extended : opc::FabricSearch::Standard);
         const auto elapsed = timer.elapsed();
         QString error;
         switch (result.error) {

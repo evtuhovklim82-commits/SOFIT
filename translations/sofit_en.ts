@@ -3246,6 +3246,94 @@ Notches require closed pieces with valid cut outlines.</translation>
             <source>Highlight Coincident Objects</source>
             <translation>Highlight Coincident Objects</translation>
         </message>
+        <message>
+            <source>Repeat Construction Rotation…</source>
+            <translation>Repeat Construction Rotation…</translation>
+        </message>
+        <message>
+            <source>Set Formula Edge Curvature…</source>
+            <translation>Set Formula Edge Curvature…</translation>
+        </message>
+        <message>
+            <source>Set Formula Edge Curvature</source>
+            <translation>Set Formula Edge Curvature</translation>
+        </message>
+        <message>
+            <source>Select one original formula edge.</source>
+            <translation>Select one original formula edge.</translation>
+        </message>
+        <message>
+            <source>Signed rise at midpoint (mm). Zero makes a straight line.</source>
+            <translation>Signed rise at midpoint (mm). Zero makes a straight line.</translation>
+        </message>
+        <message>
+            <source>Add Coordinated Fastener Strips…</source>
+            <translation>Add Coordinated Fastener Strips…</translation>
+        </message>
+        <message>
+            <source>Add Coordinated Fastener Strips</source>
+            <translation>Add Coordinated Fastener Strips</translation>
+        </message>
+        <message>
+            <source>Select two straight formula edges on different pieces.</source>
+            <translation>Select two straight formula edges on different pieces.</translation>
+        </message>
+        <message>
+            <source>The paired strips are centered on their edges. Use original edges before contour or rotation steps.</source>
+            <translation>The paired strips are centered on their edges. Use original edges before contour or rotation steps.</translation>
+        </message>
+        <message>
+            <source>Reverse second edge direction</source>
+            <translation>Reverse second edge direction</translation>
+        </message>
+        <message>
+            <source>Number of matched strips</source>
+            <translation>Number of matched strips</translation>
+        </message>
+        <message>
+            <source>Strip length</source>
+            <translation>Strip length</translation>
+        </message>
+        <message>
+            <source>Strip width</source>
+            <translation>Strip width</translation>
+        </message>
+        <message>
+            <source>The project has no previous construction rotation.</source>
+            <translation>The project has no previous construction rotation.</translation>
+        </message>
+        <message>
+            <source>Choose image…</source>
+            <translation>Choose image…</translation>
+        </message>
+        <message>
+            <source>Remove image</source>
+            <translation>Remove image</translation>
+        </message>
+        <message>
+            <source>Images (*.png *.jpg *.jpeg)</source>
+            <translation>Images (*.png *.jpg *.jpeg)</translation>
+        </message>
+        <message>
+            <source>Product photo</source>
+            <translation>Product photo</translation>
+        </message>
+        <message>
+            <source>Technical sketch</source>
+            <translation>Technical sketch</translation>
+        </message>
+        <message>
+            <source>Landscape report</source>
+            <translation>Landscape report</translation>
+        </message>
+        <message>
+            <source>Place images after product details</source>
+            <translation>Place images after product details</translation>
+        </message>
+        <message>
+            <source>Construction preview size</source>
+            <translation>Construction preview size</translation>
+        </message>
     </context>
     <context>
         <name>ModelingHistory</name>
@@ -4397,6 +4485,10 @@ Notches require closed pieces with valid cut outlines.</translation>
             <source>The variable cut history is missing panel identifiers</source>
             <translation>The variable cut history is missing panel identifiers</translation>
         </message>
+        <message>
+            <source>Invalid product images or report layout</source>
+            <translation>Invalid product images or report layout</translation>
+        </message>
     </context>
     <context>
         <name>PatternDxf</name>
@@ -4582,6 +4674,10 @@ Notches require closed pieces with valid cut outlines.</translation>
             <source>The pocket bag does not match the opening in size '%1'.</source>
             <translation>The pocket bag does not match the opening in size '%1'.</translation>
         </message>
+        <message>
+            <source>These measurements do not produce a usable hood contour.</source>
+            <translation>These measurements do not produce a usable hood contour.</translation>
+        </message>
     </context>
     <context>
         <name>PatternView</name>
@@ -4715,6 +4811,18 @@ Notches require closed pieces with valid cut outlines.</translation>
         <message>
             <source>Could not write the product information PDF</source>
             <translation>Could not write the product information PDF</translation>
+        </message>
+        <message>
+            <source>Choose a PNG or JPEG image up to 24 MiB and 25 megapixels.</source>
+            <translation>Choose a PNG or JPEG image up to 24 MiB and 25 megapixels.</translation>
+        </message>
+        <message>
+            <source>Product photo</source>
+            <translation>Product photo</translation>
+        </message>
+        <message>
+            <source>Technical sketch</source>
+            <translation>Technical sketch</translation>
         </message>
     </context>
     <context>
@@ -5972,6 +6080,10 @@ Layout geometry, copy counts and handed pairs pass the checks.
             <source>Show favorites only</source>
             <translation>Show favorites only</translation>
         </message>
+        <message>
+            <source>Extended layout search</source>
+            <translation>Extended layout search</translation>
+        </message>
     </context>
     <context>
         <name>ProjectRecovery</name>
@@ -6517,6 +6629,54 @@ Open this fitting block?</translation>
             <source>Could not measure both sleeve cap sections and armholes.</source>
             <translation>Could not measure both sleeve cap sections and armholes.</translation>
         </message>
+        <message>
+            <source>Rounded pocket bottom</source>
+            <translation>Rounded pocket bottom</translation>
+        </message>
+        <message>
+            <source>Square pocket bottom</source>
+            <translation>Square pocket bottom</translation>
+        </message>
+        <message>
+            <source>Pointed pocket bottom</source>
+            <translation>Pointed pocket bottom</translation>
+        </message>
+        <message>
+            <source>Pocket bottom shape</source>
+            <translation>Pocket bottom shape</translation>
+        </message>
+        <message>
+            <source>Corner radius or point depth</source>
+            <translation>Corner radius or point depth</translation>
+        </message>
+        <message>
+            <source>Rounded-front collar</source>
+            <translation>Rounded-front collar</translation>
+        </message>
+        <message>
+            <source>Two-piece hood from measurements</source>
+            <translation>Two-piece hood from measurements</translation>
+        </message>
+        <message>
+            <source>Measured neckline sewing length</source>
+            <translation>Measured neckline sewing length</translation>
+        </message>
+        <message>
+            <source>Hood height</source>
+            <translation>Hood height</translation>
+        </message>
+        <message>
+            <source>Hood depth</source>
+            <translation>Hood depth</translation>
+        </message>
+        <message>
+            <source>Cut two mirrored panels. Each lower sewing edge is half the measured neckline. Check hood fit before cutting.</source>
+            <translation>Cut two mirrored panels. Each lower sewing edge is half the measured neckline. Check hood fit before cutting.</translation>
+        </message>
+        <message>
+            <source>Bell sleeve with curved sides</source>
+            <translation>Bell sleeve with curved sides</translation>
+        </message>
     </context>
     <context>
         <name>Workflow</name>
@@ -6633,6 +6793,17 @@ Open this fitting block?</translation>
         <message>
             <source>No plottable paths or plot coordinates out of range.</source>
             <translation>No plottable paths or plot coordinates out of range.</translation>
+        </message>
+    </context>
+    <context>
+        <name>DraftTools</name>
+        <message>
+            <source>Select an original formula line or curve with a valid rise for all sizes.</source>
+            <translation>Select an original formula line or curve with a valid rise for all sizes.</translation>
+        </message>
+        <message>
+            <source>Choose two original straight formula edges on different pieces. The strips must fit in every size.</source>
+            <translation>Choose two original straight formula edges on different pieces. The strips must fit in every size.</translation>
         </message>
     </context>
 </TS>
