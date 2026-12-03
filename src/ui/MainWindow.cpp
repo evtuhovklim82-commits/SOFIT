@@ -1,3 +1,5 @@
+#include "PatternPlot.h"
+#include "InterfacePalette.h"
 #include "MainWindow.h"
 #include "DialogLayout.h"
 #include "Language.h"
@@ -419,6 +421,7 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
     file->addAction(tr("Import DXF + RUL…"), this, &MainWindow::importDxfWithRules);
     file->addAction(tr("Export DXF + RUL…"), this, &MainWindow::exportDxfWithRules);
     file->addAction(tr("Inspect RUL Grade Rules…"), this, &MainWindow::inspectGradeRules);
+    file->addAction(tr("Export HP-GL Plot…"), this, &MainWindow::exportPlot);
     file->addAction(tr("Export &PDF for Printing…"), this, &MainWindow::exportPdf);
 
     auto* product = menuBar()->addMenu(tr("P&roduct"));
@@ -1447,6 +1450,21 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
         editEdgeAllowance(selectedObjects(), this);
     });
     seams->addAction(tr("Clear Automatic Notches on Selected Edges"), this, &MainWindow::clearEdgeNotches);
+    const QSettings displaySettings;
+    overlayLocked_ = displaySettings.value(QStringLiteral("grading/overlayLocked"), false).toBool();
+    const auto lockedSizes = displaySettings.value(QStringLiteral("grading/lockedSizes")).toStringList();
+    if (overlayLocked_)
+        overlaySizes_ = QSet<QString>(lockedSizes.cbegin(), lockedSizes.cend());
+    auto* lockOverlays = grading->addAction(tr("Lock Displayed Sizes"));
+    lockOverlays->setObjectName(QStringLiteral("lockDisplayedSizes"));
+    lockOverlays->setCheckable(true);
+    lockOverlays->setChecked(overlayLocked_);
+    connect(lockOverlays, &QAction::toggled, this, [this](bool locked) {
+        overlayLocked_ = locked;
+        QSettings settings;
+        settings.setValue(QStringLiteral("grading/overlayLocked"), locked);
+        settings.setValue(QStringLiteral("grading/lockedSizes"), QStringList(overlaySizes_.values()));
+    });
     auto* overlay = grading->addMenu(tr("Size Overlays"));
     connect(overlay, &QMenu::aboutToShow, this, [this, overlay] {
         overlay->clear();
@@ -1460,6 +1478,7 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
             auto* action = overlay->addAction(QIcon(swatch), name);
             action->setCheckable(true);
             action->setChecked(overlaySizes_.contains(name));
+            action->setEnabled(!overlayLocked_);
             connect(action, &QAction::toggled, this, [this, name](bool visible) {
                 if (visible)
                     overlaySizes_.insert(name);
@@ -1477,6 +1496,10 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
 
     auto* viewMenu = menuBar()->addMenu(tr("&View"));
     viewMenu->addAction(dock->toggleViewAction());
+    auto* coincidences = viewMenu->addAction(tr("Highlight Coincident Objects"));
+    coincidences->setObjectName(QStringLiteral("highlightCoincidentObjects"));
+    coincidences->setCheckable(true);
+    connect(coincidences, &QAction::toggled, view_, &PatternView::highlightCoincident);
     auto* layers = viewMenu->addMenu(tr("Layers"));
     const std::array layerNames{tr("Main Lines"), tr("Construction Lines"), tr("Seam Allowances")};
     for (int index = 0; index < static_cast<int>(layerNames.size()); ++index) {
@@ -1583,6 +1606,59 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
         action->setChecked(language::current() == QString::fromLatin1(code));
         connect(action, &QAction::triggered, this, [code] { language::select(QString::fromLatin1(code)); });
     }
+    auto* brightness = settingsMenu->addMenu(tr("Interface Brightness"));
+    auto* brightnessLevels = new QActionGroup(this);
+    const QStringList tones{tr("Light"), tr("Pale Gray"), tr("Slate"), tr("Dark"), tr("Black")};
+    for (int level = 0; level < tones.size(); ++level) {
+        auto* action = brightness->addAction(tones[level]);
+        action->setObjectName(QStringLiteral("brightness-%1").arg(level));
+        action->setCheckable(true);
+        brightnessLevels->addAction(action);
+        action->setChecked(interfaceBrightness() == level);
+        connect(action, &QAction::triggered, this, [this, level] {
+            QSettings().setValue(QStringLiteral("interface/brightness"), level);
+            applyInterfaceBrightness(level);
+            view_->applyCanvasPalette();
+        });
+    }
+    viewMenu->addAction(tr("Save Workspace…"), this, [this] {
+        bool ok = false;
+        const auto title = tr("Save Workspace");
+        const auto name = QInputDialog::getText(this, title, tr("Workspace name"), QLineEdit::Normal, {}, &ok).trimmed();
+        if (!ok || name.isEmpty())
+            return;
+        QSettings settings;
+        auto profiles = settings.value(QStringLiteral("workspace/profiles")).toMap();
+        if (profiles.contains(name) && QMessageBox::question(this, title, tr("Replace workspace %1?").arg(name))
+            != QMessageBox::Yes)
+            return;
+        const QVariantMap layout{{QStringLiteral("geometry"), saveGeometry()},
+                                 {QStringLiteral("state"), saveState(1)},
+                                 {QStringLiteral("tree"), modelingDock_ && !modelingDock_->isHidden()}};
+        profiles.insert(name, layout);
+        settings.setValue(QStringLiteral("workspace/profiles"), profiles);
+    });
+    viewMenu->addAction(tr("Load Workspace…"), this, [this] {
+        const auto profiles = QSettings().value(QStringLiteral("workspace/profiles")).toMap();
+        const auto title = tr("Load Workspace");
+        if (profiles.isEmpty()) {
+            QMessageBox::information(this, title, tr("No saved workspaces."));
+            return;
+        }
+        bool ok = false;
+        const auto name = QInputDialog::getItem(this, title, tr("Workspace name"), profiles.keys(), 0, false, &ok);
+        if (!ok)
+            return;
+        const auto layout = profiles.value(name).toMap();
+        if (layout.value(QStringLiteral("tree")).toBool() && !modelingDock_)
+            showModelingHistory();
+        restoreGeometry(layout.value(QStringLiteral("geometry")).toByteArray());
+        restoreState(layout.value(QStringLiteral("state")).toByteArray(), 1);
+        if (modelingDock_)
+            modelingDock_->setVisible(layout.value(QStringLiteral("tree")).toBool());
+        if (const auto* display = screen())
+            resize(size().boundedTo(display->availableGeometry().size() - QSize(16, 48)));
+    });
     const auto defaultWorkspace = saveState(1);
     viewMenu->addAction(tr("Reset Panel Layout"), this, [this, defaultWorkspace] {
         restoreState(defaultWorkspace, 1);
@@ -1740,6 +1816,8 @@ void MainWindow::refreshPieceDisplay() {
         }
     }
     view_->applyLayers(doc_, allowances, markings);
+    if (const auto* action = findChild<QAction*>(QStringLiteral("highlightCoincidentObjects")))
+        view_->highlightCoincident(action->isChecked());
 
     QVector<QPair<QPainterPath, QColor>> overlays;
     const auto addOverlay = [&](const QString& size, QColor color, bool cutPiecesOnly) {
@@ -4207,7 +4285,8 @@ void MainWindow::replaceDocument(opc::PatternDocument document, const QString& p
     clearRecovery();
     recovered_ = false;
     autosavePending_ = false;
-    overlaySizes_.clear();
+    if (!overlayLocked_)
+        overlaySizes_.clear();
     undo_.clear();
     setWindowModified(false);
     doc_ = std::move(document);
@@ -4585,6 +4664,69 @@ void MainWindow::exportDxf(DxfExport format) {
         QMessageBox::warning(this, tr("Export failed"), error);
     else
         statusBar()->showMessage(tr("DXF exported"), 3000);
+}
+
+void MainWindow::exportPlot() {
+    const auto title = tr("Export HP-GL Plot");
+    QString size;
+    if (!doc_.production().sizes.isEmpty()) {
+        QStringList labels{tr("Base pattern")};
+        for (const auto& row : doc_.production().sizes)
+            labels.append(row.name);
+        QInputDialog picker(this);
+        picker.setWindowTitle(title);
+        picker.setLabelText(tr("Size"));
+        picker.setComboBoxItems(labels);
+        if (execFittedDialog(picker) != QDialog::Accepted)
+            return;
+        const auto* combo = picker.findChild<QComboBox*>();
+        const int chosen = combo ? combo->currentIndex() : labels.indexOf(picker.textValue());
+        if (chosen > 0)
+            size = doc_.production().sizes[chosen - 1].name;
+    }
+    auto path = QFileDialog::getSaveFileName(this, title, {}, tr("HP-GL plot (*.plt)"));
+    if (path.isEmpty())
+        return;
+    if (!path.endsWith(QStringLiteral(".plt"), Qt::CaseInsensitive)) {
+        path += QStringLiteral(".plt");
+        if (QFileInfo::exists(path) && QMessageBox::question(this, title, tr("Replace the existing file %1?")
+                .arg(QFileInfo(path).fileName())) != QMessageBox::Yes)
+            return;
+    }
+    QVector<bool> visibility;
+    QVector<opc::PieceGeometry> geometry;
+    const auto pattern = exportPattern(size, visibility, geometry);
+    QVector<QPainterPath> strokes;
+    QVector<bool> visiblePieces(geometry.size(), false);
+    for (qsizetype i = 0; i < pattern.entities().size(); ++i) {
+        const auto& entity = pattern.entities()[i];
+        if (!visibility[i] || !pattern.layerVisible(entity.layer) || entity.shape == opc::Shape::Point)
+            continue;
+        strokes.append(opc::entityPath(entity));
+        if (entity.piece >= 0 && entity.layer == opc::Layer::Main)
+            visiblePieces[entity.piece] = true;
+    }
+    const bool allowances = pattern.layerVisible(opc::Layer::Allowance);
+    for (qsizetype i = 0; i < geometry.size(); ++i) {
+        if (!visiblePieces[i])
+            continue;
+        if (allowances && !geometry[i].allowance.isEmpty()) {
+            QPainterPath outline;
+            outline.addPolygon(geometry[i].allowance);
+            outline.closeSubpath();
+            strokes.append(std::move(outline));
+        }
+        const auto marks = opc::buildPieceMarkings(pattern.pieces()[i], geometry[i], allowances);
+        strokes += marks.anchoredSymbols;
+        strokes.append(marks.notches);
+        strokes.append(marks.grainline);
+        strokes.append(marks.labelPath());
+    }
+    QString error;
+    if (!opc::exportPlotFile(path, strokes, error))
+        QMessageBox::warning(this, title, error);
+    else
+        statusBar()->showMessage(tr("Plot file exported"), 3000);
 }
 
 void MainWindow::exportPdf() {

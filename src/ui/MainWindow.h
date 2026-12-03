@@ -79,6 +79,7 @@ private:
     void moveEntity(qsizetype index, const QPointF& offset);
     void exportSvg();
     void exportPdf();
+    void exportPlot();
     void importDxf();
     enum class DxfExport { Standard, Astm, Aama };
     void exportDxf(DxfExport format = DxfExport::Standard);
@@ -120,4 +121,5 @@ private:
     std::array<QAction*, 3> layerActions_{};
     QVector<opc::PieceGeometry> pieces_;
     QSet<QString> overlaySizes_;
+    bool overlayLocked_ = false;
 };

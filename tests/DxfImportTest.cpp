@@ -1,3 +1,4 @@
+#include "PatternPlot.h"
 #include "DxfImport.h"
 #include "GradeRuleExchange.h"
 #include "PatternDxf.h"
@@ -95,6 +96,20 @@ int main(int argc, char** argv) {
         check(qAbs(restored.pieces()[0].allowanceMm - 10) < 1e-8
               && opc::analyzePiece(restored, 0).bounds == QRectF(0, 0, 100, 80),
               "Restore an editable uniform allowance only when the contours match");
+    }
+    {
+        QPainterPath strokes;
+        strokes.moveTo(-20, 10);
+        strokes.lineTo(80, 10);
+        strokes.moveTo(-20, 30);
+        strokes.lineTo(80, 30);
+        const auto output = rulesDirectory.filePath("plot.plt");
+        check(opc::exportPlotFile(output, {strokes}, ruleError), "Export absolute HP-GL strokes");
+        QFile plot(output);
+        check(plot.open(QIODevice::ReadOnly), "Read HP-GL");
+        check(plot.readAll() == "IN;PA;SP1;\nPU0,800;PD4000,800;PU;\nPU0,0;PD4000,0;PU;\nSP0;\n",
+              "Draw 100 mm as 4000 plotter units, flip Y and lift between strokes");
+        check(!opc::exportPlotFile(output, {}, ruleError), "Reject empty plot without replacing the file");
     }
     QString error;
     auto drawing = opc::readDxf(fixtures + "/exchange-inches.dxf", error);

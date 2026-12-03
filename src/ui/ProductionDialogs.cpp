@@ -228,6 +228,47 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
             addMeasurement(size.name, map.key(), number(map.value()),
                            map == size.measurements.cbegin() ? size.source : QString{});
     }
+    auto favoriteList = QSettings().value(QStringLiteral("grading/favoriteMeasurements")).toStringList();
+    auto* favoriteControls = new QHBoxLayout;
+    auto* toggleFavorite = new QPushButton(QCoreApplication::translate("ProductionDialogs", "Toggle selected measurement favorite"));
+    auto* favoritesOnly = new QCheckBox(QCoreApplication::translate("ProductionDialogs", "Show favorites only"));
+    favoritesOnly->setObjectName(QStringLiteral("favoriteMeasurementsOnly"));
+    favoriteControls->addWidget(toggleFavorite);
+    favoriteControls->addWidget(favoritesOnly);
+    favoriteControls->addStretch();
+    sizesLayout->addLayout(favoriteControls);
+    const auto refreshFavorites = [sizes, favoritesOnly, &favoriteList] {
+        const QSignalBlocker blocker(sizes);
+        for (int row = 0; row < sizes->rowCount(); ++row) {
+            auto* item = sizes->item(row, 1);
+            const auto name = item ? item->text().trimmed() : QString{};
+            const bool favorite = favoriteList.contains(name);
+            sizes->setRowHidden(row, favoritesOnly->isChecked() && !favorite && !name.isEmpty());
+            if (item) {
+                auto font = item->font();
+                font.setBold(favorite);
+                item->setFont(font);
+            }
+        }
+    };
+    QObject::connect(toggleFavorite, &QPushButton::clicked, &dialog, [=, &favoriteList] {
+        const auto* item = sizes->item(sizes->currentRow(), 1);
+        const auto name = item ? item->text().trimmed() : QString{};
+        if (name.isEmpty())
+            return;
+        if (favoriteList.contains(name))
+            favoriteList.removeAll(name);
+        else
+            favoriteList.append(name);
+        QSettings().setValue(QStringLiteral("grading/favoriteMeasurements"), favoriteList);
+        refreshFavorites();
+    });
+    QObject::connect(favoritesOnly, &QCheckBox::toggled, &dialog, refreshFavorites);
+    QObject::connect(sizes, &QTableWidget::cellChanged, &dialog, [=](int, int column) {
+        if (column == 1)
+            refreshFavorites();
+    });
+    refreshFavorites();
     auto* addSize = new QPushButton(QCoreApplication::translate("ProductionDialogs", "Add measurement row"));
     auto* measurementButtons = tableButtons(sizesLayout, sizes);
     measurementButtons->insertWidget(0, addSize);
@@ -1281,6 +1322,8 @@ std::optional<opc::ProductionData> editFabricLayout(QWidget* parent, const opc::
 
     auto* automaticControls = new QHBoxLayout;
     layout->addLayout(automaticControls);
+    auto* configuredDxf = new QPushButton(QCoreApplication::translate("ProductionDialogs", "Export configured Cut DXF…"));
+    automaticControls->addWidget(configuredDxf);
     auto* automatic = new QPushButton(QCoreApplication::translate("ProductionDialogs", "Auto arrange"));
     automaticControls->addWidget(automatic);
     auto* halfTurns = new QCheckBox(QCoreApplication::translate("ProductionDialogs", "Allow 180° turns in automatic layout"));
@@ -1441,6 +1484,7 @@ std::optional<opc::ProductionData> editFabricLayout(QWidget* parent, const opc::
         fabric->setRect(0, 0, data.fabricWidth, displayLength);
         automatic->setEnabled(!items.isEmpty());
         dxf->setEnabled(!items.isEmpty());
+        configuredDxf->setEnabled(!items.isEmpty());
         auto summary = QCoreApplication::translate("ProductionDialogs", "Used length: %1 m · Copies: %2 · Outside fabric: %3 · Overlap or clearance conflicts: %4 · Invalid contours: %5")
                            .arg(usage.length / 1000, 0, 'f', 3).arg(items.size())
                            .arg(usage.outside).arg(usage.overlaps).arg(usage.invalid);
@@ -1664,6 +1708,51 @@ std::optional<opc::ProductionData> editFabricLayout(QWidget* parent, const opc::
         data.directionalFabric = enabled;
         halfTurns->setEnabled(!enabled);
         rebuild();
+    });
+    QObject::connect(configuredDxf, &QPushButton::clicked, &dialog, [&] {
+        const auto title = QCoreApplication::translate("ProductionDialogs", "Cut DXF Layers");
+        QDialog options(&dialog);
+        options.setWindowTitle(title);
+        QFormLayout form(&options);
+        QLabel help(QCoreApplication::translate("ProductionDialogs", "Enter output layer names. Leave an optional layer empty to omit its objects."));
+        help.setWordWrap(true);
+        form.addRow(&help);
+        QSettings settings;
+        const auto saved = settings.value(QStringLiteral("cutDxf/layers")).toMap();
+        QMap<QString, QLineEdit*> editors;
+        const QStringList keys{"CUT", "NOTCH", "SOFIT_DRILL", "GRAINLINE", "FOLD", "FABRIC", "SOFIT_SYMBOL"};
+        for (const auto& key : keys) {
+            auto* edit = new QLineEdit(saved.value(key, key).toString(), &options);
+            edit->setMaxLength(31);
+            form.addRow(key, edit);
+            editors.insert(key, edit);
+        }
+        QDialogButtonBox buttons(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+        form.addRow(&buttons);
+        QObject::connect(&buttons, &QDialogButtonBox::accepted, &options, &QDialog::accept);
+        QObject::connect(&buttons, &QDialogButtonBox::rejected, &options, &QDialog::reject);
+        if (execFittedDialog(options) != QDialog::Accepted)
+            return;
+        auto path = QFileDialog::getSaveFileName(&dialog, title, {}, QCoreApplication::translate("ProductionDialogs", "DXF (*.dxf)"));
+        if (path.isEmpty())
+            return;
+        if (!path.endsWith(QStringLiteral(".dxf"), Qt::CaseInsensitive)) {
+            path += QStringLiteral(".dxf");
+            if (QFileInfo::exists(path) && QMessageBox::question(&dialog, title,
+                    QCoreApplication::translate("ProductionDialogs", "Replace the existing DXF file?")) != QMessageBox::Yes)
+                return;
+        }
+        QMap<QString, QString> names;
+        QVariantMap profile;
+        for (auto it = editors.cbegin(); it != editors.cend(); ++it) {
+            names.insert(it.key(), it.value()->text().trimmed());
+            profile.insert(it.key(), names.value(it.key()));
+        }
+        QString error;
+        if (opc::exportFabricDxf(path, document, data, error, names))
+            settings.setValue(QStringLiteral("cutDxf/layers"), profile);
+        else
+            QMessageBox::warning(&dialog, title, error);
     });
     QObject::connect(dxf, &QPushButton::clicked, &dialog, [&] {
         auto path = QFileDialog::getSaveFileName(&dialog, QCoreApplication::translate("ProductionDialogs", "Export fabric layout"), {}, QCoreApplication::translate("ProductionDialogs", "DXF (*.dxf)"));

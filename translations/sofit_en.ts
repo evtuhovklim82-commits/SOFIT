@@ -3170,6 +3170,82 @@ Notches require closed pieces with valid cut outlines.</translation>
             <source>DXF and RUL exported</source>
             <translation>DXF and RUL exported</translation>
         </message>
+        <message>
+            <source>Lock Displayed Sizes</source>
+            <translation>Lock Displayed Sizes</translation>
+        </message>
+        <message>
+            <source>Interface Brightness</source>
+            <translation>Interface Brightness</translation>
+        </message>
+        <message>
+            <source>Light</source>
+            <translation>Light</translation>
+        </message>
+        <message>
+            <source>Pale Gray</source>
+            <translation>Pale Gray</translation>
+        </message>
+        <message>
+            <source>Slate</source>
+            <translation>Slate</translation>
+        </message>
+        <message>
+            <source>Dark</source>
+            <translation>Dark</translation>
+        </message>
+        <message>
+            <source>Black</source>
+            <translation>Black</translation>
+        </message>
+        <message>
+            <source>Save Workspace…</source>
+            <translation>Save Workspace…</translation>
+        </message>
+        <message>
+            <source>Save Workspace</source>
+            <translation>Save Workspace</translation>
+        </message>
+        <message>
+            <source>Workspace name</source>
+            <translation>Workspace name</translation>
+        </message>
+        <message>
+            <source>Replace workspace %1?</source>
+            <translation>Replace workspace %1?</translation>
+        </message>
+        <message>
+            <source>Load Workspace…</source>
+            <translation>Load Workspace…</translation>
+        </message>
+        <message>
+            <source>Load Workspace</source>
+            <translation>Load Workspace</translation>
+        </message>
+        <message>
+            <source>No saved workspaces.</source>
+            <translation>No saved workspaces.</translation>
+        </message>
+        <message>
+            <source>Export HP-GL Plot…</source>
+            <translation>Export HP-GL Plot…</translation>
+        </message>
+        <message>
+            <source>Export HP-GL Plot</source>
+            <translation>Export HP-GL Plot</translation>
+        </message>
+        <message>
+            <source>HP-GL plot (*.plt)</source>
+            <translation>HP-GL plot (*.plt)</translation>
+        </message>
+        <message>
+            <source>Plot file exported</source>
+            <translation>Plot file exported</translation>
+        </message>
+        <message>
+            <source>Highlight Coincident Objects</source>
+            <translation>Highlight Coincident Objects</translation>
+        </message>
     </context>
     <context>
         <name>ModelingHistory</name>
@@ -4387,6 +4463,10 @@ Notches require closed pieces with valid cut outlines.</translation>
         <message>
             <source>Could not publish the DXF file.</source>
             <translation>Could not publish the DXF file.</translation>
+        </message>
+        <message>
+            <source>Use unique layer names of 1–31 ASCII letters, digits, hyphens or underscores. The cut layer is required.</source>
+            <translation>Use unique layer names of 1–31 ASCII letters, digits, hyphens or underscores. The cut layer is required.</translation>
         </message>
     </context>
     <context>
@@ -5868,6 +5948,30 @@ Layout geometry, copy counts and handed pairs pass the checks.
             <source>Файл заказа повреждён или имеет неизвестный формат.</source>
             <translation>The order file is damaged or has an unknown format.</translation>
         </message>
+        <message>
+            <source>Export configured Cut DXF…</source>
+            <translation>Export configured Cut DXF…</translation>
+        </message>
+        <message>
+            <source>Cut DXF Layers</source>
+            <translation>Cut DXF Layers</translation>
+        </message>
+        <message>
+            <source>Enter output layer names. Leave an optional layer empty to omit its objects.</source>
+            <translation>Enter output layer names. Leave an optional layer empty to omit its objects.</translation>
+        </message>
+        <message>
+            <source>Replace the existing DXF file?</source>
+            <translation>Replace the existing DXF file?</translation>
+        </message>
+        <message>
+            <source>Toggle selected measurement favorite</source>
+            <translation>Toggle selected measurement favorite</translation>
+        </message>
+        <message>
+            <source>Show favorites only</source>
+            <translation>Show favorites only</translation>
+        </message>
     </context>
     <context>
         <name>ProjectRecovery</name>
@@ -6522,6 +6626,13 @@ Open this fitting block?</translation>
         <message>
             <source>Invalid grade table, size names, or nonzero offsets for the sample size.</source>
             <translation>Invalid grade table, size names, or nonzero offsets for the sample size.</translation>
+        </message>
+    </context>
+    <context>
+        <name>PatternPlot</name>
+        <message>
+            <source>No plottable paths or plot coordinates out of range.</source>
+            <translation>No plottable paths or plot coordinates out of range.</translation>
         </message>
     </context>
 </TS>

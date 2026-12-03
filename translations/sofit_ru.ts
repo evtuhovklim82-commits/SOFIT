@@ -3170,6 +3170,82 @@ Notches require closed pieces with valid cut outlines.</source>
             <source>DXF and RUL exported</source>
             <translation>DXF и RUL экспортированы</translation>
         </message>
+        <message>
+            <source>Lock Displayed Sizes</source>
+            <translation>Зафиксировать отображаемые размеры</translation>
+        </message>
+        <message>
+            <source>Interface Brightness</source>
+            <translation>Яркость интерфейса</translation>
+        </message>
+        <message>
+            <source>Light</source>
+            <translation>Светлая</translation>
+        </message>
+        <message>
+            <source>Pale Gray</source>
+            <translation>Светло-серая</translation>
+        </message>
+        <message>
+            <source>Slate</source>
+            <translation>Серая</translation>
+        </message>
+        <message>
+            <source>Dark</source>
+            <translation>Тёмная</translation>
+        </message>
+        <message>
+            <source>Black</source>
+            <translation>Чёрная</translation>
+        </message>
+        <message>
+            <source>Save Workspace…</source>
+            <translation>Сохранить рабочее пространство…</translation>
+        </message>
+        <message>
+            <source>Save Workspace</source>
+            <translation>Сохранить рабочее пространство</translation>
+        </message>
+        <message>
+            <source>Workspace name</source>
+            <translation>Имя рабочего пространства</translation>
+        </message>
+        <message>
+            <source>Replace workspace %1?</source>
+            <translation>Заменить рабочее пространство %1?</translation>
+        </message>
+        <message>
+            <source>Load Workspace…</source>
+            <translation>Загрузить рабочее пространство…</translation>
+        </message>
+        <message>
+            <source>Load Workspace</source>
+            <translation>Загрузить рабочее пространство</translation>
+        </message>
+        <message>
+            <source>No saved workspaces.</source>
+            <translation>Нет сохранённых рабочих пространств.</translation>
+        </message>
+        <message>
+            <source>Export HP-GL Plot…</source>
+            <translation>Экспорт чертежа HP-GL…</translation>
+        </message>
+        <message>
+            <source>Export HP-GL Plot</source>
+            <translation>Экспорт чертежа HP-GL</translation>
+        </message>
+        <message>
+            <source>HP-GL plot (*.plt)</source>
+            <translation>Чертёж HP-GL (*.plt)</translation>
+        </message>
+        <message>
+            <source>Plot file exported</source>
+            <translation>Файл для плоттера экспортирован</translation>
+        </message>
+        <message>
+            <source>Highlight Coincident Objects</source>
+            <translation>Подсветить совпадающие объекты</translation>
+        </message>
     </context>
     <context>
         <name>ModelingHistory</name>
@@ -4387,6 +4463,10 @@ Notches require closed pieces with valid cut outlines.</source>
         <message>
             <source>Could not publish the DXF file.</source>
             <translation>Не удалось сохранить файл DXF.</translation>
+        </message>
+        <message>
+            <source>Use unique layer names of 1–31 ASCII letters, digits, hyphens or underscores. The cut layer is required.</source>
+            <translation>Укажите уникальные имена слоёв из 1–31 латинских букв, цифр, дефисов или подчёркиваний. Слой раскроя обязателен.</translation>
         </message>
     </context>
     <context>
@@ -5868,6 +5948,30 @@ Layout geometry, copy counts and handed pairs pass the checks.
             <source>Файл заказа повреждён или имеет неизвестный формат.</source>
             <translation>Файл заказа повреждён или имеет неизвестный формат.</translation>
         </message>
+        <message>
+            <source>Export configured Cut DXF…</source>
+            <translation>Экспорт настроенного DXF для раскроя…</translation>
+        </message>
+        <message>
+            <source>Cut DXF Layers</source>
+            <translation>Слои DXF для раскроя</translation>
+        </message>
+        <message>
+            <source>Enter output layer names. Leave an optional layer empty to omit its objects.</source>
+            <translation>Задайте имена слоёв экспорта. Пустое имя исключает объекты необязательного слоя.</translation>
+        </message>
+        <message>
+            <source>Replace the existing DXF file?</source>
+            <translation>Заменить существующий файл DXF?</translation>
+        </message>
+        <message>
+            <source>Toggle selected measurement favorite</source>
+            <translation>Изменить отметку избранной мерки</translation>
+        </message>
+        <message>
+            <source>Show favorites only</source>
+            <translation>Только избранные мерки</translation>
+        </message>
     </context>
     <context>
         <name>ProjectRecovery</name>
@@ -6522,6 +6626,13 @@ Open this fitting block?</source>
         <message>
             <source>Invalid grade table, size names, or nonzero offsets for the sample size.</source>
             <translation>Некорректная таблица, недопустимые названия размеров или ненулевые приращения для базового размера.</translation>
+        </message>
+    </context>
+    <context>
+        <name>PatternPlot</name>
+        <message>
+            <source>No plottable paths or plot coordinates out of range.</source>
+            <translation>Нет контуров для вывода или координаты выходят за допустимые пределы.</translation>
         </message>
     </context>
 </TS>

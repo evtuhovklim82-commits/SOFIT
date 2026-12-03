@@ -25,6 +25,8 @@ public:
     void setEntityVisible(qsizetype index, bool visible);
     void applyLayers(const opc::PatternDocument& document, const QVector<QPolygonF>& allowances,
                      const QVector<QPainterPath>& markings = {});
+    void applyCanvasPalette();
+    void highlightCoincident(bool enabled);
     void setSizeOverlays(const QVector<QPair<QPainterPath, QColor>>& overlays);
     void previewDraftDrag(const QVector<opc::Entity>& entities);
     void setEntities(const QVector<opc::Entity>& entities);
@@ -48,6 +50,7 @@ signals:
     void entityMoved(qsizetype index, const QPointF& offset);
 
 protected:
+    void changeEvent(QEvent* event) override;
     bool viewportEvent(QEvent* event) override;
     void drawBackground(QPainter* painter, const QRectF& rect) override;
     void wheelEvent(QWheelEvent* event) override;
@@ -81,6 +84,7 @@ private:
     QPoint dragPressPosition_;
     qsizetype dragIndex_ = -1;
     QVector<opc::Entity> entities_;
+    QGraphicsPathItem* coincidenceHighlight_ = nullptr;
     QGraphicsPathItem* draftDragPreview_ = nullptr;
     QGraphicsPathItem* preview_ = nullptr;
     QVector<QGraphicsPathItem*> items_;

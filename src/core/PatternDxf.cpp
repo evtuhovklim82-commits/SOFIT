@@ -6,6 +6,7 @@
 #include "Production.h"
 
 #include <QLineF>
+#include <QRegularExpression>
 #include <QFile>
 #include <QFileInfo>
 #include <QTemporaryDir>
@@ -91,12 +92,12 @@ public:
         }
     }
 
-    void symbol(const QPainterPath& path) {
+    void symbol(const QPainterPath& path, const QString& layer = pieceSymbolLayer) {
         // Flatten compensated circles to within 0.01 mm.
         const auto zoom = QTransform::fromScale(100, 100);
         const auto unzoom = QTransform::fromScale(0.01, 0.01);
         for (const auto& stroke : path.toSubpathPolygons(zoom))
-            polyline(pieceSymbolLayer, unzoom.map(stroke), false);
+            polyline(layer, unzoom.map(stroke), false);
     }
 
 private:
@@ -753,12 +754,28 @@ bool exportPatternDxf(const QString& path, const PatternDocument& document,
     return true;
 }
 bool exportFabricDxf(const QString& path, const PatternDocument& document,
-                     const ProductionData& data, QString& error) {
+                     const ProductionData& data, QString& error, const QMap<QString, QString>& layerNames) {
     const auto report = cuttingReport(document, data);
     const auto& usage = report.usage;
     if (!report.canExport(data.fabricWidth)) {
         error = QCoreApplication::translate("PatternDxf", "The fabric layout must contain valid copies within the fabric and meet overlap, clearance, flaw, repeat, orientation and fold checks.");
         return false;
+    }
+    const auto mapped = [&](const QString& name) { return layerNames.value(name, name); };
+    const QStringList roles{"CUT", "FOLD", "GRAINLINE", "FABRIC", "NOTCH", drillLayer, pieceSymbolLayer};
+    const QRegularExpression allowed(QStringLiteral("^[A-Za-z0-9_-]{1,31}$"));
+    QStringList layers{"0"};
+    QSet<QString> used{"0"};
+    for (const auto& role : roles) {
+        const auto layer = mapped(role);
+        if (layer.isEmpty() && role != "CUT")
+            continue;
+        if (!allowed.match(layer).hasMatch() || used.contains(layer.toUpper())) {
+            error = QCoreApplication::translate("PatternDxf", "Use unique layer names of 1–31 ASCII letters, digits, hyphens or underscores. The cut layer is required.");
+            return false;
+        }
+        used.insert(layer.toUpper());
+        layers.append(layer);
     }
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly)) {
@@ -768,15 +785,10 @@ bool exportFabricDxf(const QString& path, const PatternDocument& document,
     QTextStream stream(&file);
     stream.setRealNumberPrecision(16);
     DxfWriter dxf(stream);
-    QStringList layers{"0", "CUT", "FOLD", "GRAINLINE", "FABRIC", "NOTCH", drillLayer};
-    if (std::ranges::any_of(document.entities(), [](const auto& entity) {
-            return (entity.layer == Layer::Construction && entity.dxfLayer == pieceSymbolLayer)
-                || !entity.seamSymbols.isEmpty();
-        }))
-        layers.append(pieceSymbolLayer);
     writeHeader(dxf, layers);
     dxf.section("ENTITIES");
-    dxf.polyline("FABRIC", QPolygonF(QRectF(0, 0, data.fabricWidth, usage.length)), true);
+    if (!mapped("FABRIC").isEmpty())
+        dxf.polyline(mapped("FABRIC"), QPolygonF(QRectF(0, 0, data.fabricWidth, usage.length)), true);
     QMap<QString, PatternDocument> graded;
     for (const auto& placement : data.placements) {
         if (!graded.contains(placement.size))
@@ -790,27 +802,31 @@ bool exportFabricDxf(const QString& path, const PatternDocument& document,
         }
         if (!onFold && outline.front() == outline.back())
             outline.removeLast();
-        dxf.polyline("CUT", outline.translated(placement.position), !onFold);
-        dxf.lines("NOTCH", geometry.notches.translated(placement.position));
+        dxf.polyline(mapped("CUT"), outline.translated(placement.position), !onFold);
+        if (!mapped("NOTCH").isEmpty())
+            dxf.lines(mapped("NOTCH"), geometry.notches.translated(placement.position));
         for (const auto& symbol : geometry.symbols) {
             if (!symbolFitsContour(symbol, geometry.cut)) {
                 error = QCoreApplication::translate("PatternDxf", "A production symbol is outside its cutting contour.");
                 return false;
             }
-            dxf.symbol(symbol.translated(placement.position));
+            if (!mapped(pieceSymbolLayer).isEmpty())
+                dxf.symbol(symbol.translated(placement.position), mapped(pieceSymbolLayer));
         }
         for (const auto& point : geometry.drillPoints) {
             if (!geometry.cut.containsPoint(point, Qt::OddEvenFill)) {
                 error = QCoreApplication::translate("PatternDxf", "A drill point is outside its cutting contour.");
                 return false;
             }
-            dxf.entity("POINT", drillLayer, "AcDbPoint");
-            dxf.point(10, point + placement.position);
+            if (!mapped(drillLayer).isEmpty()) {
+                dxf.entity("POINT", mapped(drillLayer), "AcDbPoint");
+                dxf.point(10, point + placement.position);
+            }
         }
-        if (onFold)
-            dxf.line("FOLD", geometry.fold.p1() + placement.position, geometry.fold.p2() + placement.position);
-        if (document.pieces()[placement.piece].grainAngle)
-            dxf.line("GRAINLINE", geometry.grain.p1() + placement.position, geometry.grain.p2() + placement.position);
+        if (onFold && !mapped("FOLD").isEmpty())
+            dxf.line(mapped("FOLD"), geometry.fold.p1() + placement.position, geometry.fold.p2() + placement.position);
+        if (document.pieces()[placement.piece].grainAngle && !mapped("GRAINLINE").isEmpty())
+            dxf.line(mapped("GRAINLINE"), geometry.grain.p1() + placement.position, geometry.grain.p2() + placement.position);
     }
     dxf.group(0, "ENDSEC");
     dxf.group(0, "EOF");

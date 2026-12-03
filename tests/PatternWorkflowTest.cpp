@@ -212,6 +212,51 @@ void testCanvasAndWorkspace() {
     QSettings().clear();
 }
 
+void testProfessionalDisplay() {
+    MainWindow window;
+    window.show();
+    auto* view = window.findChild<PatternView*>();
+    auto* dock = window.findChild<QDockWidget*>(QStringLiteral("drawingObjects"));
+    window.addDockWidget(Qt::LeftDockWidgetArea, dock);
+    runDialog<QInputDialog>(action(window, "Save Workspace…"), [](auto& dialog) {
+        dialog.setTextValue("Cutting");
+        dialog.accept();
+    });
+    action(window, "Reset Panel Layout").trigger();
+    check(window.dockWidgetArea(dock) == Qt::RightDockWidgetArea, "Reset workspace before loading a named profile");
+    runDialog<QInputDialog>(action(window, "Load Workspace…"), [](auto& dialog) { dialog.accept(); });
+    check(window.dockWidgetArea(dock) == Qt::LeftDockWidgetArea, "Load the named workspace dock position");
+
+    QSet<QRgb> backgrounds;
+    for (int level = 0; level < 5; ++level) {
+        auto* tone = window.findChild<QAction*>(QStringLiteral("brightness-%1").arg(level));
+        check(tone, "Each brightness has a command");
+        tone->trigger();
+        QApplication::processEvents();
+        backgrounds.insert(view->backgroundBrush().color().rgb());
+        check(QSettings().value("interface/brightness").toInt() == level, "Save brightness preference");
+    }
+    check(backgrounds.size() == 5, "Apply five distinct canvas palettes");
+    window.findChild<QAction*>("brightness-3")->trigger();
+
+    auto* lock = window.findChild<QAction*>("lockDisplayedSizes");
+    check(lock && !lock->isChecked(), "Size overlays start unlocked");
+    lock->trigger();
+    MainWindow reopened;
+    check(reopened.findChild<QAction*>("lockDisplayedSizes")->isChecked(), "Remember the overlay lock");
+    lock->trigger();
+
+    view->entityDrawn({opc::Shape::Line, {0, 0}, {100, 0}});
+    view->entityDrawn({opc::Shape::Line, {100, 0}, {0, 0}});
+    auto* highlight = window.findChild<QAction*>("highlightCoincidentObjects");
+    auto count = view->scene()->items().size();
+    highlight->trigger();
+    check(view->scene()->items().size() == count + 1, "Highlight reversed coincident lines");
+    highlight->trigger();
+    check(view->scene()->items().size() == count, "Remove highlights without changing objects");
+    QSettings().clear();
+}
+
 void testGeometryEditing() {
     MainWindow window;
     auto& view = *window.findChild<PatternView*>();
@@ -1424,6 +1469,7 @@ int main(int argc, char** argv) {
     app.setApplicationName("Preferences");
     testStageNavigationAndPreferences();
     testCanvasAndWorkspace();
+    testProfessionalDisplay();
     testGeometryEditing();
     testModelingWorkflow();
     testContourModelingWorkflow();
@@ -1623,6 +1669,16 @@ int main(int argc, char** argv) {
             "L\tChest\t1000\nL\tSleeve\t600\n48/176\tChest\t1040\n48/176\tSleeve\t640\n"
             "52/164\tChest\t1080\n52/164\tSleeve\t604\n52/176\tChest\t1120\n52/176\tSleeve\t644"));
         click("Replace table from clipboard");
+        measurements->setCurrentCell(0, 1);
+        click("Toggle selected measurement favorite");
+        auto* only = dialog.findChild<QCheckBox*>("favoriteMeasurementsOnly");
+        only->setChecked(true);
+        check(!measurements->isRowHidden(0) && measurements->isRowHidden(1) && measurements->rowCount() == 8,
+              "Favorite filtering preserves the whole measurement table");
+        check(QSettings().value("grading/favoriteMeasurements").toStringList().contains("Chest"),
+              "Persist the selected favorite measurement");
+        only->setChecked(false);
+        click("Toggle selected measurement favorite");
         tabs->setCurrentIndex(1);
         auto* rules = tabs->widget(1)->findChild<QTableWidget*>();
         const auto addRule = [&](int row, const QString& size, const QString& x, const QString& y) {
