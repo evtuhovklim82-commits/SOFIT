@@ -47,6 +47,7 @@ struct PatchPocketMeasurements {
     double heightMm;
     double cornerRadiusMm;
     double turnbackMm;
+    double flapDepthMm = 0;
 };
 
 enum class PatchPocketStyle { Rounded, Square, Pointed };

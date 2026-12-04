@@ -2384,6 +2384,12 @@ int main(int argc, char** argv) {
     action(bodiceWindow, "&Save").trigger();
     check(bodice.load(bodicePath) && bodice.modelingHistory().size() == 1
           && opc::analyzePiece(bodice, 0).bounds.width() > initialWidth, "Save the modeled bodice");
+    runDialog<QInputDialog>(action(bodiceWindow, "Repeat Silhouette Shaping…"), [](QInputDialog& chooser) { chooser.accept(); });
+    action(bodiceWindow, "&Save").trigger();
+    check(bodice.load(bodicePath) && bodice.modelingHistory().size() == 2
+          && bodice.modelingHistory()[0] == bodice.modelingHistory()[1],
+          "Repeat the silhouette with the same settings and reopen the bodice");
+    action(bodiceWindow, "Undo Shape Silhouette").trigger();
     action(bodiceWindow, "Undo Shape Silhouette").trigger();
     check(constructionTree->topLevelItem(0)->childCount() == 0, "Refresh the open construction tree after undo");
     action(bodiceWindow, "&Save").trigger();

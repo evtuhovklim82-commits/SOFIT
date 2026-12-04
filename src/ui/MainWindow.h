@@ -63,7 +63,8 @@ private:
     void splitSelectedEdge();
     void joinSelectedEdges();
     void alignSelectedCurve();
-    void shapeSilhouette();
+    void shapeSilhouette(bool repeat = false);
+    std::optional<opc::PanelSilhouette> lastSilhouette_;
     void rotateConstruction(bool repeat = false);
     void editDraftCurvature();
     void addFastenerStrips();
@@ -84,7 +85,8 @@ private:
     void moveEntity(qsizetype index, const QPointF& offset);
     void exportSvg();
     void exportPdf();
-    void exportPlot();
+    void exportPlot(bool queued = false);
+    void showPlotQueue();
     void importDxf();
     enum class DxfExport { Standard, Astm, Aama };
     void exportDxf(DxfExport format = DxfExport::Standard);

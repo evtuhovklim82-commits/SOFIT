@@ -264,19 +264,35 @@ std::optional<PatternDocument> draftPatchPocket(const PatchPocketMeasurements& i
         draft.edges.append({"pocket_left", "BottomL", "TopL", {}});
         draft.edges.append({"pocket_fold", "FoldL", "FoldR", {}});
     }
+    if (input.flapDepthMm != 0) {
+        draft.measurements.append(Measurement{"pocket_flap_depth", input.flapDepthMm});
+        draft.points += QVector<DraftPoint>{{"FlapA", "half_width+40", "0"},
+            {"FlapB", "FlapA.x+pocket_width", "0"},
+            {"FlapC", "FlapB.x", "positive(pocket_flap_depth)"},
+            {"FlapD", "FlapA.x+half_width", "1.25*FlapC.y"},
+            {"FlapE", "FlapA.x", "FlapC.y"}};
+        draft.edges += QVector<DraftEdge>{{"flap_attach", "FlapA", "FlapB", {}},
+            {"flap_side_right", "FlapB", "FlapC", {}}, {"flap_tip_right", "FlapC", "FlapD", {}},
+            {"flap_tip_left", "FlapD", "FlapE", {}}, {"flap_side_left", "FlapE", "FlapA", {}}};
+    }
     PatternDocument document;
     if (!document.setParametricDraft(std::move(draft), error))
         return std::nullopt;
     document.pieces().append({name, 8, 1, {}, true, 90});
+    if (input.flapDepthMm != 0)
+        document.pieces().append({QStringLiteral("Pointed pocket flap"), 8, 2, {}, true, 90});
     for (qsizetype i = 0; i < document.entities().size(); ++i) {
         auto entity = document.entities()[i];
-        entity.piece = 0;
+        entity.piece = (entity.draftName.startsWith(QStringLiteral("Flap"))
+                        || entity.draftName.startsWith(QStringLiteral("flap_"))) ? 1 : 0;
         if (entity.shape == Shape::Point || entity.draftName == QStringLiteral("pocket_fold"))
             entity.layer = Layer::Construction;
         document.replace(i, entity);
     }
-    const auto geometry = analyzePiece(document, 0);
-    if (geometry.error != ContourError::None || geometry.allowance.isEmpty()) {
+    for (qsizetype piece = 0; piece < document.pieces().size(); ++piece) {
+        const auto geometry = analyzePiece(document, piece);
+        if (geometry.error == ContourError::None && !geometry.allowance.isEmpty())
+            continue;
         if (error)
             *error = QCoreApplication::translate("PatternTemplates", "These dimensions do not produce a usable pocket cutting contour.");
         return std::nullopt;

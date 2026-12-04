@@ -3338,7 +3338,39 @@ Notches require closed pieces with valid cut outlines.</translation>
             <source>Construction preview size</source>
             <translation>Construction preview size</translation>
         </message>
-    </context>
+        <message>
+        <source>Queue HP-GL Plot…</source>
+        <translation>Queue HP-GL Plot…</translation>
+    </message>
+    <message>
+        <source>Plot Queue…</source>
+        <translation>Plot Queue…</translation>
+    </message>
+    <message>
+        <source>Plot queued</source>
+        <translation>Plot queued</translation>
+    </message>
+    <message>
+        <source>Save Plot Copy…</source>
+        <translation>Save Plot Copy…</translation>
+    </message>
+    <message>
+        <source>Remove Job</source>
+        <translation>Remove Job</translation>
+    </message>
+    <message>
+        <source>Remove the selected plot job?</source>
+        <translation>Remove the selected plot job?</translation>
+    </message>
+    <message>
+        <source>Repeat Silhouette Shaping…</source>
+        <translation>Repeat Silhouette Shaping…</translation>
+    </message>
+    <message>
+        <source>Shape a silhouette before repeating it.</source>
+        <translation>Shape a silhouette before repeating it.</translation>
+    </message>
+</context>
     <context>
         <name>ModelingHistory</name>
         <message>
@@ -6681,7 +6713,11 @@ Open this fitting block?</translation>
             <source>Bell sleeve with curved sides</source>
             <translation>Bell sleeve with curved sides</translation>
         </message>
-    </context>
+        <message>
+        <source>Flap depth (0 = none)</source>
+        <translation>Flap depth (0 = none)</translation>
+    </message>
+</context>
     <context>
         <name>Workflow</name>
         <message>
@@ -6798,7 +6834,19 @@ Open this fitting block?</translation>
             <source>No plottable paths or plot coordinates out of range.</source>
             <translation>No plottable paths or plot coordinates out of range.</translation>
         </message>
-    </context>
+        <message>
+        <source>The queued plot is unavailable.</source>
+        <translation>The queued plot is unavailable.</translation>
+    </message>
+    <message>
+        <source>Cannot create the plot queue directory.</source>
+        <translation>Cannot create the plot queue directory.</translation>
+    </message>
+    <message>
+        <source>Choose a destination outside the plot queue.</source>
+        <translation>Choose a destination outside the plot queue.</translation>
+    </message>
+</context>
     <context>
         <name>DraftTools</name>
         <message>

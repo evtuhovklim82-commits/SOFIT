@@ -179,6 +179,7 @@ std::optional<opc::PatternDocument> createPatternFromTemplate(QWidget* parent) {
     const auto* pocketHeight = measurement(QCoreApplication::translate("TemplateWizard", "Finished pocket height"), 170, 25, 600);
     const auto* pocketRadius = measurement(QCoreApplication::translate("TemplateWizard", "Corner radius or point depth"), 22, 1, 200);
     const auto* pocketTurnback = measurement(QCoreApplication::translate("TemplateWizard", "Top turnback"), 25, 5, 100);
+    const auto* pocketFlap = measurement(QCoreApplication::translate("TemplateWizard", "Flap depth (0 = none)"), 0, 0, 180);
     auto* pocketInstructions = new QLabel(QCoreApplication::translate("TemplateWizard", "Fold the turnback at the construction line. "
         "The cutting contour adds 8 mm around the pocket. Check the fit on the garment before cutting."));
     pocketInstructions->setWordWrap(true);
@@ -263,7 +264,7 @@ std::optional<opc::PatternDocument> createPatternFromTemplate(QWidget* parent) {
                 return document;
         } else if (index == Pocket) {
             if (auto document = opc::draftPatchPocket(
-                    {pocketWidth->value(), pocketHeight->value(), pocketRadius->value(), pocketTurnback->value()},
+                    {pocketWidth->value(), pocketHeight->value(), pocketRadius->value(), pocketTurnback->value(), pocketFlap->value()},
                     &error, static_cast<opc::PatchPocketStyle>(pocketStyle->currentIndex())))
                 return document;
         } else if (index == Hood) {

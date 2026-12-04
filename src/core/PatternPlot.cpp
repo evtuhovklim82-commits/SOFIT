@@ -2,6 +2,9 @@
 
 #include <QCoreApplication>
 #include <QSaveFile>
+#include <QDir>
+#include <QRegularExpression>
+#include <QUuid>
 #include <QTextStream>
 #include <cmath>
 
@@ -59,6 +62,88 @@ bool exportPlotFile(const QString& path, const QVector<QPainterPath>& strokes, Q
     stream << "SP0;\n";
     stream.flush();
     if (stream.status() != QTextStream::Ok || !file.commit()) {
+        error = file.errorString();
+        return false;
+    }
+    error.clear();
+    return true;
+}
+
+namespace {
+const QRegularExpression jobName(QStringLiteral("^plot-[0-9a-f]{32}\\.plt$"));
+
+QString jobPath(const QString& directory, const QString& job, QString& error) {
+    if (jobName.match(job).hasMatch()) {
+        const auto path = QDir(directory).filePath(job);
+        const QFileInfo file(path);
+        if (file.isFile() && !file.isSymLink())
+            return path;
+    }
+    error = QCoreApplication::translate("PatternPlot", "The queued plot is unavailable.");
+    return {};
+}
+}
+
+bool enqueuePlot(const QString& directory, const QVector<QPainterPath>& strokes, QString& error) {
+    if (directory.isEmpty() || !QDir().mkpath(directory)) {
+        error = QCoreApplication::translate("PatternPlot", "Cannot create the plot queue directory.");
+        return false;
+    }
+    const auto id = QUuid::createUuid().toString(QUuid::Id128);
+    return exportPlotFile(QDir(directory).filePath(QStringLiteral("plot-%1.plt").arg(id)), strokes, error);
+}
+
+QStringList queuedPlots(const QString& directory) {
+    auto entries = QDir(directory).entryList({QStringLiteral("plot-*.plt")}, QDir::Files | QDir::NoSymLinks, QDir::Time);
+    entries.removeIf([](const auto& job) { return !jobName.match(job).hasMatch(); });
+    return entries;
+}
+
+bool copyQueuedPlot(const QString& directory, const QString& job, const QString& destination, QString& error) {
+    const auto source = jobPath(directory, job, error);
+    if (source.isEmpty())
+        return false;
+    const QFileInfo target(destination);
+    if (target.dir().canonicalPath() == QDir(directory).canonicalPath()) {
+        error = QCoreApplication::translate("PatternPlot", "Choose a destination outside the plot queue.");
+        return false;
+    }
+    QFile input(source);
+    QSaveFile output(destination);
+    if (!input.open(QIODevice::ReadOnly)) {
+        error = input.errorString();
+        return false;
+    }
+    if (!output.open(QIODevice::WriteOnly)) {
+        error = output.errorString();
+        return false;
+    }
+    QByteArray buffer(65536, Qt::Uninitialized);
+    while (!input.atEnd()) {
+        const auto count = input.read(buffer.data(), buffer.size());
+        if (count < 0) {
+            error = input.errorString();
+            return false;
+        }
+        if (output.write(buffer.constData(), count) != count) {
+            error = output.errorString();
+            return false;
+        }
+    }
+    if (!output.commit()) {
+        error = output.errorString();
+        return false;
+    }
+    error.clear();
+    return true;
+}
+
+bool removeQueuedPlot(const QString& directory, const QString& job, QString& error) {
+    const auto source = jobPath(directory, job, error);
+    if (source.isEmpty())
+        return false;
+    QFile file(source);
+    if (!file.remove()) {
         error = file.errorString();
         return false;
     }

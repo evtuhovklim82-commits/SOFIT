@@ -2739,6 +2739,19 @@ void checkDesignerTools() {
               "Draft square and pointed patch pockets with grade and allowance");
     }
 
+    auto flapped = draftPatchPocket({150, 170, 22, 25, 45}, &error, PatchPocketStyle::Rounded);
+    check(flapped.has_value() && flapped->pieces().size() == 2, "Draft a separate two-cut flap: " + error);
+    flapped->production().sizes.append(PatternSize{"L", {{"pocket_width", 180}, {"pocket_flap_depth", 50}}});
+    const auto flapProject = directory.filePath("flap.sofit");
+    PatternDocument savedFlap;
+    check(flapped->save(flapProject, &error) && savedFlap.load(flapProject, &error), error);
+    const auto largeFlap = gradedPattern(savedFlap, "L");
+    const auto pocket = analyzePiece(largeFlap, 0);
+    const auto flap = analyzePiece(largeFlap, 1);
+    check(pocket.error == ContourError::None && flap.error == ContourError::None
+          && near(pocket.bounds.width(), flap.bounds.width()) && near(flap.bounds.height(), 62.5)
+          && !flap.allowance.isEmpty(), "Reopened flap follows graded pocket width and independent depth");
+
     const BodiceMeasurements collarMeasurements{920, 740, 420, 210, 68, 75, 22, 116, 38, 60, 40,
         115, 300, 50, 220, 570, 87};
     auto collar = draftBodiceAndSleeve(collarMeasurements, BodiceOptions{NeckFinish::RoundedCollar}, &error);

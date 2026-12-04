@@ -3338,7 +3338,39 @@ Notches require closed pieces with valid cut outlines.</source>
             <source>Construction preview size</source>
             <translation>Размер для просмотра построения</translation>
         </message>
-    </context>
+        <message>
+        <source>Queue HP-GL Plot…</source>
+        <translation>Добавить задание HP-GL…</translation>
+    </message>
+    <message>
+        <source>Plot Queue…</source>
+        <translation>Очередь плоттера…</translation>
+    </message>
+    <message>
+        <source>Plot queued</source>
+        <translation>Задание добавлено в очередь</translation>
+    </message>
+    <message>
+        <source>Save Plot Copy…</source>
+        <translation>Сохранить копию задания…</translation>
+    </message>
+    <message>
+        <source>Remove Job</source>
+        <translation>Удалить задание</translation>
+    </message>
+    <message>
+        <source>Remove the selected plot job?</source>
+        <translation>Удалить выбранное задание плоттера?</translation>
+    </message>
+    <message>
+        <source>Repeat Silhouette Shaping…</source>
+        <translation>Повторить изменение силуэта…</translation>
+    </message>
+    <message>
+        <source>Shape a silhouette before repeating it.</source>
+        <translation>Сначала выполните изменение силуэта.</translation>
+    </message>
+</context>
     <context>
         <name>ModelingHistory</name>
         <message>
@@ -6681,7 +6713,11 @@ Open this fitting block?</source>
             <source>Bell sleeve with curved sides</source>
             <translation>Рукав-колокол с криволинейными боковыми срезами</translation>
         </message>
-    </context>
+        <message>
+        <source>Flap depth (0 = none)</source>
+        <translation>Глубина клапана (0 — без клапана)</translation>
+    </message>
+</context>
     <context>
         <name>Workflow</name>
         <message>
@@ -6798,7 +6834,19 @@ Open this fitting block?</source>
             <source>No plottable paths or plot coordinates out of range.</source>
             <translation>Нет контуров для вывода или координаты выходят за допустимые пределы.</translation>
         </message>
-    </context>
+        <message>
+        <source>The queued plot is unavailable.</source>
+        <translation>Задание плоттера недоступно.</translation>
+    </message>
+    <message>
+        <source>Cannot create the plot queue directory.</source>
+        <translation>Не удалось создать каталог очереди плоттера.</translation>
+    </message>
+    <message>
+        <source>Choose a destination outside the plot queue.</source>
+        <translation>Выберите путь вне каталога очереди плоттера.</translation>
+    </message>
+</context>
     <context>
         <name>DraftTools</name>
         <message>

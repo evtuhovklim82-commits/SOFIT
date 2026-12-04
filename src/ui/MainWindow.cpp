@@ -64,6 +64,7 @@
 #include <QSettings>
 #include <QFileInfo>
 #include <QDir>
+#include <QListWidget>
 #include <QStandardPaths>
 #include <QStatusBar>
 #include <QToolBar>
@@ -75,6 +76,10 @@
 #include <utility>
 
 namespace {
+QString plotQueueDirectory() {
+    return QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)).filePath(QStringLiteral("plot-queue"));
+}
+
 QString recoveryDirectory() {
     return QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation))
         .filePath(QStringLiteral("recovery"));
@@ -422,7 +427,9 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
     file->addAction(tr("Import DXF + RUL…"), this, &MainWindow::importDxfWithRules);
     file->addAction(tr("Export DXF + RUL…"), this, &MainWindow::exportDxfWithRules);
     file->addAction(tr("Inspect RUL Grade Rules…"), this, &MainWindow::inspectGradeRules);
-    file->addAction(tr("Export HP-GL Plot…"), this, &MainWindow::exportPlot);
+    file->addAction(tr("Export HP-GL Plot…"), this, [this] { exportPlot(); });
+    file->addAction(tr("Queue HP-GL Plot…"), this, [this] { exportPlot(true); });
+    file->addAction(tr("Plot Queue…"), this, &MainWindow::showPlotQueue);
     file->addAction(tr("Export &PDF for Printing…"), this, &MainWindow::exportPdf);
 
     auto* product = menuBar()->addMenu(tr("P&roduct"));
@@ -1004,7 +1011,8 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
         });
         execFittedDialog(dialog);
     });
-    modeling->addAction(tr("Shape Silhouette…"), this, &MainWindow::shapeSilhouette);
+    modeling->addAction(tr("Shape Silhouette…"), this, [this] { shapeSilhouette(); });
+    modeling->addAction(tr("Repeat Silhouette Shaping…"), this, [this] { shapeSilhouette(true); });
     auto* constructionTreeAction = modeling->addAction(tr("Construction Tree…"), this, &MainWindow::showModelingHistory);
     constructionTreeAction->setShortcut(QKeySequence(Qt::Key_F12));
     modeling->addAction(tr("Add Box Pleat…"), this, [this] {
@@ -3338,8 +3346,12 @@ void MainWindow::alignSelectedCurve() {
     applyPatternEdit(std::move(*updated), title, true);
 }
 
-void MainWindow::shapeSilhouette() {
+void MainWindow::shapeSilhouette(bool repeat) {
     const auto title = tr("Shape Silhouette");
+    if (repeat && !lastSilhouette_) {
+        QMessageBox::information(this, title, tr("Shape a silhouette before repeating it."));
+        return;
+    }
     const auto piece = choosePiece(title);
     if (piece < 0)
         return;
@@ -3348,38 +3360,44 @@ void MainWindow::shapeSilhouette() {
         QMessageBox::warning(this, title, tr("The piece needs one closed, simple contour."));
         return;
     }
-    QDialog dialog(this);
-    dialog.setWindowTitle(title);
-    auto* form = new QFormLayout(&dialog);
-    auto* axis = new QComboBox(&dialog);
-    axis->addItems({tr("Center of piece"), tr("Left edge of bounds"), tr("Right edge of bounds")});
-    form->addRow(tr("Vertical axis"), axis);
-    const auto width = [&](const QString& label, double value) {
-        auto* input = new QDoubleSpinBox(&dialog);
-        input->setRange(20, 500);
-        input->setSuffix(tr(" %"));
-        input->setValue(value);
-        form->addRow(label, input);
-        return input;
-    };
-    const auto* top = width(tr("Top width"), 100);
-    const auto* bottom = width(tr("Bottom width"), 125);
-    const auto* length = width(tr("Length from top of piece"), 100);
-    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
-    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    form->addRow(buttons);
-    if (execFittedDialog(dialog) != QDialog::Accepted)
-        return;
-    if (doc_.isSizeCutPiece(piece)) {
+    opc::PanelSilhouette settings;
+    if (repeat) {
+        settings = *lastSilhouette_;
+    } else {
+        QDialog dialog(this);
+        dialog.setWindowTitle(title);
+        auto* form = new QFormLayout(&dialog);
+        auto* axis = new QComboBox(&dialog);
+        axis->addItems({tr("Center of piece"), tr("Left edge of bounds"), tr("Right edge of bounds")});
+        form->addRow(tr("Vertical axis"), axis);
+        const auto width = [&](const QString& label, double value) {
+            auto* input = new QDoubleSpinBox(&dialog);
+            input->setRange(20, 500);
+            input->setSuffix(tr(" %"));
+            input->setValue(value);
+            form->addRow(label, input);
+            return input;
+        };
+        const auto* top = width(tr("Top width"), 100);
+        const auto* bottom = width(tr("Bottom width"), 125);
+        const auto* length = width(tr("Length from top of piece"), 100);
+        auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+        connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+        connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        form->addRow(buttons);
+        if (execFittedDialog(dialog) != QDialog::Accepted)
+            return;
         const double fractions[]{0.5, 0, 1};
+        settings = {fractions[axis->currentIndex()], top->value() / 100, bottom->value() / 100, length->value() / 100};
+    }
+    if (doc_.isSizeCutPiece(piece)) {
         auto updated = doc_;
         QString error;
-        if (!updated.appendPanelSilhouette(piece, {fractions[axis->currentIndex()], top->value() / 100,
-                                                   bottom->value() / 100, length->value() / 100}, &error)) {
+        if (!updated.appendPanelSilhouette(piece, settings, &error)) {
             QMessageBox::warning(this, title, error);
             return;
         }
+        lastSilhouette_ = settings;
         applyPatternEdit(std::move(updated), title, true);
         return;
     }
@@ -3387,26 +3405,26 @@ void MainWindow::shapeSilhouette() {
         return entity.piece == piece && !entity.draftName.isEmpty();
     });
     if (formulaPiece) {
-        const double fractions[]{0.5, 0, 1};
         auto updated = doc_;
         QString error;
-        if (!updated.appendSilhouette(piece, fractions[axis->currentIndex()], top->value() / 100,
-                                      bottom->value() / 100, &error, length->value() / 100)) {
+        if (!updated.appendSilhouette(piece, settings.axisFraction, settings.topScale,
+                                      settings.bottomScale, &error, settings.lengthScale)) {
             setModelingError(error);
             QMessageBox::warning(this, title, error);
             return;
         }
+        lastSilhouette_ = settings;
         view_->cancelDrawing();
         undo_.push(new PatternCommand(doc_, std::move(updated), title, view_));
         return;
     }
-    const double axes[]{geometry.bounds.center().x(), geometry.bounds.left(), geometry.bounds.right()};
-    auto result = opc::shapeSilhouette(doc_, piece, axes[axis->currentIndex()], top->value() / 100,
-                                       bottom->value() / 100, length->value() / 100);
+    const double axisX = geometry.bounds.left() + settings.axisFraction * geometry.bounds.width();
+    auto result = opc::shapeSilhouette(doc_, piece, axisX, settings.topScale, settings.bottomScale, settings.lengthScale);
     if (!result.edit) {
         QMessageBox::warning(this, title, result.error);
         return;
     }
+    lastSilhouette_ = settings;
     undo_.push(new PatternCommand(doc_, std::move(*result.edit), title, *view_));
 }
 
@@ -4895,8 +4913,8 @@ void MainWindow::exportDxf(DxfExport format) {
         statusBar()->showMessage(tr("DXF exported"), 3000);
 }
 
-void MainWindow::exportPlot() {
-    const auto title = tr("Export HP-GL Plot");
+void MainWindow::exportPlot(bool queued) {
+    const auto title = queued ? tr("Queue HP-GL Plot…") : tr("Export HP-GL Plot");
     QString size;
     if (!doc_.production().sizes.isEmpty()) {
         QStringList labels{tr("Base pattern")};
@@ -4913,14 +4931,17 @@ void MainWindow::exportPlot() {
         if (chosen > 0)
             size = doc_.production().sizes[chosen - 1].name;
     }
-    auto path = QFileDialog::getSaveFileName(this, title, {}, tr("HP-GL plot (*.plt)"));
-    if (path.isEmpty())
-        return;
-    if (!path.endsWith(QStringLiteral(".plt"), Qt::CaseInsensitive)) {
-        path += QStringLiteral(".plt");
-        if (QFileInfo::exists(path) && QMessageBox::question(this, title, tr("Replace the existing file %1?")
-                .arg(QFileInfo(path).fileName())) != QMessageBox::Yes)
+    QString path;
+    if (!queued) {
+        path = QFileDialog::getSaveFileName(this, title, {}, tr("HP-GL plot (*.plt)"));
+        if (path.isEmpty())
             return;
+        if (!path.endsWith(QStringLiteral(".plt"), Qt::CaseInsensitive)) {
+            path += QStringLiteral(".plt");
+            if (QFileInfo::exists(path) && QMessageBox::question(this, title, tr("Replace the existing file %1?")
+                    .arg(QFileInfo(path).fileName())) != QMessageBox::Yes)
+                return;
+        }
     }
     QVector<bool> visibility;
     QVector<opc::PieceGeometry> geometry;
@@ -4952,10 +4973,62 @@ void MainWindow::exportPlot() {
         strokes.append(marks.labelPath());
     }
     QString error;
-    if (!opc::exportPlotFile(path, strokes, error))
+    const bool saved = queued ? opc::enqueuePlot(plotQueueDirectory(), strokes, error)
+                              : opc::exportPlotFile(path, strokes, error);
+    if (!saved)
         QMessageBox::warning(this, title, error);
     else
-        statusBar()->showMessage(tr("Plot file exported"), 3000);
+        statusBar()->showMessage(queued ? tr("Plot queued") : tr("Plot file exported"), 3000);
+}
+
+void MainWindow::showPlotQueue() {
+    const auto directory = plotQueueDirectory();
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("Plot Queue…"));
+    QVBoxLayout layout(&dialog);
+    auto* list = new QListWidget(&dialog);
+    layout.addWidget(list);
+    QDialogButtonBox buttons(QDialogButtonBox::Close);
+    auto* copy = buttons.addButton(tr("Save Plot Copy…"), QDialogButtonBox::ActionRole);
+    auto* remove = buttons.addButton(tr("Remove Job"), QDialogButtonBox::ActionRole);
+    layout.addWidget(&buttons);
+    const auto refresh = [&] {
+        list->clear();
+        list->addItems(opc::queuedPlots(directory));
+        if (list->count())
+            list->setCurrentRow(0);
+        copy->setEnabled(list->count() > 0);
+        remove->setEnabled(list->count() > 0);
+    };
+    connect(&buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    connect(copy, &QPushButton::clicked, &dialog, [&] {
+        const auto* item = list->currentItem();
+        if (!item)
+            return;
+        auto destination = QFileDialog::getSaveFileName(&dialog, copy->text(), item->text(), tr("HP-GL plot (*.plt)"));
+        if (destination.isEmpty())
+            return;
+        if (!destination.endsWith(QStringLiteral(".plt"), Qt::CaseInsensitive)) {
+            destination += QStringLiteral(".plt");
+            if (QFileInfo::exists(destination) && QMessageBox::question(&dialog, copy->text(),
+                    tr("Replace the existing file %1?").arg(QFileInfo(destination).fileName())) != QMessageBox::Yes)
+                return;
+        }
+        QString error;
+        if (!opc::copyQueuedPlot(directory, item->text(), destination, error))
+            QMessageBox::warning(&dialog, dialog.windowTitle(), error);
+    });
+    connect(remove, &QPushButton::clicked, &dialog, [&] {
+        const auto* item = list->currentItem();
+        if (!item || QMessageBox::question(&dialog, dialog.windowTitle(), tr("Remove the selected plot job?")) != QMessageBox::Yes)
+            return;
+        QString error;
+        if (!opc::removeQueuedPlot(directory, item->text(), error))
+            QMessageBox::warning(&dialog, dialog.windowTitle(), error);
+        refresh();
+    });
+    refresh();
+    execFittedDialog(dialog);
 }
 
 void MainWindow::exportPdf() {
