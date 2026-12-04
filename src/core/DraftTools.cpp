@@ -32,7 +32,7 @@ QString number(double value) {
 
 bool setDraftEdgeRise(PatternDocument& document, qsizetype index, double riseMm, QString& error, double controlFraction) {
     const auto fail = [&] {
-        error = QCoreApplication::translate("DraftTools", "Select an original formula line or curve with a valid rise for all sizes.");
+        error = QCoreApplication::translate("DraftTools", "Choose a line or quadratic curve whose new shape is valid in all sizes.");
         return false;
     };
     if (index < 0 || index >= document.entities().size() || !std::isfinite(riseMm) || std::abs(riseMm) > 10000
@@ -41,6 +41,32 @@ bool setDraftEdgeRise(PatternDocument& document, qsizetype index, double riseMm,
     const auto& original = document.entities()[index];
     if (hasManualEndpointGrade(document, original))
         return fail();
+    const auto acceptable = [&](const PatternDocument& before, const PatternDocument& after) {
+        return original.piece < 0 || analyzePiece(before, original.piece).error != ContourError::None
+            || analyzePiece(after, original.piece).error == ContourError::None;
+    };
+    if (original.shape != Shape::Line && original.shape != Shape::Curve)
+        return fail();
+    if (original.draftName.isEmpty()) {
+        const QPointF chord = original.b - original.a;
+        const auto length = std::hypot(chord.x(), chord.y());
+        if (!(length > 0) || !std::isfinite(length))
+            return fail();
+        auto replacement = original;
+        replacement.shape = riseMm == 0 ? Shape::Line : Shape::Curve;
+        replacement.control = riseMm == 0 ? QPointF{} : original.a + controlFraction * chord
+            + (2 * riseMm / length) * QPointF(-chord.y(), chord.x());
+        auto candidate = document;
+        candidate.replace(index, replacement);
+        if (!acceptable(document, candidate))
+            return fail();
+        for (const auto& size : document.production().sizes) {
+            if (!acceptable(gradedPattern(document, size.name), gradedPattern(candidate, size.name)))
+                return fail();
+        }
+        document = std::move(candidate);
+        return true;
+    }
     auto draft = document.parametricDraft();
     auto edge = std::ranges::find(draft.edges, original.draftName, &DraftEdge::name);
     if (edge == draft.edges.end())
@@ -78,10 +104,6 @@ bool setDraftEdgeRise(PatternDocument& document, qsizetype index, double riseMm,
             }
         }
     }
-    const auto acceptable = [&](const PatternDocument& before, const PatternDocument& after) {
-        return original.piece < 0 || analyzePiece(before, original.piece).error != ContourError::None
-            || analyzePiece(after, original.piece).error == ContourError::None;
-    };
     if (!acceptable(document, candidate))
         return fail();
     for (const auto& size : document.production().sizes) {

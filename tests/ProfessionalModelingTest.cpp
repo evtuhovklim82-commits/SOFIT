@@ -465,7 +465,22 @@ void checkRotationHistory() {
     check(edited.removeLastModelingStep(&error) && edited.entities()[guide].a == QPointF(50, 0),
           "Removing rotation restores formula geometry");
 
+    auto reordered = pattern;
+    check(reordered.changeModelingHistory(0, HistoryChange::Duplicate, &error), error);
+    auto quarterTurn = reordered.modelingHistory().back();
+    quarterTurn.rotationDegrees = -45;
+    check(reordered.editModelingStep(1, quarterTurn, &error)
+          && reordered.changeModelingHistory(1, HistoryChange::MoveEarlier, &error)
+          && reordered.modelingHistory().front().rotationDegrees == -45, "Insert and move a replay-safe step");
+    roundTripAndExport(reordered, "L");
+    check(reordered.changeModelingHistory(0, HistoryChange::Delete, &error)
+          && reordered.modelingHistory() == pattern.modelingHistory(), "Delete a step and recompute the remaining history");
+
     check(pattern.appendContour(0, ContourOperation::Cut, {guide}, 0, &error), error);
+    const auto intactHistory = pattern.modelingHistory();
+    check(!pattern.changeModelingHistory(0, HistoryChange::Duplicate, &error)
+          && !pattern.changeModelingHistory(0, HistoryChange::MoveLater, &error)
+          && pattern.modelingHistory() == intactHistory, "Keep persistent contour output IDs when an edit is rejected");
     QTemporaryDir sequenceDirectory;
     const auto sequenceFile = sequenceDirectory.filePath("sequence.sofit");
     check(pattern.save(sequenceFile, &error), error);
@@ -1975,6 +1990,29 @@ void checkTransportedPleatsAndDerivedContour() {
     auto assigned = source.entities()[namedEdge(source, "second")];
     assigned.piece = 0;
     source.replace(namedEdge(source, "second"), assigned);
+    auto distributed = source;
+    auto weightedDraft = distributed.parametricDraft();
+    weightedDraft.measurements.append(Measurement{"x_global_ratio", 0.2});
+    weightedDraft.parameters.append(DraftParameter{"x_front_ratio", "x_global_ratio"});
+    weightedDraft.parameters.append(DraftParameter{"z_spread", "width*x_front_ratio"});
+    check(distributed.setParametricDraft(weightedDraft, &error)
+          && distributed.appendDistributedDrape(0, {"first", "second"}, "z_spread", {1, 3},
+              {ContourOperation::Pleat, ContourOperation::Gather}, &error), error);
+    for (const auto& [name, expected] : {std::pair{QString{}, 20.}, {QStringLiteral("L"), 24.}}) {
+        const auto total = distributed.evaluateSizeFormula(name, "z_spread", &error);
+        const auto& history = distributed.modelingHistory();
+        const auto first = distributed.evaluateSizeFormula(name, history[0].spreadFormula, &error);
+        const auto second = distributed.evaluateSizeFormula(name, history[1].spreadFormula, &error);
+        check(total && first && second && near(*total, expected)
+              && near(*first, expected / 4) && near(*second, 3 * expected / 4)
+              && analyzePiece(gradedPattern(distributed, name), 0).error == ContourError::None,
+              "Grade the measured input, shared alias and dependent width across both slash directions");
+    }
+    roundTripAndExport(distributed, "L");
+    check(!distributed.appendDistributedDrape(0, {"first", "second"}, "z_spread", {0, 3},
+              {ContourOperation::Pleat, ContourOperation::Gather}, &error)
+          && distributed.modelingHistory().size() == 2, "Reject invalid distribution without altering the result");
+
     auto pattern = source;
     check(pattern.appendDrapeFormulas(0, {"first", "second"}, {"12", "width * 0.15"},
         {ContourOperation::Pleat, ContourOperation::Pleat}, &error), error);
@@ -2820,6 +2858,19 @@ void checkDesignerTools() {
     check(setDraftEdgeRise(restored, indexOf(restored, QStringLiteral("pocket_top")), 0, error) &&
           restored.entities()[indexOf(restored, QStringLiteral("pocket_top"))].shape == Shape::Line,
           "Restore a straight edge through the same formula name after reopening");
+
+    PatternDocument manual;
+    Entity manualLine{Shape::Line, {0, 0}, {100, 0}};
+    manualLine.seamNotches = {0.2, 0.8};
+    manualLine.seamAllowanceMm = 12;
+    manual.insert(0, manualLine);
+    check(setDraftEdgeRise(manual, 0, 10, error, 0.4)
+          && manual.entities()[0].shape == Shape::Curve
+          && manual.entities()[0].control == QPointF(40, 20)
+          && manual.entities()[0].seamNotches == manualLine.seamNotches
+          && manual.entities()[0].seamAllowanceMm == manualLine.seamAllowanceMm
+          && setDraftEdgeRise(manual, 0, 0, error)
+          && manual.entities()[0].shape == Shape::Line, "Convert manual edge in place without losing technological data");
 
     PatternDocument closure;
     closure.pieces() = {{"Left"}, {"Right"}};

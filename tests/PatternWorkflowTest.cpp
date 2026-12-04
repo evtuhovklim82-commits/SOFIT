@@ -2137,6 +2137,11 @@ int main(int argc, char** argv) {
     runDialog<QDialog>(editDraft, [](QDialog& dialog) {
         auto* tabs = dialog.findChild<QTabWidget*>();
         auto* table = tabs->widget(0)->findChild<QTableWidget*>();
+        tabs->setCurrentIndex(4);
+        const auto* values = dialog.findChild<QTableWidget*>(QStringLiteral("formulaValues"));
+        check(values && values->rowCount() == 2 && values->item(0, 2)->text() == "400"
+              && values->item(1, 2)->text() == "10", "Inspect inputs and calculated parameters in the base size");
+        tabs->setCurrentIndex(0);
         check(table->item(0, 0)->text() == "chest", "Restore measurements in the editor");
         table->item(0, 1)->setText("480");
         dialog.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Save)->click();

@@ -159,6 +159,8 @@ struct LibraryInstance {
     bool operator==(const LibraryInstance&) const = default;
 };
 
+enum class HistoryChange { Duplicate, Delete, MoveEarlier, MoveLater };
+
 class PatternDocument {
 public:
     void insert(qsizetype index, const Entity& entity) { entities_.insert(index, entity); }
@@ -219,9 +221,13 @@ public:
                              ContourOperation finish, QString* error = nullptr);
     bool appendDrapeFormulas(qsizetype piece, const QVector<QString>& guides, const QVector<QString>& widths,
                              const QVector<ContourOperation>& operations, QString* error = nullptr);
+    bool appendDistributedDrape(qsizetype piece, const QVector<QString>& guides, const QString& total,
+                                const QVector<double>& weights, const QVector<ContourOperation>& operations,
+                                QString* error = nullptr);
     bool hasContourHistory() const { return !hiddenSources_.isEmpty(); }
     bool applyModelingSequence(const PatternDocument& source, QString* error = nullptr);
     bool removeLastModelingStep(QString* error = nullptr);
+    bool changeModelingHistory(qsizetype index, HistoryChange change, QString* error = nullptr);
     const QVector<SeamLink>& seamLinks() const { return seamLinks_; }
     bool addSeamLink(SeamLink link, QString* error = nullptr);
     bool fitFormulaPieceToSeam(SeamLink link, QString* error = nullptr, bool reshapeCurve = false);

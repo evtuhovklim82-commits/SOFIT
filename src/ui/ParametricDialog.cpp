@@ -4,6 +4,7 @@
 #include <QAbstractItemModel>
 #include <QCoreApplication>
 #include <QDialog>
+#include <QComboBox>
 #include <QDialogButtonBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -106,6 +107,44 @@ std::optional<opc::PatternDocument> editParametricDraft(QWidget* parent, const o
     for (const auto& entry : original.edges)
         appendRow(edges, {entry.name, entry.start, entry.end, entry.control});
 
+    auto* valuePage = new QWidget(tabs);
+    auto* valueLayout = new QVBoxLayout(valuePage);
+    auto* valueSize = new QComboBox(valuePage);
+    valueSize->setObjectName(QStringLiteral("formulaValueSize"));
+    valueSize->addItem(QCoreApplication::translate("ParametricDialog", "Base size"), QString{});
+    for (const auto& size : document.production().sizes)
+        valueSize->addItem(size.name, size.name);
+    valueLayout->addWidget(valueSize);
+    auto* values = new QTableWidget(valuePage);
+    values->setObjectName(QStringLiteral("formulaValues"));
+    values->setColumnCount(3);
+    values->setHorizontalHeaderLabels({QCoreApplication::translate("ParametricDialog", "Name"),
+        QCoreApplication::translate("ParametricDialog", "Formula"),
+        QCoreApplication::translate("ParametricDialog", "Calculated value")});
+    values->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    values->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    valueLayout->addWidget(values);
+    tabs->addTab(valuePage, QCoreApplication::translate("ParametricDialog", "Values by size"));
+    auto preview = document;
+    const auto refreshValues = [&] {
+        values->setRowCount(0);
+        const auto size = valueSize->currentData().toString();
+        const auto addValue = [&](const QString& name, const QString& formula) {
+            QString error;
+            const auto value = preview.evaluateSizeFormula(size, name, &error);
+            appendRow(*values, {name, formula, value ? locale.toString(*value, 'g', 12) : error});
+        };
+        for (const auto& input : preview.parametricDraft().measurements)
+            addValue(input.name, {});
+        for (const auto& parameter : preview.parametricDraft().parameters)
+            addValue(parameter.name, parameter.formula);
+    };
+    QObject::connect(valueSize, &QComboBox::currentIndexChanged, &dialog, refreshValues);
+    QObject::connect(tabs, &QTabWidget::currentChanged, &dialog, [&](int index) {
+        if (tabs->widget(index) == valuePage)
+            refreshValues();
+    });
+
     auto* feedback = new QLabel(&dialog);
     feedback->setTextFormat(Qt::PlainText);
     feedback->setWordWrap(true);
@@ -154,8 +193,12 @@ std::optional<opc::PatternDocument> editParametricDraft(QWidget* parent, const o
                 dialog.accept();
                 return;
             }
+            preview = std::move(updated);
+            refreshValues();
             feedback->setText(QCoreApplication::translate("ParametricDialog", "All measurements, formulas and point references are valid."));
         } else {
+            values->clearContents();
+            values->setRowCount(0);
             feedback->setText(error);
         }
         feedback->show();

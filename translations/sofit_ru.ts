@@ -3255,12 +3255,12 @@ Notches require closed pieces with valid cut outlines.</source>
             <translation>Задать кривизну формульной кромки…</translation>
         </message>
         <message>
-            <source>Set Formula Edge Curvature</source>
-            <translation>Кривизна формульной кромки</translation>
+            <source>Set Edge Curvature</source>
+        <translation>Настроить кривизну кромки</translation>
         </message>
         <message>
-            <source>Select one original formula edge.</source>
-            <translation>Выберите одну исходную формульную кромку.</translation>
+            <source>Select one line or quadratic curve.</source>
+        <translation>Выберите одну прямую или квадратичную кривую.</translation>
         </message>
         <message>
             <source>Signed rise at midpoint (mm). Zero makes a straight line.</source>
@@ -3369,6 +3369,42 @@ Notches require closed pieces with valid cut outlines.</source>
     <message>
         <source>Shape a silhouette before repeating it.</source>
         <translation>Сначала выполните изменение силуэта.</translation>
+    </message>
+    <message>
+        <source>Select an operation in the tree.</source>
+        <translation>Выберите операцию в дереве.</translation>
+    </message>
+    <message>
+        <source>Change Construction History</source>
+        <translation>Изменить историю построения</translation>
+    </message>
+    <message>
+        <source>Duplicate Step</source>
+        <translation>Дублировать шаг</translation>
+    </message>
+    <message>
+        <source>Delete Step</source>
+        <translation>Удалить шаг</translation>
+    </message>
+    <message>
+        <source>Move Earlier</source>
+        <translation>Переместить выше</translation>
+    </message>
+    <message>
+        <source>Move Later</source>
+        <translation>Переместить ниже</translation>
+    </message>
+    <message>
+        <source>Total width formula (optional)</source>
+        <translation>Формула общего раствора (необязательно)</translation>
+    </message>
+    <message>
+        <source>Slash %1 weight</source>
+        <translation>Вес разреза %1</translation>
+    </message>
+    <message>
+        <source>Preview size</source>
+        <translation>Размер предпросмотра</translation>
     </message>
 </context>
     <context>
@@ -3557,7 +3593,19 @@ Notches require closed pieces with valid cut outlines.</source>
             <source>The resulting contour or seam allowance is invalid.</source>
             <translation>Результирующий контур или припуск некорректен.</translation>
         </message>
-    </context>
+        <message>
+        <source>This edit would change the identity of a contour operation.</source>
+        <translation>Правка изменила бы идентификаторы результатов контурной операции.</translation>
+    </message>
+    <message>
+        <source>The step cannot move past this boundary.</source>
+        <translation>Шаг нельзя переместить через эту границу.</translation>
+    </message>
+    <message>
+        <source>Enter a total width formula and a positive weight for each slash.</source>
+        <translation>Введите формулу общего раствора и положительный вес для каждого разреза.</translation>
+    </message>
+</context>
     <context>
         <name>NeckFinish</name>
         <message>
@@ -3679,7 +3727,19 @@ Notches require closed pieces with valid cut outlines.</source>
             <source>All measurements, formulas and point references are valid.</source>
             <translation>Все мерки, формулы и ссылки на точки корректны.</translation>
         </message>
-    </context>
+        <message>
+        <source>Base size</source>
+        <translation>Базовый размер</translation>
+    </message>
+    <message>
+        <source>Calculated value</source>
+        <translation>Расчётное значение</translation>
+    </message>
+    <message>
+        <source>Values by size</source>
+        <translation>Значения по размерам</translation>
+    </message>
+</context>
     <context>
         <name>ParametricDraft</name>
         <message>
@@ -6850,8 +6910,8 @@ Open this fitting block?</source>
     <context>
         <name>DraftTools</name>
         <message>
-            <source>Select an original formula line or curve with a valid rise for all sizes.</source>
-            <translation>Выберите исходную формульную прямую или кривую и допустимый прогиб для всех размеров.</translation>
+            <source>Choose a line or quadratic curve whose new shape is valid in all sizes.</source>
+        <translation>Выберите прямую или квадратичную кривую, новая форма которой допустима во всех размерах.</translation>
         </message>
         <message>
             <source>Choose two original straight formula edges on different pieces. The strips must fit in every size.</source>

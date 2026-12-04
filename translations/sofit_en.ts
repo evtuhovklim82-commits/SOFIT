@@ -3255,12 +3255,12 @@ Notches require closed pieces with valid cut outlines.</translation>
             <translation>Set Formula Edge Curvature…</translation>
         </message>
         <message>
-            <source>Set Formula Edge Curvature</source>
-            <translation>Set Formula Edge Curvature</translation>
+            <source>Set Edge Curvature</source>
+        <translation>Set Edge Curvature</translation>
         </message>
         <message>
-            <source>Select one original formula edge.</source>
-            <translation>Select one original formula edge.</translation>
+            <source>Select one line or quadratic curve.</source>
+        <translation>Select one line or quadratic curve.</translation>
         </message>
         <message>
             <source>Signed rise at midpoint (mm). Zero makes a straight line.</source>
@@ -3369,6 +3369,42 @@ Notches require closed pieces with valid cut outlines.</translation>
     <message>
         <source>Shape a silhouette before repeating it.</source>
         <translation>Shape a silhouette before repeating it.</translation>
+    </message>
+    <message>
+        <source>Select an operation in the tree.</source>
+        <translation>Select an operation in the tree.</translation>
+    </message>
+    <message>
+        <source>Change Construction History</source>
+        <translation>Change Construction History</translation>
+    </message>
+    <message>
+        <source>Duplicate Step</source>
+        <translation>Duplicate Step</translation>
+    </message>
+    <message>
+        <source>Delete Step</source>
+        <translation>Delete Step</translation>
+    </message>
+    <message>
+        <source>Move Earlier</source>
+        <translation>Move Earlier</translation>
+    </message>
+    <message>
+        <source>Move Later</source>
+        <translation>Move Later</translation>
+    </message>
+    <message>
+        <source>Total width formula (optional)</source>
+        <translation>Total width formula (optional)</translation>
+    </message>
+    <message>
+        <source>Slash %1 weight</source>
+        <translation>Slash %1 weight</translation>
+    </message>
+    <message>
+        <source>Preview size</source>
+        <translation>Preview size</translation>
     </message>
 </context>
     <context>
@@ -3557,7 +3593,19 @@ Notches require closed pieces with valid cut outlines.</translation>
             <source>The resulting contour or seam allowance is invalid.</source>
             <translation>The resulting contour or seam allowance is invalid.</translation>
         </message>
-    </context>
+        <message>
+        <source>This edit would change the identity of a contour operation.</source>
+        <translation>This edit would change the identity of a contour operation.</translation>
+    </message>
+    <message>
+        <source>The step cannot move past this boundary.</source>
+        <translation>The step cannot move past this boundary.</translation>
+    </message>
+    <message>
+        <source>Enter a total width formula and a positive weight for each slash.</source>
+        <translation>Enter a total width formula and a positive weight for each slash.</translation>
+    </message>
+</context>
     <context>
         <name>NeckFinish</name>
         <message>
@@ -3679,7 +3727,19 @@ Notches require closed pieces with valid cut outlines.</translation>
             <source>All measurements, formulas and point references are valid.</source>
             <translation>All measurements, formulas and point references are valid.</translation>
         </message>
-    </context>
+        <message>
+        <source>Base size</source>
+        <translation>Base size</translation>
+    </message>
+    <message>
+        <source>Calculated value</source>
+        <translation>Calculated value</translation>
+    </message>
+    <message>
+        <source>Values by size</source>
+        <translation>Values by size</translation>
+    </message>
+</context>
     <context>
         <name>ParametricDraft</name>
         <message>
@@ -6850,8 +6910,8 @@ Open this fitting block?</translation>
     <context>
         <name>DraftTools</name>
         <message>
-            <source>Select an original formula line or curve with a valid rise for all sizes.</source>
-            <translation>Select an original formula line or curve with a valid rise for all sizes.</translation>
+            <source>Choose a line or quadratic curve whose new shape is valid in all sizes.</source>
+        <translation>Choose a line or quadratic curve whose new shape is valid in all sizes.</translation>
         </message>
         <message>
             <source>Choose two original straight formula edges on different pieces. The strips must fit in every size.</source>

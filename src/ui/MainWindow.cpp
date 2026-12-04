@@ -51,6 +51,7 @@
 #include <QDoubleSpinBox>
 #include <QFileDialog>
 #include <QFormLayout>
+#include <QGridLayout>
 #include <QWizard>
 
 #include <functional>
@@ -727,7 +728,7 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
     auto* rotate = modeling->addAction(tr("Rotate Construction…"), this, [this] { rotateConstruction(); });
     rotate->setToolTip(tr("Select formula points, lines or curves on the Construction layer. Choose a pivot and angle."));
     modeling->addAction(tr("Repeat Construction Rotation…"), this, [this] { rotateConstruction(true); });
-    modeling->addAction(tr("Set Formula Edge Curvature…"), this, &MainWindow::editDraftCurvature);
+    modeling->addAction(tr("Set Edge Curvature…"), this, &MainWindow::editDraftCurvature);
     modeling->addAction(tr("Add Coordinated Fastener Strips…"), this, &MainWindow::addFastenerStrips);
     modeling->setToolTipsVisible(true);
     modeling->addSeparator();
@@ -1828,6 +1829,12 @@ void MainWindow::retranslateInterface() {
         modelingSize_->setAccessibleName(tr("Construction preview size"));
         modelingTree_->setHeaderLabels({tr("Construction"), tr("Result")});
         removeModelingStep_->setText(tr("Remove Last Step"));
+        const QString labels[]{tr("Duplicate Step"), tr("Delete Step"), tr("Move Earlier"), tr("Move Later")};
+        for (int i = 0; i < 4; ++i) {
+            if (auto* button = modelingDock_->findChild<QPushButton*>(QStringLiteral("constructionChange%1").arg(i)))
+                button->setText(labels[i]);
+        }
+
     }
     for (const auto& code : {QStringLiteral("ru"), QStringLiteral("en")}) {
         if (auto* action = findChild<QAction*>(QStringLiteral("language-") + code))
@@ -3455,6 +3462,32 @@ void MainWindow::showModelingHistory() {
         layout->addWidget(modelingTree_);
         layout->addWidget(modelingError_);
         layout->addWidget(removeModelingStep_);
+        auto* changes = new QGridLayout;
+        layout->addLayout(changes);
+        const auto addChange = [&](const QString& label, opc::HistoryChange change) {
+            auto* button = new QPushButton(label, panel);
+            const int position = static_cast<int>(change);
+            button->setObjectName(QStringLiteral("constructionChange%1").arg(position));
+            changes->addWidget(button, position / 2, position % 2);
+            connect(button, &QPushButton::clicked, this, [this, change] {
+                const auto* item = modelingTree_->currentItem();
+                const auto step = item ? item->data(0, Qt::UserRole + 1) : QVariant{};
+                if (!step.isValid()) {
+                    QMessageBox::information(this, tr("Construction Tree"), tr("Select an operation in the tree."));
+                    return;
+                }
+                auto updated = doc_;
+                QString error;
+                if (updated.changeModelingHistory(step.toLongLong(), change, &error))
+                    applyPatternEdit(std::move(updated), tr("Change Construction History"), true);
+                else
+                    QMessageBox::warning(this, tr("Construction Tree"), error);
+            });
+        };
+        addChange(tr("Duplicate Step"), opc::HistoryChange::Duplicate);
+        addChange(tr("Delete Step"), opc::HistoryChange::Delete);
+        addChange(tr("Move Earlier"), opc::HistoryChange::MoveEarlier);
+        addChange(tr("Move Later"), opc::HistoryChange::MoveLater);
         modelingDock_->setWidget(panel);
         if (!restoreDockWidget(modelingDock_))
             addDockWidget(Qt::RightDockWidgetArea, modelingDock_);
@@ -3599,16 +3632,16 @@ void MainWindow::editSeamLink(qsizetype index) {
 }
 
 void MainWindow::editDraftCurvature() {
-    const auto title = tr("Set Formula Edge Curvature");
+    const auto title = tr("Set Edge Curvature");
     const auto selected = selectedObjects();
     if (selected.size() != 1) {
-        QMessageBox::information(this, title, tr("Select one original formula edge."));
+        QMessageBox::information(this, title, tr("Select one line or quadratic curve."));
         return;
     }
     const auto index = selected.front();
     const auto& edge = doc_.entities()[index];
-    if (edge.draftName.isEmpty() || (edge.shape != opc::Shape::Line && edge.shape != opc::Shape::Curve)) {
-        QMessageBox::information(this, title, tr("Select one original formula edge."));
+    if (edge.shape != opc::Shape::Line && edge.shape != opc::Shape::Curve) {
+        QMessageBox::information(this, title, tr("Select one line or quadratic curve."));
         return;
     }
     const auto direction = edge.b - edge.a;
@@ -4125,6 +4158,26 @@ void MainWindow::drapePiece() {
         form.addRow(QCoreApplication::translate("MainWindow", "Разметка"), marking);
         markings.append(marking);
     }
+    QLineEdit total;
+    form.addRow(tr("Total width formula (optional)"), &total);
+    QVector<QDoubleSpinBox*> weights;
+    for (qsizetype i = 0; i < guides.size(); ++i) {
+        auto* weight = new QDoubleSpinBox(&dialog);
+        weight->setRange(0.01, 1000);
+        weight->setValue(1);
+        weight->setEnabled(false);
+        form.addRow(tr("Slash %1 weight").arg(i + 1), weight);
+        weights.append(weight);
+    }
+    connect(&total, &QLineEdit::textChanged, &dialog, [&](const QString& value) {
+        for (auto* width : widths)
+            width->setEnabled(value.trimmed().isEmpty());
+        for (auto* weight : weights)
+            weight->setEnabled(!value.trimmed().isEmpty());
+    });
+    QComboBox size;
+    fillExportSizes(size, doc_);
+    form.addRow(tr("Preview size"), &size);
     QGraphicsScene previewScene;
     QGraphicsView drawing(&previewScene);
     drawing.setMinimumSize(320, 180);
@@ -4151,14 +4204,22 @@ void MainWindow::drapePiece() {
         previewScene.clear();
         auto candidate = doc_;
         QString error;
-        if (!candidate.appendDrapeFormulas(piece, names, expressions, operations, &error)) {
+        QVector<double> shares;
+        for (const auto* weight : weights)
+            shares.append(weight->value());
+        const bool valid = total.text().trimmed().isEmpty()
+            ? candidate.appendDrapeFormulas(piece, names, expressions, operations, &error)
+            : candidate.appendDistributedDrape(piece, names, total.text(), shares, operations, &error);
+        if (!valid) {
             updated.reset();
             result.setText(error);
             return;
         }
-        const auto geometry = opc::analyzePiece(candidate, piece);
+        const auto previewPattern = size.currentIndex() > 0
+            ? opc::gradedPattern(candidate, candidate.production().sizes[size.currentIndex() - 1].name) : candidate;
+        const auto geometry = opc::analyzePiece(previewPattern, piece);
         previewScene.addPolygon(geometry.contour, QPen(Qt::darkBlue, 0));
-        for (const auto& entity : candidate.entities()) {
+        for (const auto& entity : previewPattern.entities()) {
             if (entity.piece == piece && entity.layer == opc::Layer::Construction) {
                 QPainterPath path(entity.a);
                 if (entity.shape == opc::Shape::Curve)

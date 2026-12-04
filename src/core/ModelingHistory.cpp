@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <numeric>
 #include <utility>
 
 namespace opc {
@@ -247,6 +248,23 @@ bool PatternDocument::appendDrapeFormulas(qsizetype piece, const QVector<QString
     return true;
 }
 
+bool PatternDocument::appendDistributedDrape(qsizetype piece, const QVector<QString>& guides, const QString& total,
+                                             const QVector<double>& weights, const QVector<ContourOperation>& operations,
+                                             QString* error) {
+    const auto sum = std::accumulate(weights.cbegin(), weights.cend(), 0.0);
+    if (total.trimmed().isEmpty() || guides.size() != weights.size() || !std::isfinite(sum)
+        || !std::ranges::all_of(weights, [](double weight) { return std::isfinite(weight) && weight > 0; })) {
+        if (error)
+            *error = QCoreApplication::translate("ModelingHistory", "Enter a total width formula and a positive weight for each slash.");
+        return false;
+    }
+    QVector<QString> expressions;
+    expressions.reserve(weights.size());
+    for (const double weight : weights)
+        expressions.append(QStringLiteral("(%1)*%2").arg(total.trimmed(), QString::number(weight / sum, 'g', 17)));
+    return appendDrapeFormulas(piece, guides, expressions, operations, error);
+}
+
 bool PatternDocument::appendRotation(const QVector<qsizetype>& selection, qsizetype pivot,
                                      double degrees, QString* error) {
     const auto fail = [error](const QString& message) {
@@ -373,6 +391,44 @@ bool PatternDocument::editModelingStep(qsizetype index, const ModelingStep& sett
     }
     if (!production_.placements.isEmpty())
         return fail(QCoreApplication::translate("ModelingHistory", "Clear the fabric layout before editing the construction history."));
+    if (!candidate.setParametricDraft(draft_, error))
+        return false;
+    *this = std::move(candidate);
+    return true;
+}
+
+bool PatternDocument::changeModelingHistory(qsizetype index, HistoryChange change, QString* error) {
+    const auto fail = [error](const char* message) {
+        if (error)
+            *error = QCoreApplication::translate("ModelingHistory", message);
+        return false;
+    };
+    if (index < 0 || index >= history_.size())
+        return fail(QT_TRANSLATE_NOOP("ModelingHistory", "Choose a modeling step."));
+    if (!production_.placements.isEmpty())
+        return fail(QT_TRANSLATE_NOOP("ModelingHistory", "Clear the fabric layout before editing the construction history."));
+    auto candidate = *this;
+    auto& steps = candidate.history_;
+    // Contour outputs include their step index in persistent IDs. Retain those
+    // indices and never silently rebind downstream references to other outputs.
+    if (steps[index].contour)
+        return fail(QT_TRANSLATE_NOOP("ModelingHistory", "This edit would change the identity of a contour operation."));
+    if (change == HistoryChange::MoveEarlier || change == HistoryChange::MoveLater) {
+        const auto adjacent = index + (change == HistoryChange::MoveEarlier ? -1 : 1);
+        if (adjacent < 0 || adjacent >= steps.size() || steps[adjacent].contour)
+            return fail(QT_TRANSLATE_NOOP("ModelingHistory", "The step cannot move past this boundary."));
+        steps.swapItemsAt(index, adjacent);
+    } else {
+        const auto firstAffected = index + (change == HistoryChange::Duplicate ? 1 : 0);
+        if (std::any_of(steps.cbegin() + firstAffected, steps.cend(), [](const auto& step) { return step.contour.has_value(); }))
+            return fail(QT_TRANSLATE_NOOP("ModelingHistory", "This edit would change the identity of a contour operation."));
+        if (change == HistoryChange::Duplicate) {
+            const auto copy = steps[index];
+            steps.insert(index + 1, copy);
+        } else {
+            steps.removeAt(index);
+        }
+    }
     if (!candidate.setParametricDraft(draft_, error))
         return false;
     *this = std::move(candidate);
