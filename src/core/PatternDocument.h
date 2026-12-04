@@ -23,7 +23,7 @@ enum class Shape { Point, Line, Rectangle, Circle, Curve };
 enum class Layer { Main, Construction, Allowance };
 
 enum class ContourOperation {
-    Cut, Spread, TransferDart, TransferDartToOutlet, MoveOpenDart, Pleat, Gather, Relief, Yoke, SplitDart, MergeDarts, PleatWithTabs
+    Cut, Spread, TransferDart, TransferDartToOutlet, MoveOpenDart, Pleat, Gather, Relief, Yoke, SplitDart, MergeDarts, PleatWithTabs, SpreadAtCrossing
 };
 
 QString contourOperationKey(ContourOperation operation);
@@ -120,6 +120,7 @@ struct SeamLink {
     QMap<QString, QPair<double, double>> firstSpan, secondSpan; // Arc-length intervals in sewing direction, by size.
     QMap<QString, QVector<QPair<double, double>>> firstIntervals, secondIntervals;
     bool roundPairedEnds = false;
+    int pairedCornerEnd = 0; // 0: both, 1: start, 2: end in sewing direction.
     bool operator==(const SeamLink&) const = default;
 };
 
@@ -234,6 +235,7 @@ public:
     bool applyModelingSequence(const PatternDocument& source, QString* error = nullptr);
     bool removeLastModelingStep(QString* error = nullptr);
     bool reshapeContourOutput(const QString& name, double riseMm, double fraction, QString* error = nullptr);
+    bool repeatContourStep(qsizetype step, qsizetype piece, const QVector<qsizetype>& guides, QString* error = nullptr);
     bool changeModelingHistory(qsizetype index, HistoryChange change, QString* error = nullptr);
     const QVector<SeamLink>& seamLinks() const { return seamLinks_; }
     bool addSeamLink(SeamLink link, QString* error = nullptr);
@@ -255,6 +257,7 @@ private:
     friend PatternDocument uncutGradedPattern(const PatternDocument&, const QString&, QVector<qsizetype>*, GradeEdgeNames);
     QVector<SeamLink> seamLinks_;
     QVector<LibraryInstance> libraryInstances_;
+    bool removeModelingPanel(qsizetype piece, QString* error);
     bool captureContourTopology(ModelingStep& step, QString* error) const;
     QVector<Entity> bindDraftGeometry(QVector<Entity> generated) const;
     static std::optional<double> evaluateModelingWidth(const ParametricDraft& draft,

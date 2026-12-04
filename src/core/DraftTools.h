@@ -17,4 +17,6 @@ bool addCoordinatedFasteners(PatternDocument& document, qsizetype first, qsizety
 bool addAutomaticDrape(PatternDocument& document, qsizetype first, qsizetype second, int count,
                        const QString& total, bool reverseSecond, QString& error, bool correctCrossings = false);
 
+bool addTAllowanceCorner(PatternDocument& document, qsizetype boundary, qsizetype guide, QString& error);
+
 }

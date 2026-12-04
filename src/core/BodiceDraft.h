@@ -12,7 +12,7 @@ struct BodiceMeasurements {
     double upperArm, upperArmEase, cuff, sleeveLength, capHeight;
 };
 
-enum class NeckFinish { None, FlatCollar, Stand, Facing, PointedCollar, RoundedCollar, FoldedNeckBand };
+enum class NeckFinish { None, FlatCollar, Stand, Facing, PointedCollar, RoundedCollar, FoldedNeckBand, CurvedStand };
 enum class SleeveStyle { Fitted, Wide, Puff, TwoPiece, Bell, Sleeveless };
 
 struct BodiceOptions {
@@ -29,6 +29,7 @@ struct BodiceOptions {
     double elbowLevel = 50;
     double capEase = 4;
     double sleeveHemDrop = 0;
+    bool dartless = false;
 };
 
 struct LinkedSleeveMeasurements {

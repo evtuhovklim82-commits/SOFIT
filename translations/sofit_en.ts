@@ -366,7 +366,11 @@
             <source>Shaping would invalidate the contour or seam allowance for size %1.</source>
             <translation>Shaping would invalidate the contour or seam allowance for size %1.</translation>
         </message>
-    </context>
+        <message>
+        <source>Use two straight guides crossing inside the piece and a positive spread.</source>
+        <translation>Use two straight guides crossing inside the piece and a positive spread.</translation>
+    </message>
+</context>
     <context>
         <name>DxfImport</name>
         <message>
@@ -3454,6 +3458,50 @@ Notches require closed pieces with valid cut outlines.</translation>
         <source>Replace guide %1</source>
         <translation>Replace guide %1</translation>
     </message>
+    <message>
+        <source>Select replacements for the cut guides and all transported guides.</source>
+        <translation>Select replacements for the cut guides and all transported guides.</translation>
+    </message>
+    <message>
+        <source>Transport guide %1</source>
+        <translation>Transport guide %1</translation>
+    </message>
+    <message>
+        <source>Add T Allowance Corner…</source>
+        <translation>Add T Allowance Corner…</translation>
+    </message>
+    <message>
+        <source>Select the sewing edge and a named cross-cut guide.</source>
+        <translation>Select the sewing edge and a named cross-cut guide.</translation>
+    </message>
+    <message>
+        <source>Both ends</source>
+        <translation>Both ends</translation>
+    </message>
+    <message>
+        <source>Sewing start</source>
+        <translation>Sewing start</translation>
+    </message>
+    <message>
+        <source>Sewing end</source>
+        <translation>Sewing end</translation>
+    </message>
+    <message>
+        <source>Corner position</source>
+        <translation>Corner position</translation>
+    </message>
+    <message>
+        <source>Spread Around Guide Crossing…</source>
+        <translation>Spread Around Guide Crossing…</translation>
+    </message>
+    <message>
+        <source>Spread Around Guide Crossing</source>
+        <translation>Spread Around Guide Crossing</translation>
+    </message>
+    <message>
+        <source>Select two intersecting named guides.</source>
+        <translation>Select two intersecting named guides.</translation>
+    </message>
 </context>
     <context>
         <name>ModelingHistory</name>
@@ -3668,6 +3716,10 @@ Notches require closed pieces with valid cut outlines.</translation>
     <message>
         <source>The procedural edge has no editable producer.</source>
         <translation>The procedural edge has no editable producer.</translation>
+    </message>
+    <message>
+        <source>Choose distinct named replacements for all guides.</source>
+        <translation>Choose distinct named replacements for all guides.</translation>
     </message>
 </context>
     <context>
@@ -6877,6 +6929,14 @@ Open this fitting block?</translation>
         <source>Sleeveless fitting block</source>
         <translation>Sleeveless fitting block</translation>
     </message>
+    <message>
+        <source>Curved front stand</source>
+        <translation>Curved front stand</translation>
+    </message>
+    <message>
+        <source>Develop without waist darts</source>
+        <translation>Develop without waist darts</translation>
+    </message>
 </context>
     <context>
         <name>Workflow</name>
@@ -7020,6 +7080,10 @@ Open this fitting block?</translation>
         <message>
         <source>Choose two distinct formula edges of the same piece and two to twelve slashes.</source>
         <translation>Choose two distinct formula edges of the same piece and two to twelve slashes.</translation>
+    </message>
+    <message>
+        <source>Choose a sewing edge with a positive allowance and one named cross-cut guide.</source>
+        <translation>Choose a sewing edge with a positive allowance and one named cross-cut guide.</translation>
     </message>
 </context>
 </TS>

@@ -198,6 +198,8 @@ QJsonArray PatternDocument::saveSeamLinks(const QVector<SeamLink>& seamLinks) {
             record.insert("allowance", *link.allowanceMm);
         if (link.roundPairedEnds)
             record.insert("roundPairedEnds", true);
+        if (link.pairedCornerEnd)
+            record.insert("pairedCornerEnd", link.pairedCornerEnd);
         if (!link.gradedLengthMeasurement.isEmpty())
             record.insert("gradedLengthMeasurement", link.gradedLengthMeasurement);
         const auto saveSpans = [&](const QString& key, const auto& spans) {
@@ -552,7 +554,7 @@ bool PatternDocument::save(const QString& path, QString* error) const {
     const auto scoped = [](const auto& entry) { return entry.name.contains(QStringLiteral("local__")); };
     const bool usesLocalScopes = std::ranges::any_of(draft_.measurements, scoped)
         || std::ranges::any_of(draft_.parameters, scoped) || std::ranges::any_of(draft_.points, scoped);
-    const int envelopeVersion = usesLocalScopes || std::ranges::any_of(seamLinks_, &SeamLink::roundPairedEnds) || std::ranges::any_of(history_, [](const auto& step) { return step.identity != 0 || !step.edgeShapes.isEmpty(); })
+    const int envelopeVersion = usesLocalScopes || std::ranges::any_of(seamLinks_, &SeamLink::roundPairedEnds) || std::ranges::any_of(history_, [](const auto& step) { return step.identity != 0 || !step.edgeShapes.isEmpty() || step.contour == ContourOperation::SpreadAtCrossing; })
         ? stableHistoryEnvelopeVersion
         : std::ranges::any_of(pieces_, &Piece::roundAllowanceCorners) ? roundCornersEnvelopeVersion
         : info.usesProductMediaOptions() ? productMediaEnvelopeVersion
@@ -1128,6 +1130,11 @@ bool PatternDocument::loadPayload(const QJsonObject& root, bool native, const QD
                 if (!record.value("roundPairedEnds").isBool())
                     return fail(QCoreApplication::translate("PatternDocument", "Invalid allowance corner setting"));
                 link.roundPairedEnds = record.value("roundPairedEnds").toBool();
+            }
+            if (record.contains("pairedCornerEnd")) {
+                link.pairedCornerEnd = record.value("pairedCornerEnd").toInt(-1);
+                if (link.pairedCornerEnd < 1 || link.pairedCornerEnd > 2 || !link.roundPairedEnds)
+                    return fail(QCoreApplication::translate("PatternDocument", "Invalid allowance corner setting"));
             }
             if (record.contains("gradedLengthMeasurement")) {
                 if (!record.value("gradedLengthMeasurement").isString())

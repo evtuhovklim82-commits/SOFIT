@@ -143,6 +143,7 @@ QString modelingStepName(const opc::ModelingStep& step) {
     case C::Relief: return text("Relief Seam");
     case C::Yoke: return text("Yoke");
     case C::Spread: return text("Slash and Spread");
+    case C::SpreadAtCrossing: return text("Spread Around Guide Crossing");
     case C::Pleat: return text("Box Pleat");
     case C::PleatWithTabs: return text("Pleat with Cut Extensions");
     case C::Gather: return text("Gathering Fullness");
@@ -789,6 +790,44 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
     });
     auto* spreadAction = modeling->addAction(tr("Slash and Spread…"), this, [this] {
         modelPiece(opc::ContourOperation::Spread, tr("Slash and Spread"));
+    });
+    modeling->addAction(tr("Add T Allowance Corner…"), this, [this] {
+        const auto title = tr("Add T Allowance Corner…");
+        auto selection = selectedObjects();
+        if (selection.size() != 2) {
+            QMessageBox::information(this, title, tr("Select the sewing edge and a named cross-cut guide."));
+            return;
+        }
+        if (doc_.entities()[selection.front()].layer == opc::Layer::Construction)
+            std::swap(selection[0], selection[1]);
+        auto candidate = doc_;
+        QString error;
+        if (opc::addTAllowanceCorner(candidate, selection[0], selection[1], error))
+            applyPatternEdit(std::move(candidate), title, true);
+        else
+            QMessageBox::warning(this, title, error);
+    });
+    modeling->addAction(tr("Spread Around Guide Crossing…"), this, [this] {
+        const auto title = tr("Spread Around Guide Crossing");
+        const auto guides = selectedObjects();
+        if (guides.size() != 2) {
+            QMessageBox::information(this, title, tr("Select two intersecting named guides."));
+            return;
+        }
+        const auto piece = choosePiece(title);
+        if (piece < 0)
+            return;
+        bool accepted = false;
+        const auto width = QInputDialog::getText(this, title, tr("Added width (mm or formula)"),
+                                              QLineEdit::Normal, QStringLiteral("20"), &accepted).trimmed();
+        if (!accepted || width.isEmpty())
+            return;
+        auto candidate = doc_;
+        QString error;
+        if (candidate.appendContour(piece, opc::ContourOperation::SpreadAtCrossing, guides, 0, &error, width))
+            applyPatternEdit(std::move(candidate), title, true);
+        else
+            QMessageBox::warning(this, title, error);
     });
     modeling->addAction(tr("Spread Between Edges…"), this, &MainWindow::automaticDrape);
     modeling->addAction(QCoreApplication::translate("MainWindow", "Раздвижка по нескольким направляющим…"), this, &MainWindow::drapePiece);
@@ -3578,6 +3617,13 @@ void MainWindow::editSeamLink(qsizetype index) {
     QCheckBox roundEnds(tr("Round both ends of linked sections"));
     roundEnds.setChecked(original.roundPairedEnds);
     form.addRow(&roundEnds);
+    QComboBox cornerEnd;
+    cornerEnd.addItems({tr("Both ends"), tr("Sewing start"), tr("Sewing end")});
+    cornerEnd.setCurrentIndex(original.pairedCornerEnd);
+    cornerEnd.setEnabled(roundEnds.isChecked());
+    connect(&roundEnds, &QCheckBox::toggled, &cornerEnd, &QWidget::setEnabled);
+    form.addRow(tr("Corner position"), &cornerEnd);
+
 
     QLineEdit firstIntervals, secondIntervals;
     const auto describeIntervals = [](QLineEdit& input, const auto& intervals, const auto& span) {
@@ -3607,6 +3653,7 @@ void MainWindow::editSeamLink(qsizetype index) {
     connect(&buttons, &QDialogButtonBox::accepted, &dialog, [&] {
         auto revised = original;
         revised.roundPairedEnds = roundEnds.isChecked();
+        revised.pairedCornerEnd = roundEnds.isChecked() ? cornerEnd.currentIndex() : 0;
         revised.targetEaseMm = target.value();
         revised.toleranceMm = tolerance.value();
         revised.notchPairs = count.value();
@@ -3866,8 +3913,9 @@ void MainWindow::repeatModelingStep(qsizetype index) {
     }
     const auto title = tr("Repeat on Selection…");
     auto guides = selectedObjects();
-    if (guides.size() != step.guides.size() || (step.followingGuides && !step.followingGuides->isEmpty())) {
-        QMessageBox::information(this, title, tr("Select the same number of guides. A step that transports later guides must be rebuilt."));
+    const auto transported = step.followingGuides.value_or(QVector<QString>{});
+    if (guides.size() != step.guides.size() + transported.size()) {
+        QMessageBox::information(this, title, tr("Select replacements for the cut guides and all transported guides."));
         return;
     }
     if (guides.size() > 1) {
@@ -3880,7 +3928,10 @@ void MainWindow::repeatModelingStep(qsizetype index) {
             for (const auto guide : std::as_const(guides))
                 choices->addItem(doc_.entities()[guide].draftName, QVariant::fromValue(guide));
             choices->setCurrentIndex(int(i));
-            form.addRow(tr("Replace guide %1").arg(step.guides[i]), choices);
+            const auto label = i < step.guides.size()
+                ? tr("Replace guide %1").arg(step.guides[i])
+                : tr("Transport guide %1").arg(transported[i - step.guides.size()]);
+            form.addRow(label, choices);
             sequence.append(choices);
         }
         QDialogButtonBox buttons(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
@@ -3905,8 +3956,7 @@ void MainWindow::repeatModelingStep(qsizetype index) {
         return;
     auto candidate = doc_;
     QString error;
-    if (candidate.appendContour(piece, *step.contour, guides, step.spreadMm, &error,
-                                step.spreadFormula, {}, step.outletWeights))
+    if (candidate.repeatContourStep(index, piece, guides, &error))
         applyPatternEdit(std::move(candidate), title, true);
     else
         QMessageBox::warning(this, title, error);

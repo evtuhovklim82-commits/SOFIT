@@ -286,6 +286,54 @@ std::optional<QPointF> SpreadMotion::offsetFor(const Entity& guide) const {
 ContourEditResult modelContour(const PatternDocument& document, qsizetype piece,
                                ContourOperation operation, const QVector<qsizetype>& guides,
                                double spreadMm, const QVector<double>& outletWeights) {
+    if (operation == ContourOperation::SpreadAtCrossing) {
+        const auto invalid = QT_TRANSLATE_NOOP("ContourModeling", "Use two straight guides crossing inside the piece and a positive spread.");
+        const auto& source = document.entities();
+        if (guides.size() != 2 || guides[0] == guides[1] || !std::isfinite(spreadMm) || spreadMm <= 0
+            || piece < 0 || piece >= document.pieces().size()
+            || !std::ranges::all_of(guides, [&](qsizetype i) {
+                return i >= 0 && i < source.size() && source[i].shape == Shape::Line
+                    && source[i].layer == Layer::Construction && (source[i].piece == -1 || source[i].piece == piece);
+            }))
+            return failure(invalid);
+        const auto& a = source[guides[0]];
+        const auto& b = source[guides[1]];
+        const QLineF first(a.a, a.b), second(b.a, b.b);
+        QPointF crossing;
+        const auto contour = analyzePiece(document, piece);
+        if (contour.error != ContourError::None || first.length() < 1e-6 || second.length() < 1e-6
+            || first.intersects(second, &crossing) != QLineF::BoundedIntersection
+            || !contour.contour.containsPoint(crossing, Qt::OddEvenFill))
+            return failure(invalid);
+        const auto u = (a.b - a.a) / first.length();
+        const auto v = (b.b - b.a) / second.length();
+        const double determinant = u.x() * v.y() - u.y() * v.x();
+        if (std::abs(determinant) < 1e-3)
+            return failure(invalid);
+        const auto map = [&](QPointF point) {
+            const auto delta = point - crossing;
+            const auto x = (delta.x() * v.y() - delta.y() * v.x()) / determinant;
+            const auto y = (u.x() * delta.y() - u.y() * delta.x()) / determinant;
+            return point + x * (spreadMm / first.length()) * u + y * (spreadMm / second.length()) * v;
+        };
+        auto result = document;
+        for (qsizetype i = 0; i < source.size(); ++i) {
+            auto entity = source[i];
+            if (entity.piece != piece && !guides.contains(i))
+                continue;
+            if (entity.shape != Shape::Curve && entity.shape != Shape::Line && entity.shape != Shape::Point)
+                return failure(invalid);
+            entity.a = map(entity.a);
+            entity.b = map(entity.b);
+            if (entity.shape == Shape::Curve)
+                entity.control = map(entity.control);
+            result.replace(i, entity);
+        }
+        const auto outline = analyzePiece(result, piece);
+        if (outline.error != ContourError::None || outline.allowanceFailed)
+            return failure(invalid);
+        return {ContourEdit{std::move(result), {}}};
+    }
     const bool redistribute = redistributesDarts(operation);
     const bool splitDart = operation == ContourOperation::SplitDart;
     const bool openDart = operation == ContourOperation::MoveOpenDart;

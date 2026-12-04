@@ -13,6 +13,9 @@
 namespace opc {
 namespace {
 bool validLink(const SeamLink& link) {
+    if (link.pairedCornerEnd < 0 || link.pairedCornerEnd > 2 || (link.pairedCornerEnd && !link.roundPairedEnds))
+        return false;
+
     if (link.first.isEmpty() || link.second.isEmpty()
         || !std::isfinite(link.targetEaseMm) || !std::isfinite(link.toleranceMm)
         || (link.allowanceMm && (!std::isfinite(*link.allowanceMm) || *link.allowanceMm < 0))
@@ -216,8 +219,10 @@ SeamLinkReport PatternDocument::inspectSeamLinks() const {
             const auto collectCorners = [&](const SeamSection& section) {
                 const auto& start = section.edges.front();
                 const auto& end = section.edges.back();
-                (start.reversed ? report.roundedEnds : report.roundedStarts).insert(start.index);
-                (end.reversed ? report.roundedStarts : report.roundedEnds).insert(end.index);
+                if (link.pairedCornerEnd != 2)
+                    (start.reversed ? report.roundedEnds : report.roundedStarts).insert(start.index);
+                if (link.pairedCornerEnd != 1)
+                    (end.reversed ? report.roundedStarts : report.roundedEnds).insert(end.index);
             };
             collectCorners(*first);
             collectCorners(*second);

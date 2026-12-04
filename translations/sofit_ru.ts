@@ -366,7 +366,11 @@
             <source>Shaping would invalidate the contour or seam allowance for size %1.</source>
             <translation>Изменение силуэта нарушит контур или припуск размера %1.</translation>
         </message>
-    </context>
+        <message>
+        <source>Use two straight guides crossing inside the piece and a positive spread.</source>
+        <translation>Задайте положительное разведение и две прямые направляющие, пересекающиеся внутри детали.</translation>
+    </message>
+</context>
     <context>
         <name>DxfImport</name>
         <message>
@@ -3454,6 +3458,50 @@ Notches require closed pieces with valid cut outlines.</source>
         <source>Replace guide %1</source>
         <translation>Заменить направляющую %1</translation>
     </message>
+    <message>
+        <source>Select replacements for the cut guides and all transported guides.</source>
+        <translation>Выберите замены для направляющих разреза и всех переносимых направляющих.</translation>
+    </message>
+    <message>
+        <source>Transport guide %1</source>
+        <translation>Перенести направляющую %1</translation>
+    </message>
+    <message>
+        <source>Add T Allowance Corner…</source>
+        <translation>Построить Т-угол припуска…</translation>
+    </message>
+    <message>
+        <source>Select the sewing edge and a named cross-cut guide.</source>
+        <translation>Выберите шовную кромку и именованную поперечную направляющую.</translation>
+    </message>
+    <message>
+        <source>Both ends</source>
+        <translation>Оба конца</translation>
+    </message>
+    <message>
+        <source>Sewing start</source>
+        <translation>Начало шва</translation>
+    </message>
+    <message>
+        <source>Sewing end</source>
+        <translation>Конец шва</translation>
+    </message>
+    <message>
+        <source>Corner position</source>
+        <translation>Расположение угла</translation>
+    </message>
+    <message>
+        <source>Spread Around Guide Crossing…</source>
+        <translation>Развести относительно пересечения…</translation>
+    </message>
+    <message>
+        <source>Spread Around Guide Crossing</source>
+        <translation>Разведение относительно пересечения</translation>
+    </message>
+    <message>
+        <source>Select two intersecting named guides.</source>
+        <translation>Выберите две пересекающиеся именованные направляющие.</translation>
+    </message>
 </context>
     <context>
         <name>ModelingHistory</name>
@@ -3668,6 +3716,10 @@ Notches require closed pieces with valid cut outlines.</source>
     <message>
         <source>The procedural edge has no editable producer.</source>
         <translation>У процедурной кромки нет редактируемой исходной операции.</translation>
+    </message>
+    <message>
+        <source>Choose distinct named replacements for all guides.</source>
+        <translation>Выберите разные именованные замены для всех направляющих.</translation>
     </message>
 </context>
     <context>
@@ -6877,6 +6929,14 @@ Open this fitting block?</source>
         <source>Sleeveless fitting block</source>
         <translation>Прилегающая основа без рукавов</translation>
     </message>
+    <message>
+        <source>Curved front stand</source>
+        <translation>Стойка с подъёмом спереди</translation>
+    </message>
+    <message>
+        <source>Develop without waist darts</source>
+        <translation>Построить без талиевых вытачек</translation>
+    </message>
 </context>
     <context>
         <name>Workflow</name>
@@ -7020,6 +7080,10 @@ Open this fitting block?</source>
         <message>
         <source>Choose two distinct formula edges of the same piece and two to twelve slashes.</source>
         <translation>Выберите две разные формульные кромки одной детали и от двух до двенадцати разрезов.</translation>
+    </message>
+    <message>
+        <source>Choose a sewing edge with a positive allowance and one named cross-cut guide.</source>
+        <translation>Выберите шовную кромку с припуском и одну именованную поперечную направляющую.</translation>
     </message>
 </context>
 </TS>

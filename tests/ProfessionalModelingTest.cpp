@@ -426,6 +426,52 @@ void checkRotationHistory() {
     const auto selection = QVector<qsizetype>{guide, point, curve};
     QString error;
 
+    auto distributed = pattern;
+    auto crossingDraft = draft;
+    crossingDraft.points += QVector<DraftPoint>{{"H1", "0", "width/2"}, {"H2", "width", "width/2"}};
+    crossingDraft.edges.append({"transverse", "H1", "H2", {}});
+    check(distributed.setParametricDraft(crossingDraft, &error), error);
+    const auto horizontal = namedEdge(distributed, "transverse");
+    auto transverse = distributed.entities()[horizontal];
+    transverse.layer = Layer::Construction;
+    distributed.replace(horizontal, transverse);
+    check(distributed.appendContour(0, ContourOperation::SpreadAtCrossing,
+        {namedEdge(distributed, "guide"), horizontal}, 0, &error, "width/5"), error);
+    const auto expanded = gradedPattern(distributed, "L");
+    const auto box = analyzePiece(expanded, 0).bounds;
+    check(near(box.width(), 168) && near(box.height(), 168)
+          && QLineF(box.center(), QPointF(70, 70)).length() < 0.001,
+          "Expand two crossing directions while keeping the graded node fixed");
+    roundTripAndExport(distributed, "L");
+
+    auto tee = pattern;
+    tee.pieces()[0].allowanceMm = 8;
+    check(addTAllowanceCorner(tee, namedEdge(tee, "top"), guide, error)
+          && tee.pieces().size() == 2 && tee.seamLinks().size() == 1
+          && tee.seamLinks()[0].pairedCornerEnd > 0, "Round one T junction on the selected sewing edge: " + error);
+    for (const auto& size : {QString{}, QStringLiteral("L")}) {
+        const auto grade = gradedPattern(tee, size);
+        const auto links = grade.inspectSeamLinks();
+        check(links.roundedEnds.size() + links.roundedStarts.size() == 2
+              && !analyzePiece(grade, 0).allowanceFailed && !analyzePiece(grade, 1).allowanceFailed,
+              "Round the two corresponding corners only at the selected end in each size");
+    }
+    roundTripAndExport(tee, "L");
+    auto curvedT = draft;
+    curvedT.points.append({"TopControl", "width/2", "-20"});
+    curvedT.edges.front().control = QStringLiteral("TopControl");
+    std::ranges::find(curvedT.points, QStringLiteral("E"), &DraftPoint::name)->y = QStringLiteral("-10");
+    auto curvedPanel = formulaPanel(curvedT, {"guide", "curve"});
+    const auto curvedTop = namedEdge(curvedPanel, "top");
+    auto top = curvedPanel.entities()[curvedTop];
+    top.piece = 0;
+    curvedPanel.replace(curvedTop, top);
+    curvedPanel.pieces()[0].allowanceMm = 8;
+    curvedPanel.production().sizes.append({"L", {{"width", 140}}});
+    check(addTAllowanceCorner(curvedPanel, curvedTop, namedEdge(curvedPanel, "guide"), error), error);
+    roundTripAndExport(curvedPanel, "L");
+
+
     auto scopedDraft = draft;
     scopedDraft.measurements += QVector<Measurement>{{"XG1", 10}, {"local__front__X1", 4}, {"local__back__X1", 7}};
     scopedDraft.parameters += QVector<DraftParameter>{{"local__front__Z1", "XG1+X1"}, {"local__back__Z1", "XG1+X1"}};
@@ -522,6 +568,13 @@ void checkRotationHistory() {
           && namedEdge(withStableOutput, outputName) >= 0
           && withStableOutput.changeModelingHistory(3, HistoryChange::Delete, &error),
           "Insert, move and delete an independent step without renaming the cut output: " + error);
+    auto removeSplit = withStableOutput;
+    check(removeSplit.appendRotation({namedEdge(removeSplit, "Q")}, namedEdge(removeSplit, "P"), 10, &error)
+          && removeSplit.changeModelingHistory(2, HistoryChange::Delete, &error)
+          && removeSplit.pieces().size() == 1 && removeSplit.modelingHistory().size() == 3
+          && analyzePiece(gradedPattern(removeSplit, "L"), 0).error == ContourError::None,
+          "Remove a middle cut and replay an independent later operation: " + error);
+    roundTripAndExport(removeSplit, "L");
     const auto curvedIndex = namedEdge(withStableOutput, outputName);
     check(setDraftEdgeRise(withStableOutput, curvedIndex, 4, error, 0.4), error);
     const auto sized = gradedPattern(withStableOutput, "L", nullptr, GradeEdgeNames::Preserve);
@@ -2069,6 +2122,19 @@ void checkTransportedPleatsAndDerivedContour() {
     auto assigned = source.entities()[namedEdge(source, "second")];
     assigned.piece = 0;
     source.replace(namedEdge(source, "second"), assigned);
+    auto replay = source;
+    check(replay.insertConstruction(source, &error), error);
+    check(replay.appendDrapeFormulas(0, {"first", "second"}, {"12", "width/8"},
+          {ContourOperation::Pleat, ContourOperation::Gather}, &error), error);
+    const auto firstCopy = namedEdge(replay, "first_2");
+    const auto secondCopy = namedEdge(replay, "second_2");
+    check(firstCopy >= 0 && secondCopy >= 0
+          && replay.repeatContourStep(0, 1, {firstCopy, secondCopy}, &error)
+          && replay.modelingHistory().last().followingGuides == QVector<QString>{QStringLiteral("second_2")}
+          && analyzePiece(gradedPattern(replay, "L"), 1).error == ContourError::None,
+          "Repeat a pleat and transport the replacement guide on the destination piece: " + error);
+    roundTripAndExport(replay, "L");
+
     auto distributed = source;
     auto weightedDraft = distributed.parametricDraft();
     weightedDraft.measurements.append(Measurement{"x_global_ratio", 0.2});
@@ -2980,6 +3046,22 @@ void checkDesignerTools() {
 
     const BodiceMeasurements collarMeasurements{920, 740, 420, 210, 68, 75, 22, 116, 38, 60, 40,
         115, 300, 50, 220, 570, 87};
+    BodiceOptions shirt{NeckFinish::CurvedStand};
+    shirt.dartless = true;
+    auto straightShirt = draftBodiceAndSleeve(collarMeasurements, shirt, &error);
+    check(straightShirt.has_value(), error);
+    straightShirt->production().sizes.append(PatternSize{"L", {{"waist", 980}, {"neck_width", 74}, {"finish_depth", 40}}});
+    for (const auto& size : {QString{}, QStringLiteral("L")}) {
+        const auto projection = gradedPattern(*straightShirt, size, nullptr, GradeEdgeNames::Preserve);
+        const auto& attach = projection.entities()[namedEdge(projection, "finish_collar_front_neck")];
+        const auto neckline = seamLength(projection.entities()[namedEdge(projection, "front_neck")]);
+        const auto collarLength = seamLength(attach);
+        check(attach.shape == Shape::Curve && neckline && collarLength && near(*neckline, *collarLength)
+              && std::ranges::find(projection.entities(), QStringLiteral("front_dart_left"), &Entity::draftName) == projection.entities().end() && analyzePiece(projection, 0).error == ContourError::None,
+              "Grade the dartless foundation and retain the curved stand sewing length");
+    }
+    roundTripAndExport(*straightShirt, "L");
+
     BodiceOptions sleeveless{NeckFinish::FoldedNeckBand};
     sleeveless.sleeveStyle = SleeveStyle::Sleeveless;
     auto banded = draftBodiceAndSleeve(collarMeasurements, sleeveless, &error);

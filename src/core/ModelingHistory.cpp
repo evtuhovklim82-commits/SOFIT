@@ -16,6 +16,7 @@
 namespace opc {
 namespace {
 constexpr std::array operationKeys{
+    std::pair{ContourOperation::SpreadAtCrossing, "spread-at-crossing"},
     std::pair{ContourOperation::Cut, "cut"},
     std::pair{ContourOperation::Spread, "spread"},
     std::pair{ContourOperation::TransferDartToOutlet, "transfer-dart"},
@@ -435,6 +436,74 @@ bool PatternDocument::reshapeContourOutput(const QString& name, double riseMm, d
     return false;
 }
 
+bool PatternDocument::repeatContourStep(qsizetype index, qsizetype piece, const QVector<qsizetype>& selection, QString* error) {
+    if (index >= 0 && index < history_.size()) {
+        const auto step = history_[index];
+        const auto transported = step.followingGuides ? step.followingGuides->size() : 0;
+        if (step.contour && selection.size() == step.guides.size() + transported) {
+            const QSet<qsizetype> unique(selection.begin(), selection.end());
+            if (unique.size() == selection.size()
+                && std::ranges::all_of(selection, [this](qsizetype i) {
+                    return i >= 0 && i < entities_.size() && entities_[i].layer == Layer::Construction
+                        && !entities_[i].draftName.isEmpty();
+                })) {
+                auto following = step.followingGuides;
+                if (following) {
+                    following->clear();
+                    for (const auto i : selection.sliced(step.guides.size()))
+                        following->append(entities_[i].draftName);
+                }
+                return appendContour(piece, *step.contour, selection.first(step.guides.size()), step.spreadMm, error,
+                                     step.spreadFormula, following, step.outletWeights);
+            }
+        }
+    }
+    if (error)
+        *error = QCoreApplication::translate("ModelingHistory", "Choose distinct named replacements for all guides.");
+    return false;
+}
+
+bool PatternDocument::removeModelingPanel(qsizetype piece, QString* error) {
+    const bool occupied = piece >= pieces_.size() || placed(production_, piece)
+        || std::ranges::any_of(production_.rules, [piece](const auto& rule) { return rule.piece == piece; })
+        || std::ranges::any_of(entities_, [piece](const auto& entity) {
+            return entity.piece == piece && !entity.draftName.startsWith(u'@');
+        })
+        || std::ranges::any_of(hiddenSources_, [piece](const auto& binding) { return binding.piece == piece; })
+        || isSizeCutPiece(piece);
+    if (occupied) {
+        if (error)
+            *error = QCoreApplication::translate("ModelingHistory", "Remove the extra panel's manual objects, grade rules and placements first.");
+        return false;
+    }
+    const auto remap = [piece](qsizetype& index) {
+        if (index > piece)
+            --index;
+    };
+    pieces_.removeAt(piece);
+    production_.removePiece(piece);
+    entities_.removeIf([piece](const auto& entity) { return entity.piece == piece; });
+    for (auto& entity : entities_)
+        remap(entity.piece);
+    for (auto& binding : hiddenSources_)
+        remap(binding.piece);
+    for (auto& step : history_)
+        remap(step.secondPiece);
+    for (auto& step : sizeCuts_) {
+        remap(step.piece);
+        for (auto& panel : step.panels)
+            remap(panel);
+        decltype(step.silhouettes) shapes;
+        for (auto entry = step.silhouettes.cbegin(); entry != step.silhouettes.cend(); ++entry) {
+            auto index = entry.key();
+            remap(index);
+            shapes.insert(index, entry.value());
+        }
+        step.silhouettes = std::move(shapes);
+    }
+    return true;
+}
+
 bool PatternDocument::changeModelingHistory(qsizetype index, HistoryChange change, QString* error) {
     const auto fail = [error](const char* message) {
         if (error)
@@ -460,13 +529,15 @@ bool PatternDocument::changeModelingHistory(qsizetype index, HistoryChange chang
             return fail(QT_TRANSLATE_NOOP("ModelingHistory", "The step cannot move past this boundary."));
         steps.swapItemsAt(index, adjacent);
     } else {
-        if (steps[index].contour && (change == HistoryChange::Duplicate || steps[index].secondPiece >= 0))
+        if (steps[index].contour && change == HistoryChange::Duplicate)
             return fail(QT_TRANSLATE_NOOP("ModelingHistory", "This edit would change the identity of a contour operation."));
         if (change == HistoryChange::Duplicate) {
             const auto copy = steps[index];
             steps.insert(index + 1, copy);
         } else {
-            steps.removeAt(index);
+            const auto removed = steps.takeAt(index);
+            if (removed.secondPiece >= 0 && !candidate.removeModelingPanel(removed.secondPiece, error))
+                return false;
         }
     }
     if (!candidate.setParametricDraft(draft_, error))
@@ -491,29 +562,8 @@ bool PatternDocument::removeLastModelingStep(QString* error) {
             *error = QCoreApplication::translate("ModelingHistory", "Clear the fabric layout before removing the rotation.");
         return false;
     }
-    if (removed.secondPiece >= 0) {
-        const auto piece = removed.secondPiece;
-        const bool occupied = placed(production_, piece)
-            || std::ranges::any_of(production_.rules, [piece](const auto& rule) { return rule.piece == piece; })
-            || std::ranges::any_of(entities_, [piece](const auto& entity) {
-                return entity.piece == piece && !entity.draftName.startsWith(u'@');
-            });
-        if (occupied || piece >= pieces_.size()) {
-            if (error)
-                *error = QCoreApplication::translate("ModelingHistory", "Remove the extra panel's manual objects, grade rules and placements first.");
-            return false;
-        }
-        candidate.pieces_.removeAt(piece);
-        candidate.production_.removePiece(piece);
-        for (auto& entity : candidate.entities_) {
-            if (entity.piece > piece)
-                --entity.piece;
-        }
-        for (auto& binding : candidate.hiddenSources_) {
-            if (binding.piece > piece)
-                --binding.piece;
-        }
-    }
+    if (removed.secondPiece >= 0 && !candidate.removeModelingPanel(removed.secondPiece, error))
+        return false;
     if (!candidate.setParametricDraft(draft_, error))
         return false;
     candidate.hiddenSources_.removeIf([&](const SourceBinding& source) {

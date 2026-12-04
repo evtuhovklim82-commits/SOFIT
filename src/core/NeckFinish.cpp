@@ -53,7 +53,8 @@ void addNeckFinish(ParametricDraft& draft, PatternDocument& document, const Bodi
     }
 
     const bool band = options.neckFinish == NeckFinish::FoldedNeckBand;
-    const bool stand = options.neckFinish == NeckFinish::Stand || band;
+    const bool curvedStand = options.neckFinish == NeckFinish::CurvedStand;
+    const bool stand = options.neckFinish == NeckFinish::Stand || band || curvedStand;
     const bool pointed = options.neckFinish == NeckFinish::PointedCollar;
     if (pointed)
         draft.measurements.append({"collar_point_extension", options.collarPointExtension});
@@ -64,9 +65,13 @@ void addNeckFinish(ParametricDraft& draft, PatternDocument& document, const Bodi
         });
     }
     const QString shoulderX = stand ? "finish_back_length" : "neck_width";
-    const QString frontX = stand ? "finish_back_length + finish_front_length" : "2 * neck_width";
+    if (curvedStand)
+        draft.parameters.append(DraftParameter{"stand_rise", "finish_depth / 3"});
+    const QString frontX = curvedStand
+        ? "finish_back_length + capwidth(stand_rise, finish_front_length)"
+        : stand ? "finish_back_length + finish_front_length" : "2 * neck_width";
     const QString backY = stand ? "0" : "-back_neck_depth";
-    const QString frontY = stand ? "0" : "front_neck_depth";
+    const QString frontY = curvedStand ? "stand_rise" : stand ? "0" : "front_neck_depth";
     const auto section = [&](const QString& suffix, const QString& shift) {
         const auto point = [&](const QString& name, const QString& x, const QString& y) {
             const QString fullName = "NC" + name + suffix;
@@ -80,7 +85,8 @@ void addNeckFinish(ParametricDraft& draft, PatternDocument& document, const Bodi
         const QString pointExtension = pointed && suffix == "outer" ? " + collar_point_extension" : "";
         const auto front = point("Front", frontX + pointExtension, frontY);
         const auto backControl = stand ? QString{} : point("BackControl", sectionShoulder, backY);
-        const auto frontControl = stand ? QString{} : point("FrontControl", sectionShoulder, frontY);
+        const auto frontControl = curvedStand ? point("FrontControl", "(" + shoulderX + "+" + frontX + ")/2", "0")
+            : stand ? QString{} : point("FrontControl", sectionShoulder, frontY);
         draft.edges.append({
             {"finish_collar_back_" + suffix, back, shoulder, backControl},
             {"finish_collar_front_" + suffix, shoulder, front, frontControl}
@@ -104,6 +110,7 @@ void addNeckFinish(ParametricDraft& draft, PatternDocument& document, const Bodi
         {"finish_collar_guide_shoulder", "NCShoulderneck", "NCShoulderouter", {}}
     });
     const auto* name = band ? "Fold-over neckline band (center back fold)"
+                     : curvedStand ? "Curved front neck stand (center back fold)"
                      : stand ? "Straight neck stand (center back fold)"
                      : pointed ? "Pointed collar (center back fold)"
                      : rounded ? "Rounded-front collar (center back fold)" : "Flat collar (center back fold)";

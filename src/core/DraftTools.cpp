@@ -1,6 +1,7 @@
 #include "DraftTools.h"
 
 #include "PieceGeometry.h"
+#include "ContourModeling.h"
 #include "Production.h"
 #include <QCoreApplication>
 #include <algorithm>
@@ -267,6 +268,44 @@ bool addAutomaticDrape(PatternDocument& document, qsizetype first, qsizetype sec
     }
     if (!candidate.appendDistributedDrape(a.piece, guides, total, QVector<double>(count, 1),
                                             QVector<ContourOperation>(count, ContourOperation::Spread), &error))
+        return false;
+    document = std::move(candidate);
+    return true;
+}
+bool addTAllowanceCorner(PatternDocument& document, qsizetype boundary, qsizetype guide, QString& error) {
+    const auto fail = [&] {
+        error = QCoreApplication::translate("DraftTools", "Choose a sewing edge with a positive allowance and one named cross-cut guide.");
+        return false;
+    };
+    if (boundary < 0 || boundary >= document.entities().size() || guide < 0 || guide >= document.entities().size())
+        return fail();
+    const auto& seam = document.entities()[boundary];
+    const auto& slash = document.entities()[guide];
+    if (seam.piece < 0 || (seam.shape != Shape::Line && seam.shape != Shape::Curve) || seam.layer != Layer::Main
+        || slash.layer != Layer::Construction || slash.draftName.isEmpty()
+        || document.pieces()[seam.piece].allowanceMm <= 0)
+        return fail();
+    auto candidate = document;
+    if (!candidate.appendContour(seam.piece, ContourOperation::Cut, {guide}, 0, &error))
+        return false;
+    const auto position = candidate.modelingHistory().size() - 1;
+    const auto identity = candidate.modelingHistory().back().outputIdentity(position);
+    const auto prefix = QStringLiteral("@%1:seam-").arg(identity);
+    const auto& entities = candidate.entities();
+    const auto a = std::ranges::find(entities, prefix + u'A', &Entity::draftName);
+    const auto b = std::ranges::find(entities, prefix + u'B', &Entity::draftName);
+    if (a == entities.end() || b == entities.end())
+        return fail();
+    const auto inside = [&](QPointF point) {
+        const auto position = contourEdgeParameter(seam, point);
+        return position && *position > 1e-6 && *position < 1 - 1e-6;
+    };
+    if (inside(a->a) == inside(a->b))
+        return fail();
+    SeamLink corner{{a->draftName}, {b->draftName}, false, QLineF(a->a, b->b).length() < 1e-6, 0, 0.01};
+    corner.roundPairedEnds = true;
+    corner.pairedCornerEnd = inside(a->a) ? 1 : 2;
+    if (!candidate.addSeamLink(corner, &error))
         return false;
     document = std::move(candidate);
     return true;

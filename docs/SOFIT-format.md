@@ -145,3 +145,5 @@ Envelope 28 adds an optional positive integer `identity` to contour modeling ste
 Formula objects and inputs named `local__scope__name` can use short references within the same scope. For example, `local__front__Z1` may use `X1` and resolve `local__front__X1` before a project-wide input. A global expression can address a local input by its full name. Size overrides address the full names.
 
 Seam links can opt into `roundPairedEnds` in envelope 28. Both sections must cover the whole chain. The setting rounds convex allowance corners at both ends of each section, subject to explicit endpoint overrides.
+
+Envelope 28 also stores optional `pairedCornerEnd` on seam links (1 for start, 2 for end; absent means both) and the `spread-at-crossing` contour operation. The latter expands the contour along two straight guide directions around their fixed intersection.

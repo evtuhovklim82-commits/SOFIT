@@ -128,8 +128,10 @@ std::optional<opc::PatternDocument> createPatternFromTemplate(QWidget* parent) {
     auto* elbowShape = measurement(QCoreApplication::translate("TemplateWizard", "Elbow seam shaping"), 25, 5, 60);
     auto* elbowLevel = measurement(QCoreApplication::translate("TemplateWizard", "Elbow level from underarm to hem (%)"), 50, 25, 75);
     const int finishStart = form->rowCount();
+    auto* dartless = new QCheckBox(QCoreApplication::translate("TemplateWizard", "Develop without waist darts"));
+    form->addRow(dartless);
     auto* neckFinish = new QComboBox;
-    neckFinish->addItems({QCoreApplication::translate("TemplateWizard", "None"), QCoreApplication::translate("TemplateWizard", "Flat collar"), QCoreApplication::translate("TemplateWizard", "Straight stand"), QCoreApplication::translate("TemplateWizard", "Neck facing"), QCoreApplication::translate("TemplateWizard", "Pointed collar"), QCoreApplication::translate("TemplateWizard", "Rounded-front collar"), QCoreApplication::translate("TemplateWizard", "Fold-over neckline band")});
+    neckFinish->addItems({QCoreApplication::translate("TemplateWizard", "None"), QCoreApplication::translate("TemplateWizard", "Flat collar"), QCoreApplication::translate("TemplateWizard", "Straight stand"), QCoreApplication::translate("TemplateWizard", "Neck facing"), QCoreApplication::translate("TemplateWizard", "Pointed collar"), QCoreApplication::translate("TemplateWizard", "Rounded-front collar"), QCoreApplication::translate("TemplateWizard", "Fold-over neckline band"), QCoreApplication::translate("TemplateWizard", "Curved front stand")});
     form->addRow(QCoreApplication::translate("TemplateWizard", "Neckline finish"), neckFinish);
     auto* finishDepth = measurement(QCoreApplication::translate("TemplateWizard", "Collar, stand or facing depth"), 35, 10, 120);
 
@@ -237,6 +239,7 @@ std::optional<opc::PatternDocument> createPatternFromTemplate(QWidget* parent) {
         form->setRowVisible(elbowShape, index == Bodice && selectedSleeve == opc::SleeveStyle::TwoPiece);
         form->setRowVisible(elbowLevel, index == Bodice && (selectedSleeve == opc::SleeveStyle::TwoPiece
             || selectedSleeve == opc::SleeveStyle::Bell));
+        form->setRowVisible(dartless, index == Bodice);
         form->setRowVisible(pointExtension, (index == Bodice || index == Dress)
             && neckFinish->currentIndex() == int(opc::NeckFinish::PointedCollar));
         form->setRowVisible(crownRise, index == Bodice && sleeveStyle->currentIndex() == 2);
@@ -309,7 +312,8 @@ std::optional<opc::PatternDocument> createPatternFromTemplate(QWidget* parent) {
                 dartShare->value(), dartPosition->value(), elbowLevel->value(), capEase->value(),
                 index == Bodice && sleeveStyle->currentIndex() != int(opc::SleeveStyle::TwoPiece)
                     && sleeveStyle->currentIndex() != int(opc::SleeveStyle::Puff)
-                    && sleeveStyle->currentIndex() != int(opc::SleeveStyle::Sleeveless) ? hemDrop->value() : 0
+                    && sleeveStyle->currentIndex() != int(opc::SleeveStyle::Sleeveless) ? hemDrop->value() : 0,
+                index == Bodice && dartless->isChecked()
             };
             if (index == Dress) {
                 if (auto document = opc::draftDress(bodice, {

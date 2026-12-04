@@ -151,11 +151,12 @@ static std::optional<PatternDocument> draftBodiceBlock(const BodiceMeasurements&
 
     const double chest = (m.bust + m.bustEase) / 4;
     const double suppression = chest - (m.waist + m.waistEase) / 4;
-    if (suppression < 6 || suppression > chest * 0.30
+    const bool dartless = options.dartless && !skirt;
+    if ((!dartless && (suppression < 6 || suppression > chest * 0.30))
         || m.armholeDepth <= m.shoulderDrop + 30
         || std::max(m.frontNeckDepth, m.backNeckDepth) >= m.armholeDepth
         || m.neckWidth + m.shoulderRun >= chest - 10
-        || m.bodiceLength <= m.armholeDepth + m.dartLength
+        || m.bodiceLength <= m.armholeDepth + (dartless ? 10 : m.dartLength)
         || (withSleeve && (m.capHeight + 20 >= m.sleeveLength || m.cuff > m.upperArm + m.upperArmEase)))
         return fail(QCoreApplication::translate("BodiceDraft", "These measurements are outside this block's drafting range. Check the shoulder, "
                                    "waist suppression, dart length and vertical proportions."));
@@ -175,6 +176,13 @@ static std::optional<PatternDocument> draftBodiceBlock(const BodiceMeasurements&
          {"shoulder_x", "neck_width + shoulder_run"}},
         {}, {}
     };
+    if (dartless) {
+        draft.parameters.removeIf([](const auto& parameter) {
+            return parameter.name == QStringLiteral("dart_center") || parameter.name == QStringLiteral("dart_half");
+        });
+        auto waist = std::ranges::find(draft.parameters, QStringLiteral("side_waist"), &DraftParameter::name);
+        waist->formula = QStringLiteral("positive((waist+waist_ease)/4)");
+    }
     for (const bool front : {true, false}) {
         const QString p = front ? "F" : "B";
         const QString prefix = front ? "front_" : "back_";
@@ -190,19 +198,22 @@ static std::optional<PatternDocument> draftBodiceBlock(const BodiceMeasurements&
         point("Underarm", "chest", "armhole_depth");
         point("SideWaist", "side_waist", "bodice_length");
         point("CenterWaist", "0", "bodice_length");
-        point("DartLeft", "dart_center - dart_half", "bodice_length");
-        point("DartRight", "dart_center + dart_half", "bodice_length");
-        point("DartTip", "dart_center", "bodice_length - dart_length");
+        if (!dartless) {
+            point("DartLeft", "dart_center - dart_half", "bodice_length");
+            point("DartRight", "dart_center + dart_half", "bodice_length");
+            point("DartTip", "dart_center", "bodice_length - dart_length");
+        }
         draft.edges.append({
             {prefix + "neck", p + "Neck", p + "ShoulderStart", p + "NeckControl"},
             {prefix + "shoulder", p + "ShoulderStart", p + "ShoulderEnd", {}},
             {prefix + "armhole", p + "ShoulderEnd", p + "Underarm", p + "ArmControl"},
             {prefix + "side", p + "Underarm", p + "SideWaist", {}},
             {prefix + "waist", p + "SideWaist", p + "CenterWaist", {}},
-            {prefix + "center", p + "CenterWaist", p + "Neck", {}},
-            {prefix + "dart_left", p + "DartLeft", p + "DartTip", {}},
-            {prefix + "dart_right", p + "DartTip", p + "DartRight", {}}
+            {prefix + "center", p + "CenterWaist", p + "Neck", {}}
         });
+        if (!dartless)
+            draft.edges += QVector<DraftEdge>{{prefix + "dart_left", p + "DartLeft", p + "DartTip", {}},
+                {prefix + "dart_right", p + "DartTip", p + "DartRight", {}}};
     }
     PatternDocument document;
     document.pieces().append({
