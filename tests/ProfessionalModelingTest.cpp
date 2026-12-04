@@ -2482,6 +2482,36 @@ void checkGarmentProduction(const QString& name, std::optional<PatternDocument> 
     data.directionalFabric = true;
     QString error;
     check(draft->validateParametricSizes(data, &error), name + ": validate size and height changes: " + error);
+    auto marked = *draft;
+    auto definitions = marked.parametricDraft();
+    const auto anchor = definitions.points.front().name;
+    definitions.measurements.append(Measurement{"validation_mark_width", 10});
+    definitions.parameters.append(DraftParameter{"validation_mark_span", "2*validation_mark_width"});
+    definitions.points += QVector<DraftPoint>{
+        {"ValidationMarkA", anchor + ".x", anchor + ".y"},
+        {"ValidationMarkB", "ValidationMarkA.x+validation_mark_span", "ValidationMarkA.y"},
+    };
+    definitions.edges.append({"validation_mark", "ValidationMarkA", "ValidationMarkB", {}});
+    marked.production().sizes[1].measurements.insert("validation_mark_width", 15);
+    check(marked.setParametricDraft(definitions, &error), name + ": install size-dependent construction mark: " + error);
+    const auto markIndex = namedEdge(marked, "validation_mark");
+    auto mark = marked.entities()[markIndex];
+    mark.layer = Layer::Construction;
+    mark.piece = 0;
+    marked.replace(markIndex, mark);
+    check(setDraftEdgeRise(marked, markIndex, 2, error)
+          && marked.appendRotation({markIndex}, namedEdge(marked, "ValidationMarkA"), 30, &error)
+          && marked.changeModelingHistory(0, HistoryChange::Duplicate, &error),
+          name + ": convert, rotate and repeat the named mark: " + error);
+    for (const auto& [size, length] : {std::pair{larger.name, 20.}, {taller.name, 30.}}) {
+        const auto graded = gradedPattern(marked, size, nullptr, GradeEdgeNames::Preserve);
+        const auto index = namedEdge(graded, "validation_mark");
+        check(index >= 0 && graded.entities()[index].shape == Shape::Curve
+              && near(QLineF(graded.entities()[index].a, graded.entities()[index].b).length(), length)
+              && analyzePiece(graded, 0).error == ContourError::None,
+              name + "/" + size + ": grade the edited mark without damaging the garment contour");
+    }
+    roundTripAndExport(marked, taller.name);
     checkApparelExchange(name, gradedPattern(*draft, larger.name), larger.name, true);
     checkApparelExchange(name, gradedPattern(*draft, taller.name), taller.name, false);
     checkRulExchange(name, *draft);
