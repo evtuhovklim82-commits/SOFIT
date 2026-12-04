@@ -192,7 +192,7 @@ bool addCoordinatedFasteners(PatternDocument& document, qsizetype first, qsizety
     return true;
 }
 bool addAutomaticDrape(PatternDocument& document, qsizetype first, qsizetype second, int count,
-                       const QString& total, bool reverseSecond, QString& error) {
+                       const QString& total, bool reverseSecond, QString& error, bool correctCrossings) {
     const auto fail = [&] {
         error = QCoreApplication::translate("DraftTools", "Choose two distinct formula edges of the same piece and two to twelve slashes.");
         return false;
@@ -210,6 +210,29 @@ bool addAutomaticDrape(PatternDocument& document, qsizetype first, qsizetype sec
     const auto right = std::ranges::find(draft.edges, b.draftName, &DraftEdge::name);
     if (left == draft.edges.end() || right == draft.edges.end())
         return fail();
+    if (correctCrossings) {
+        const auto crossing = [count](const Entity& firstEdge, const Entity& secondEdge, bool reverse) {
+            const auto point = [](const Entity& edge, double t) {
+                if (edge.shape == Shape::Line)
+                    return (1 - t) * edge.a + t * edge.b;
+                const auto u = 1 - t;
+                return u * u * edge.a + 2 * t * u * edge.control + t * t * edge.b;
+            };
+            const auto at = [&](double t) {
+                return QLineF(point(firstEdge, t), point(secondEdge, reverse ? 1 - t : t));
+            };
+            for (int i = 1; i < count; ++i) {
+                const auto guide = at(double(i) / (count + 1));
+                for (int j = i + 1; j <= count; ++j) {
+                    if (guide.intersects(at(double(j) / (count + 1))) == QLineF::BoundedIntersection)
+                        return true;
+                }
+            }
+            return false;
+        };
+        if (crossing(a, b, reverseSecond) && !crossing(a, b, !reverseSecond))
+            reverseSecond = !reverseSecond;
+    }
     const auto prefix = uniquePrefix(draft, QStringLiteral("slash"));
     const DraftEdge boundaries[]{*left, *right};
     const auto coordinate = [](const DraftEdge& edge, const QString& axis, double t) {

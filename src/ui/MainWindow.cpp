@@ -3865,10 +3865,40 @@ void MainWindow::repeatModelingStep(qsizetype index) {
         return;
     }
     const auto title = tr("Repeat on Selection…");
-    const auto guides = selectedObjects();
+    auto guides = selectedObjects();
     if (guides.size() != step.guides.size() || (step.followingGuides && !step.followingGuides->isEmpty())) {
         QMessageBox::information(this, title, tr("Select the same number of guides. A step that transports later guides must be rebuilt."));
         return;
+    }
+    if (guides.size() > 1) {
+        QDialog order(this);
+        order.setWindowTitle(title);
+        QFormLayout form(&order);
+        QVector<QComboBox*> sequence;
+        for (qsizetype i = 0; i < guides.size(); ++i) {
+            auto* choices = new QComboBox(&order);
+            for (const auto guide : std::as_const(guides))
+                choices->addItem(doc_.entities()[guide].draftName, QVariant::fromValue(guide));
+            choices->setCurrentIndex(int(i));
+            form.addRow(tr("Replace guide %1").arg(step.guides[i]), choices);
+            sequence.append(choices);
+        }
+        QDialogButtonBox buttons(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+        form.addRow(&buttons);
+        connect(&buttons, &QDialogButtonBox::rejected, &order, &QDialog::reject);
+        connect(&buttons, &QDialogButtonBox::accepted, &order, [&] {
+            QVector<qsizetype> chosen;
+            for (const auto* row : sequence)
+                chosen.append(row->currentData().toLongLong());
+            if (QSet<qsizetype>(chosen.begin(), chosen.end()).size() != chosen.size()) {
+                QMessageBox::information(&order, title, tr("Choose a different replacement for each guide."));
+                return;
+            }
+            guides = std::move(chosen);
+            order.accept();
+        });
+        if (execFittedDialog(order) != QDialog::Accepted)
+            return;
     }
     const auto piece = choosePiece(title);
     if (piece < 0)
@@ -4182,6 +4212,9 @@ void MainWindow::automaticDrape() {
     form.addRow(tr("Slash count"), &count);
     form.addRow(tr("Total width formula"), &total);
     form.addRow(&reverse);
+    QCheckBox correct(tr("Correct crossed guide orientation"));
+    correct.setChecked(true);
+    form.addRow(&correct);
     QDialogButtonBox buttons(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     form.addRow(&buttons);
     connect(&buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
@@ -4189,7 +4222,7 @@ void MainWindow::automaticDrape() {
         auto candidate = doc_;
         QString error;
         if (!opc::addAutomaticDrape(candidate, selected[0], selected[1],
-                                    count.value(), total.text(), reverse.isChecked(), error)) {
+                                    count.value(), total.text(), reverse.isChecked(), error, correct.isChecked())) {
             QMessageBox::warning(&dialog, title, error);
             return;
         }

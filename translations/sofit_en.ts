@@ -3442,6 +3442,18 @@ Notches require closed pieces with valid cut outlines.</translation>
         <source>Round both ends of linked sections</source>
         <translation>Round both ends of linked sections</translation>
     </message>
+    <message>
+        <source>Correct crossed guide orientation</source>
+        <translation>Correct crossed guide orientation</translation>
+    </message>
+    <message>
+        <source>Choose a different replacement for each guide.</source>
+        <translation>Choose a different replacement for each guide.</translation>
+    </message>
+    <message>
+        <source>Replace guide %1</source>
+        <translation>Replace guide %1</translation>
+    </message>
 </context>
     <context>
         <name>ModelingHistory</name>

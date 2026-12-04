@@ -444,10 +444,22 @@ void checkRotationHistory() {
           && near(analyzePiece(gradedPattern(spread, "L"), 0).bounds.width(), 168),
           "Generate and replay three graded slashes between opposing edges");
     roundTripAndExport(spread, "L");
+    const auto recorded = spread.modelingHistory();
+    check(!spread.changeModelingHistory(0, HistoryChange::Delete, &error)
+          && spread.modelingHistory() == recorded
+          && spread.changeModelingHistory(2, HistoryChange::Delete, &error)
+          && spread.modelingHistory().size() == 2,
+          "Delete a terminal contour operation and roll back deletion of a consumed dependency");
+
     auto crossing = pattern;
     check(!addAutomaticDrape(crossing, namedEdge(crossing, "top"), namedEdge(crossing, "bottom"),
                            3, "width/5", false, error) && crossing.modelingHistory().isEmpty(),
           "Reject intersecting automatic guides without applying a partial spread");
+
+    check(addAutomaticDrape(crossing, namedEdge(crossing, "top"), namedEdge(crossing, "bottom"),
+                          3, "width/5", false, error, true)
+          && near(analyzePiece(gradedPattern(crossing, "L"), 0).bounds.width(), 168),
+          "Automatically correct crossed endpoint order before generating the slashes");
 
     check(!pattern.appendRotation({guide, guide}, pivot, 90, &error)
           && !pattern.appendRotation({guide, pivot}, pivot, 90, &error)
@@ -534,6 +546,15 @@ void checkRotationHistory() {
     check(!withStableOutput.editSeamLink(0, corners, &error) && withStableOutput.seamLinks()[0].firstSpan.isEmpty(),
           "Reject a paired rounding operation with partial sections");
     roundTripAndExport(withStableOutput, "L");
+    check(withStableOutput.changeModelingHistory(1, HistoryChange::Duplicate, &error), error);
+    PatternDocument inserted;
+    check(inserted.insertConstruction(withStableOutput, &error)
+          && namedEdge(inserted, "@4:seam-A") >= 0
+          && inserted.entities()[namedEdge(inserted, "@4:seam-A")].shape == Shape::Curve
+          && inserted.seamLinks()[0].roundPairedEnds,
+          "Remap a relocated producer, its shape override and linked corners during library insertion: " + error);
+    roundTripAndExport(inserted, "L");
+
 
     check(pattern.appendContour(0, ContourOperation::Cut, {guide}, 0, &error), error);
     const auto intactHistory = pattern.modelingHistory();
@@ -2543,14 +2564,14 @@ void checkGarmentProduction(const QString& name, std::optional<PatternDocument> 
     auto marked = *draft;
     auto definitions = marked.parametricDraft();
     const auto anchor = definitions.points.front().name;
-    definitions.measurements.append(Measurement{"validation_mark_width", 10});
-    definitions.parameters.append(DraftParameter{"validation_mark_span", "2*validation_mark_width"});
+    definitions.measurements.append(Measurement{"local__validation__X1", 10});
+    definitions.parameters.append(DraftParameter{"local__validation__span", "2*X1"});
     definitions.points += QVector<DraftPoint>{
         {"ValidationMarkA", anchor + ".x", anchor + ".y"},
-        {"ValidationMarkB", "ValidationMarkA.x+validation_mark_span", "ValidationMarkA.y"},
+        {"local__validation__MarkB", "ValidationMarkA.x+span", "ValidationMarkA.y"},
     };
-    definitions.edges.append({"validation_mark", "ValidationMarkA", "ValidationMarkB", {}});
-    marked.production().sizes[1].measurements.insert("validation_mark_width", 15);
+    definitions.edges.append({"validation_mark", "ValidationMarkA", "local__validation__MarkB", {}});
+    marked.production().sizes[1].measurements.insert("local__validation__X1", 15);
     check(marked.setParametricDraft(definitions, &error), name + ": install size-dependent construction mark: " + error);
     const auto markIndex = namedEdge(marked, "validation_mark");
     auto mark = marked.entities()[markIndex];

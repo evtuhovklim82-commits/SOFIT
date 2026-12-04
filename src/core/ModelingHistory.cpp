@@ -445,6 +445,8 @@ bool PatternDocument::changeModelingHistory(qsizetype index, HistoryChange chang
         return fail(QT_TRANSLATE_NOOP("ModelingHistory", "Choose a modeling step."));
     if (!production_.placements.isEmpty())
         return fail(QT_TRANSLATE_NOOP("ModelingHistory", "Clear the fabric layout before editing the construction history."));
+    if (change == HistoryChange::Delete && index == history_.size() - 1)
+        return removeLastModelingStep(error);
     auto candidate = *this;
     auto& steps = candidate.history_;
     // Freeze legacy output names before changing step positions.
@@ -458,7 +460,7 @@ bool PatternDocument::changeModelingHistory(qsizetype index, HistoryChange chang
             return fail(QT_TRANSLATE_NOOP("ModelingHistory", "The step cannot move past this boundary."));
         steps.swapItemsAt(index, adjacent);
     } else {
-        if (steps[index].contour)
+        if (steps[index].contour && (change == HistoryChange::Duplicate || steps[index].secondPiece >= 0))
             return fail(QT_TRANSLATE_NOOP("ModelingHistory", "This edit would change the identity of a contour operation."));
         if (change == HistoryChange::Duplicate) {
             const auto copy = steps[index];
@@ -469,6 +471,9 @@ bool PatternDocument::changeModelingHistory(qsizetype index, HistoryChange chang
     }
     if (!candidate.setParametricDraft(draft_, error))
         return false;
+    candidate.hiddenSources_.removeIf([&](const SourceBinding& source) {
+        return std::ranges::find(candidate.entities_, source.name, &Entity::draftName) != candidate.entities_.end();
+    });
     *this = std::move(candidate);
     return true;
 }
