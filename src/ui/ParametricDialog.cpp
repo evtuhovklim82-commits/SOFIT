@@ -125,18 +125,20 @@ std::optional<opc::PatternDocument> editParametricDraft(QWidget* parent, const o
     values->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
     valueLayout->addWidget(values);
     tabs->addTab(valuePage, QCoreApplication::translate("ParametricDialog", "Values by size"));
-    auto preview = document;
+    std::optional<opc::PatternDocument> preview = document;
     const auto refreshValues = [&] {
         values->setRowCount(0);
+        if (!preview)
+            return;
         const auto size = valueSize->currentData().toString();
         const auto addValue = [&](const QString& name, const QString& formula) {
             QString error;
-            const auto value = preview.evaluateSizeFormula(size, name, &error);
+            const auto value = preview->evaluateSizeFormula(size, name, &error);
             appendRow(*values, {name, formula, value ? locale.toString(*value, 'g', 12) : error});
         };
-        for (const auto& input : preview.parametricDraft().measurements)
+        for (const auto& input : preview->parametricDraft().measurements)
             addValue(input.name, {});
-        for (const auto& parameter : preview.parametricDraft().parameters)
+        for (const auto& parameter : preview->parametricDraft().parameters)
             addValue(parameter.name, parameter.formula);
     };
     QObject::connect(valueSize, &QComboBox::currentIndexChanged, &dialog, refreshValues);
@@ -197,17 +199,22 @@ std::optional<opc::PatternDocument> editParametricDraft(QWidget* parent, const o
             refreshValues();
             feedback->setText(QCoreApplication::translate("ParametricDialog", "All measurements, formulas and point references are valid."));
         } else {
-            values->clearContents();
-            values->setRowCount(0);
+            preview.reset();
+            refreshValues();
             feedback->setText(error);
         }
         feedback->show();
     };
     QObject::connect(validate, &QPushButton::clicked, &dialog, [&] { evaluate(false); });
     QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] { evaluate(true); });
+    const auto invalidatePreview = [&] {
+        preview.reset();
+        refreshValues();
+        feedback->hide();
+    };
     for (auto* table : {&measurements, &parameters, &points, &edges}) {
-        QObject::connect(table, &QTableWidget::itemChanged, feedback, &QWidget::hide);
-        QObject::connect(table->model(), &QAbstractItemModel::rowsRemoved, feedback, &QWidget::hide);
+        QObject::connect(table, &QTableWidget::itemChanged, &dialog, invalidatePreview);
+        QObject::connect(table->model(), &QAbstractItemModel::rowsRemoved, &dialog, invalidatePreview);
     }
     execFittedDialog(dialog);
     return result;

@@ -1995,10 +1995,11 @@ void checkTransportedPleatsAndDerivedContour() {
     weightedDraft.measurements.append(Measurement{"x_global_ratio", 0.2});
     weightedDraft.parameters.append(DraftParameter{"x_front_ratio", "x_global_ratio"});
     weightedDraft.parameters.append(DraftParameter{"z_spread", "width*x_front_ratio"});
+    distributed.production().sizes[0].measurements.insert("x_global_ratio", 0.25);
     check(distributed.setParametricDraft(weightedDraft, &error)
           && distributed.appendDistributedDrape(0, {"first", "second"}, "z_spread", {1, 3},
               {ContourOperation::Pleat, ContourOperation::Gather}, &error), error);
-    for (const auto& [name, expected] : {std::pair{QString{}, 20.}, {QStringLiteral("L"), 24.}}) {
+    for (const auto& [name, expected] : {std::pair{QString{}, 20.}, {QStringLiteral("L"), 30.}}) {
         const auto total = distributed.evaluateSizeFormula(name, "z_spread", &error);
         const auto& history = distributed.modelingHistory();
         const auto first = distributed.evaluateSizeFormula(name, history[0].spreadFormula, &error);
