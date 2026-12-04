@@ -113,6 +113,8 @@ private:
                 return numericFunction(name, depth + 1);
             if (isTangentFunction(name) && take(u'('))
                 return tangentControl(name, depth + 1);
+            if (name == u"angledeg" && take(u'('))
+                return vectorAngle(depth + 1);
             if (name == u"quadlen" && take(u'('))
                 return quadraticLength(depth + 1);
             if (name == u"archheight" && take(u'('))
@@ -217,6 +219,27 @@ private:
             return std::atan2(a, b) * (180 / std::numbers::pi);
         }
         return finite(std::hypot(a, b));
+    }
+
+    double vectorAngle(int depth) {
+        std::array<double, 4> components;
+        for (std::size_t i = 0; i < components.size(); ++i) {
+            if (i != 0 && !take(u','))
+                fail(QCoreApplication::translate("ParametricDraft", "Expected ',' between function arguments"));
+            components[i] = expression(depth);
+        }
+        if (!take(u')'))
+            fail(QCoreApplication::translate("ParametricDraft", "Expected ')'"));
+        const auto [ax, ay, bx, by] = components;
+        const double a = std::hypot(ax, ay);
+        const double b = std::hypot(bx, by);
+        if (!evaluating_)
+            return 0;
+        if (a <= 1e-9 || b <= 1e-9)
+            fail(QCoreApplication::translate("ParametricDraft", "A zero vector has no direction"));
+        const QPointF first(ax / a, ay / a), second(bx / b, by / b);
+        return std::atan2(first.x() * second.y() - first.y() * second.x(), QPointF::dotProduct(first, second))
+            * (180 / std::numbers::pi);
     }
 
     double tangentControl(QStringView name, int depth) {

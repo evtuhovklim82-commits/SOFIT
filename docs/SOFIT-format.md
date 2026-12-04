@@ -2,14 +2,14 @@
 
 SOFIT 5.0.0 opens older SOFIT projects and writes schema 14 with default production and product options. Product information and piece clearance use schema 15. A configured repeat or customized tech pack uses schema 16. Named seam repeat points, fabric flaws and finished pattern measurements use schema 17. A project contains the editable pattern and its production data. DXF carries exchange geometry and PDF carries print output. GRAFIS MDL support requires a separate analysis of actual MDL files.
 
-## Schemas 14–26
+## Schemas 14–27
 
 The file is a UTF-8 JSON object with these fields.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `format` | string | `SOFIT` |
-| `version` | integer | `14` through `26` |
+| `version` | integer | `14` through `27` |
 | `payload` | string | A serialized UTF-8 JSON project object, escaped as a JSON string |
 | `sha256` | string | Lowercase hexadecimal SHA-256 of the UTF-8 bytes of the decoded payload string |
 
@@ -135,3 +135,5 @@ Shaped stands with several linked neckline sections use `standarct(width, rise, 
 При переменном числе панелей выходная кромка получает имя связанной исходной кромки, если она единственная и совпадает по полной геометрии в данном размере. Отдельный припуск, надсечки и знаки следуют за этой кромкой. Если разрез пересекает пришивную кромку или совпадение неоднозначно, пересчёт отклоняется.
 
 Envelope 26 carries optional embedded product photos or sketches (base64 PNG) and PDF presentation settings. Projects without those additions retain the previous envelope.
+
+Envelope 27 adds the optional piece setting `roundAllowanceCorners`. It is mutually exclusive with `bevelAllowanceCorners`. Existing explicit endpoint overrides still take priority.

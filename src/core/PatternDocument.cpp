@@ -31,6 +31,7 @@ constexpr int gradedMarksEnvelopeVersion = 23;
 constexpr int allowanceProfilesEnvelopeVersion = 24;
 constexpr int projectVersion = 25;
 constexpr int productMediaEnvelopeVersion = 26;
+constexpr int roundCornersEnvelopeVersion = 27;
 constexpr qint64 maxProjectBytes = 64 * 1024 * 1024;
 
 bool validNotches(const QVector<double>& notches) {
@@ -397,6 +398,13 @@ bool PatternDocument::save(const QString& path, QString* error) const {
                            {"showLabel", piece.showLabel}, {"notches", notches}};
         if (piece.grainAngle)
             record.insert("grainAngle", *piece.grainAngle);
+        if (piece.roundAllowanceCorners && piece.bevelAllowanceCorners) {
+            if (error)
+                *error = QCoreApplication::translate("PatternDocument", "Invalid allowance corner setting");
+            return false;
+        }
+        if (piece.roundAllowanceCorners)
+            record.insert("roundAllowanceCorners", true);
         if (piece.bevelAllowanceCorners)
             record.insert("bevelAllowanceCorners", true);
         if (piece.fabricShrinkageOverride) {
@@ -530,7 +538,8 @@ bool PatternDocument::save(const QString& path, QString* error) const {
     const bool hasIntervals = std::ranges::any_of(seamLinks_, [](const auto& link) {
         return !link.firstIntervals.isEmpty() || !link.secondIntervals.isEmpty();
     });
-    const int envelopeVersion = info.usesProductMediaOptions() ? productMediaEnvelopeVersion
+    const int envelopeVersion = std::ranges::any_of(pieces_, &Piece::roundAllowanceCorners) ? roundCornersEnvelopeVersion
+        : info.usesProductMediaOptions() ? productMediaEnvelopeVersion
         : hasIntervals ? projectVersion
         : hasAllowanceProfiles ? allowanceProfilesEnvelopeVersion
         : hasGradedMarks ? gradedMarksEnvelopeVersion
@@ -592,12 +601,12 @@ bool PatternDocument::load(const QString& path, QString* error) {
     if (!json.isObject())
         return fail(QCoreApplication::translate("PatternDocument", "Project JSON must contain an object"));
     const auto root = json.object();
-    if (root.value("format") == QStringLiteral("SOFIT") && root.value("version").toDouble() > productMediaEnvelopeVersion)
+    if (root.value("format") == QStringLiteral("SOFIT") && root.value("version").toDouble() > roundCornersEnvelopeVersion)
         return fail(QCoreApplication::translate("PatternDocument", "This project requires a newer version of SOFIT"));
     const auto directory = projectDirectory(path);
     const auto envelopeVersion = root.value("version").toDouble();
     if (root.value("format") != QStringLiteral("SOFIT")
-        || (envelopeVersion != productMediaEnvelopeVersion && envelopeVersion != projectVersion && envelopeVersion != allowanceProfilesEnvelopeVersion
+        || (envelopeVersion != roundCornersEnvelopeVersion && envelopeVersion != productMediaEnvelopeVersion && envelopeVersion != projectVersion && envelopeVersion != allowanceProfilesEnvelopeVersion
             && envelopeVersion != gradedMarksEnvelopeVersion
             && envelopeVersion != sizeCutEnvelopeVersion
             && envelopeVersion != libraryEnvelopeVersion && envelopeVersion != bevelEnvelopeVersion
@@ -687,6 +696,13 @@ bool PatternDocument::loadPayload(const QJsonObject& root, bool native, const QD
             if (piece.contains("bevelAllowanceCorners") && !piece.value("bevelAllowanceCorners").isBool())
                 return fail(QCoreApplication::translate("PatternDocument", "Invalid allowance corner setting"));
             parsedPiece.bevelAllowanceCorners = piece.value("bevelAllowanceCorners").toBool();
+            if (piece.contains("roundAllowanceCorners")) {
+                if (!piece.value("roundAllowanceCorners").isBool())
+                    return fail(QCoreApplication::translate("PatternDocument", "Invalid allowance corner setting"));
+                parsedPiece.roundAllowanceCorners = piece.value("roundAllowanceCorners").toBool();
+                if (parsedPiece.roundAllowanceCorners && parsedPiece.bevelAllowanceCorners)
+                    return fail(QCoreApplication::translate("PatternDocument", "Invalid allowance corner setting"));
+            }
             if (piece.contains("fabricShrinkageOverride")) {
                 const auto axes = piece.value("fabricShrinkageOverride").toArray();
                 if (axes.size() != 2 || !axes[0].isDouble() || !axes[1].isDouble())

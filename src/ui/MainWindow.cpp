@@ -2782,8 +2782,8 @@ bool MainWindow::preparePieceForCutting(qsizetype piece, QWidget* parent) {
     const double displayedWidth = width->value();
     allowanceForm->addRow(tr("Default width"), width);
     auto* corners = new QComboBox(allowancePage);
-    corners->addItems({tr("Mitered"), tr("Beveled outer corners")});
-    corners->setCurrentIndex(original.bevelAllowanceCorners ? 1 : 0);
+    corners->addItems({tr("Mitered"), tr("Beveled outer corners"), tr("Rounded outer corners")});
+    corners->setCurrentIndex(original.roundAllowanceCorners ? 2 : original.bevelAllowanceCorners ? 1 : 0);
     allowanceForm->addRow(tr("Allowance corners"), corners);
     struct CornerEndpoint {
         qsizetype index;
@@ -2896,6 +2896,7 @@ bool MainWindow::preparePieceForCutting(qsizetype piece, QWidget* parent) {
         candidate.pieces()[piece].allowanceMm = width->value() == displayedWidth
             ? original.allowanceMm : width->value();
         candidate.pieces()[piece].bevelAllowanceCorners = corners->currentIndex() == 1;
+        candidate.pieces()[piece].roundAllowanceCorners = corners->currentIndex() == 2;
         for (const auto& setting : cornerSettings) {
             const auto choice = setting.choice->currentIndex();
             for (qsizetype i = 0; i < setting.endpoints.size(); ++i) {
@@ -3017,8 +3018,8 @@ void MainWindow::managePieceAt(qsizetype piece, QWidget* parent) {
     width->setValue(original.allowanceMm);
     form->addRow(tr("Seam allowance"), width);
     auto* corners = new QComboBox(&dialog);
-    corners->addItems({tr("Mitered"), tr("Beveled outer corners")});
-    corners->setCurrentIndex(original.bevelAllowanceCorners ? 1 : 0);
+    corners->addItems({tr("Mitered"), tr("Beveled outer corners"), tr("Rounded outer corners")});
+    corners->setCurrentIndex(original.roundAllowanceCorners ? 2 : original.bevelAllowanceCorners ? 1 : 0);
     form->addRow(tr("Allowance corners"), corners);
     auto* label = new QCheckBox(tr("Show on piece"), &dialog);
     label->setChecked(original.showLabel);
@@ -3117,9 +3118,11 @@ void MainWindow::managePieceAt(qsizetype piece, QWidget* parent) {
         edited.grainAngle = grain->isChecked() ? std::optional<double>(angle->value()) : std::nullopt;
         edited.notches = std::move(values);
         edited.bevelAllowanceCorners = corners->currentIndex() == 1;
+        edited.roundAllowanceCorners = corners->currentIndex() == 2;
         edited.fabricShrinkageOverride = usePieceCompensation->isChecked()
             ? std::optional(QPointF(weft->value(), warp->value())) : std::nullopt;
-        if (edited.bevelAllowanceCorners != original.bevelAllowanceCorners) {
+        if (edited.bevelAllowanceCorners != original.bevelAllowanceCorners
+            || edited.roundAllowanceCorners != original.roundAllowanceCorners) {
             auto candidate = doc_;
             candidate.pieces()[piece] = edited;
             QStringList names{QString{}};

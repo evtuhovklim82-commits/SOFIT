@@ -135,7 +135,9 @@ static std::optional<PatternDocument> draftBodiceBlock(const BodiceMeasurements&
     const bool puff = !skirt && options.sleeveStyle == SleeveStyle::Puff;
     const bool twoPiece = !skirt && options.sleeveStyle == SleeveStyle::TwoPiece;
     const auto inRange = [](double value, double min, double max) { return value >= min && value <= max; };
-    if ((options.neckFinish != NeckFinish::None && !inRange(options.finishDepth, 10, 120))
+    const bool shapedHem = !skirt && options.sleeveHemDrop != 0;
+    if ((shapedHem && (twoPiece || puff || !inRange(options.sleeveHemDrop, 0, 100)))
+        || (options.neckFinish != NeckFinish::None && !inRange(options.finishDepth, 10, 120))
         || (options.neckFinish == NeckFinish::PointedCollar && !inRange(options.collarPointExtension, 5, 100))
         || (twoPiece && (!inRange(options.elbowShape, 5, 60) || !inRange(options.elbowLevel, 25, 75)))
         || (bell && !inRange(options.elbowLevel, 25, 75))
@@ -278,11 +280,16 @@ static std::optional<PatternDocument> draftBodiceBlock(const BodiceMeasurements&
                 draft.points.append({"SBellFront", "SFront.x", level});
                 draft.points.append({"SBellBack", "SBack.x", level});
             }
+            if (shapedHem) {
+                draft.measurements.append({"sleeve_hem_drop", options.sleeveHemDrop});
+                draft.points.append({"SHemControl", "(SHemBack.x+SHemFront.x)/2",
+                                     "(SHemBack.y+SHemFront.y)/2+2*positive(sleeve_hem_drop)"});
+            }
             draft.edges.append({
                 {"sleeve_front_cap", "SFront", "SCrown", "SFrontControl"},
                 {"sleeve_back_cap", "SCrown", "SBack", "SBackControl"},
                 {"sleeve_back_seam", "SBack", "SHemBack", bell ? QStringLiteral("SBellBack") : QString{}},
-                {"sleeve_hem", "SHemBack", "SHemFront", {}},
+                {"sleeve_hem", "SHemBack", "SHemFront", shapedHem ? QStringLiteral("SHemControl") : QString{}},
                 {"sleeve_front_seam", "SHemFront", "SFront", bell ? QStringLiteral("SBellFront") : QString{}}
             });
 

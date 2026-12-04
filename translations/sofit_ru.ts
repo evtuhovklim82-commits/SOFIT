@@ -2238,6 +2238,10 @@ Notches require closed pieces with valid cut outlines.</source>
             <source>Beveled outer corners</source>
             <translation>Скошенные внешние углы</translation>
         </message>
+    <message>
+        <source>Rounded outer corners</source>
+        <translation>Скруглённые внешние углы</translation>
+    </message>
         <message>
             <source>Allowance corners</source>
             <translation>Углы припуска</translation>
@@ -4774,7 +4778,11 @@ Notches require closed pieces with valid cut outlines.</source>
             <source>These measurements do not produce a usable hood contour.</source>
             <translation>По этим меркам не удалось построить пригодный контур капюшона.</translation>
         </message>
-    </context>
+        <message>
+        <source>A pointed flap requires a level pocket opening.</source>
+        <translation>Для заострённого клапана нужен горизонтальный вход в карман.</translation>
+    </message>
+</context>
     <context>
         <name>PatternView</name>
         <message>
@@ -6776,6 +6784,22 @@ Open this fitting block?</source>
         <message>
         <source>Flap depth (0 = none)</source>
         <translation>Глубина клапана (0 — без клапана)</translation>
+    </message>
+    <message>
+        <source>Slanted pocket entry</source>
+        <translation>Карман с косым входом</translation>
+    </message>
+    <message>
+        <source>Pocket shape</source>
+        <translation>Форма кармана</translation>
+    </message>
+    <message>
+        <source>Corner radius, point depth or entry drop</source>
+        <translation>Радиус угла, глубина мысика или скос входа</translation>
+    </message>
+    <message>
+        <source>Curved sleeve hem drop (0 = straight)</source>
+        <translation>Прогиб низа рукава (0 — прямая кромка)</translation>
     </message>
 </context>
     <context>

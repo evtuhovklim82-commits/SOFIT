@@ -264,6 +264,22 @@ std::optional<PatternDocument> draftPatchPocket(const PatchPocketMeasurements& i
         draft.edges.append({"pocket_left", "BottomL", "TopL", {}});
         draft.edges.append({"pocket_fold", "FoldL", "FoldR", {}});
     }
+    if (style == PatchPocketStyle::SlantedEntry) {
+        if (input.flapDepthMm != 0) {
+            if (error)
+                *error = QCoreApplication::translate("PatternTemplates", "A pointed flap requires a level pocket opening.");
+            return std::nullopt;
+        }
+        name = QStringLiteral("Slanted-entry patch pocket");
+        draft.parameters += QVector<DraftParameter>{
+            {"entry_drop", "positive(pocket_radius)"},
+            {"side_depth", "positive(pocket_height-entry_drop)"},
+            {"turnback_vertical", "positive(pocket_turnback)*sqrt(1+(entry_drop/pocket_width)*(entry_drop/pocket_width))"}};
+        draft.points = {{"TopL", "-half_width", "-turnback_vertical"},
+                        {"TopR", "half_width", "entry_drop-turnback_vertical"},
+                        {"FoldL", "-half_width", "0"}, {"FoldR", "half_width", "entry_drop"},
+                        {"BottomR", "half_width", "entry_drop+side_depth"}, {"BottomL", "-half_width", "BottomR.y"}};
+    }
     if (input.flapDepthMm != 0) {
         draft.measurements.append(Measurement{"pocket_flap_depth", input.flapDepthMm});
         draft.points += QVector<DraftPoint>{{"FlapA", "half_width+40", "0"},

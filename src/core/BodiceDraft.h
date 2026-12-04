@@ -28,6 +28,7 @@ struct BodiceOptions {
     double dartPosition = 50;
     double elbowLevel = 50;
     double capEase = 4;
+    double sleeveHemDrop = 0;
 };
 
 struct LinkedSleeveMeasurements {

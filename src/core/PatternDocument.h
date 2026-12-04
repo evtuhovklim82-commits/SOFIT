@@ -39,6 +39,7 @@ struct Piece {
     QVector<double> notches;
     std::optional<QPointF> fabricShrinkageOverride;
     bool bevelAllowanceCorners = false;
+    bool roundAllowanceCorners = false;
     bool operator==(const Piece&) const = default;
 };
 

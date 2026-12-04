@@ -2511,6 +2511,14 @@ void checkGarmentProduction(const QString& name, std::optional<PatternDocument> 
               && analyzePiece(graded, 0).error == ContourError::None,
               name + "/" + size + ": grade the edited mark without damaging the garment contour");
     }
+    marked.pieces()[0].allowanceMm = 2;
+    marked.pieces()[0].roundAllowanceCorners = true;
+    for (const auto& size : {QString{}, larger.name, taller.name}) {
+        const auto projection = gradedPattern(marked, size);
+        const auto cut = analyzePiece(projection, 0);
+        check(cut.error == ContourError::None && !cut.allowanceFailed && !cut.allowance.isEmpty(),
+              name + "/" + size + ": validate rounding of the garment cutting outline");
+    }
     roundTripAndExport(marked, taller.name);
     checkApparelExchange(name, gradedPattern(*draft, larger.name), larger.name, true);
     checkApparelExchange(name, gradedPattern(*draft, taller.name), taller.name, false);
@@ -2805,6 +2813,48 @@ void checkPatchPocket() {
 
 } // namespace
 
+void checkRoundedAllowances() {
+    ParametricDraft draft;
+    draft.measurements = {{"width", 180}};
+    draft.points = {{"A", "0", "0"}, {"B", "width", "0"}, {"C", "width+30", "65"},
+        {"D", "width*0.7", "63"}, {"E", "width*0.7", "115"}, {"F", "30", "115"}};
+    draft.edges = {{"ab", "A", "B", {}}, {"bc", "B", "C", {}}, {"cd", "C", "D", {}},
+        {"de", "D", "E", {}}, {"ef", "E", "F", {}}, {"fa", "F", "A", {}}};
+    auto document = formulaPanel(draft, {});
+    document.pieces()[0].allowanceMm = 8;
+    document.pieces()[0].roundAllowanceCorners = true;
+    document.production().sizes.append({"L", {{"width", 220}}});
+    const auto index = namedEdge(document, "ab");
+    auto edge = document.entities()[index];
+    edge.seamAllowanceMm = 14;
+    edge.seamNotches = {0.4};
+    edge.seamSymbols = {{PieceSymbol::Cross, 0.6, 4, 8, true}};
+    document.replace(index, edge);
+    for (const auto& size : {QString{}, QStringLiteral("L")}) {
+        auto graded = gradedPattern(document, size, nullptr, GradeEdgeNames::Preserve);
+        const auto corner = document.evaluateSizeFormula(size,
+            QStringLiteral("angledeg(B.x-A.x,B.y-A.y,C.x-B.x,C.y-B.y)"));
+        check(corner && near(*corner, 65.224859), "Calculate the signed angle of named seam directions in every size");
+        const auto rounded = analyzePiece(graded, 0);
+        check(rounded.error == ContourError::None && !rounded.allowanceFailed
+              && rounded.allowance.size() > 20 && rounded.notchAnchors.size() == 1,
+              "Round acute and obtuse outer corners with unequal widths and retain the inward intersection");
+        const auto marks = buildPieceMarkings(graded.pieces()[0], rounded, true);
+        check(marks.notches.elementCount() == 2 && near(marks.notches.elementAt(0).y, -12.5)
+              && marks.anchoredSymbols.size() == 1,
+              QStringLiteral("Retain cutting-edge notch and symbol anchors: glyphs %1, elements %2, y %3")
+                  .arg(marks.anchoredSymbols.size()).arg(marks.notches.elementCount())
+                  .arg(marks.notches.isEmpty() ? 0 : marks.notches.elementAt(0).y));
+        auto override = graded.entities()[namedEdge(graded, "ab")];
+        override.bevelAtEnd = true;
+        graded.replace(namedEdge(graded, "ab"), override);
+        const auto beveled = analyzePiece(graded, 0);
+        check(!beveled.allowanceFailed && beveled.allowance.size() < rounded.allowance.size(),
+              "A named endpoint can override the piece rounding mode");
+    }
+    roundTripAndExport(document, "L");
+}
+
 void checkDesignerTools() {
     QString error;
     QTemporaryDir directory;
@@ -2817,6 +2867,21 @@ void checkDesignerTools() {
               && near(cutting.bounds.width(), 180) && near(cutting.bounds.height(), 230),
               "Draft square and pointed patch pockets with grade and allowance");
     }
+
+    auto angledPocket = draftPatchPocket({150, 170, 22, 25}, &error, PatchPocketStyle::SlantedEntry);
+    check(angledPocket.has_value(), error);
+    angledPocket->production().sizes.append(PatternSize{"L", {{"pocket_width", 185}, {"pocket_radius", 35}}});
+    for (const auto& [size, drop] : {std::pair{QString{}, 22.}, {QStringLiteral("L"), 35.}}) {
+        const auto graded = gradedPattern(*angledPocket, size, nullptr, GradeEdgeNames::Preserve);
+        const auto fold = graded.entities()[namedEdge(graded, "pocket_fold")];
+        const auto top = graded.entities()[namedEdge(graded, "pocket_top")];
+        const auto distance = std::abs((fold.b.x() - fold.a.x()) * (top.a.y() - fold.a.y()))
+            / QLineF(fold.a, fold.b).length();
+        check(fold.layer == Layer::Construction && near(fold.b.y() - fold.a.y(), drop)
+              && near(distance, 25) && !analyzePiece(graded, 0).allowanceFailed,
+              "Grade the slanted opening while holding perpendicular turnback depth");
+    }
+    roundTripAndExport(*angledPocket, "L");
 
     auto flapped = draftPatchPocket({150, 170, 22, 25, 45}, &error, PatchPocketStyle::Rounded);
     check(flapped.has_value() && flapped->pieces().size() == 2, "Draft a separate two-cut flap: " + error);
@@ -2854,12 +2919,16 @@ void checkDesignerTools() {
 
     BodiceOptions bellOptions;
     bellOptions.sleeveStyle = SleeveStyle::Bell;
+    bellOptions.sleeveHemDrop = 12;
     auto bell = draftBodiceAndSleeve(collarMeasurements, bellOptions, &error);
     check(bell.has_value(), error);
     bell->production().sizes.append(PatternSize{"L", {{"upper_arm", 320}, {"sleeve_extra_width", 120}}});
     const auto gradedBell = gradedPattern(*bell, "L", nullptr, GradeEdgeNames::Preserve);
     const auto bellHem = std::ranges::find(gradedBell.entities(), QStringLiteral("sleeve_hem"), &Entity::draftName);
     const auto bellSide = std::ranges::find(gradedBell.entities(), QStringLiteral("sleeve_front_seam"), &Entity::draftName);
+    check(bellHem != gradedBell.entities().end() && bellHem->shape == Shape::Curve
+          && near(bellHem->control.y() - (bellHem->a.y() + bellHem->b.y()) / 2, 24),
+          "Keep the specified curved hem drop in the graded sleeve");
     check(analyzePiece(gradedBell, 2).error == ContourError::None && bellHem != gradedBell.entities().end()
           && near(QLineF(bellHem->a, bellHem->b).length(), 490)
           && bellSide != gradedBell.entities().end() && bellSide->shape == Shape::Curve,
@@ -2972,6 +3041,7 @@ void checkDesignerTools() {
 
 int main(int argc, char** argv) {
     QGuiApplication app(argc, argv);
+    checkRoundedAllowances();
     checkDesignerTools();
     checkModeling();
     checkContourHistory();

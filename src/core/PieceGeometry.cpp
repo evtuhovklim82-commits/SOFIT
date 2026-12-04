@@ -195,7 +195,7 @@ QPolygonF offsetRing(const QPolygonF& ring, double width) {
     return offset;
 }
 
-QPolygonF offsetVariableRing(const QPolygonF& ring, const QVector<Edge>& chords, bool bevel) {
+QPolygonF offsetVariableRing(const QPolygonF& ring, const QVector<Edge>& chords, bool bevel, bool rounded) {
     const double orientation = signedAreaTwice(ring) > 0 ? 1 : -1;
     QPolygonF offset;
     QVector<qsizetype> edgeStarts;
@@ -224,6 +224,33 @@ QPolygonF offsetVariableRing(const QPolygonF& ring, const QVector<Edge>& chords,
         const bool convexCorner = denominator * orientation > 1e-8 && !nearlyStraight
             && (chords[previous].entityIndex != chords[i].entityIndex
                 || (!chords[previous].curved && !chords[i].curved));
+        if (rounded && convexCorner && !chords[i].bevelAtStart.has_value() &&
+            std::min(previousWidth, nextWidth) > joinTolerance) {
+            const QPointF from = orientation * QPointF(before.y(), -before.x());
+            const QPointF to = orientation * QPointF(after.y(), -after.x());
+            const double sweep = std::atan2(cross(from, to), QPointF::dotProduct(from, to));
+            // Bound the chord error by the curvature of the polar interpolation.
+            const double radius = std::max(previousWidth, nextWidth);
+            const double acceleration = radius * sweep * sweep + 2 * std::abs(sweep * (nextWidth - previousWidth));
+            const int segments = std::max(2, int(std::ceil(std::sqrt(acceleration / (8 * curveTolerance)))));
+            if (segments > 1024 || offset.size() + segments > 8192)
+                return {};
+            offset.append(a);
+            for (int k = 1; k < segments; ++k) {
+                const double t = double(k) / segments;
+                const double sinAngle = std::sin(t * sweep);
+                const double cosAngle = std::cos(t * sweep);
+                const QPointF direction(from.x() * cosAngle - from.y() * sinAngle,
+                                        from.x() * sinAngle + from.y() * cosAngle);
+                const auto point = vertex + std::lerp(previousWidth, nextWidth, t) * direction;
+                if (!validPoint(point))
+                    return {};
+                offset.append(point);
+            }
+            edgeStarts.append(offset.size());
+            offset.append(b);
+            continue;
+        }
         if ((chords[i].bevelAtStart.value_or(bevel) && convexCorner) || (nearlyStraight && previousWidth != nextWidth)) {
             offset.append(a);
             edgeStarts.append(offset.size());
@@ -541,6 +568,7 @@ PieceGeometry analyzePiece(const PatternDocument& document, qsizetype piece) {
     if (!conflictingCorners && std::ranges::any_of(cuttingChords, [](const Edge& edge) { return edge.width > 0; })) {
         const bool uniform = std::ranges::all_of(cuttingChords, [width](const Edge& edge) { return edge.width == width; });
         const auto bevel = document.pieces()[piece].bevelAllowanceCorners;
+        const auto rounded = document.pieces()[piece].roundAllowanceCorners;
         const bool hasOverride = std::ranges::any_of(cuttingChords, [](const Edge& edge) {
             return edge.bevelAtStart.has_value();
         });
@@ -548,8 +576,8 @@ PieceGeometry analyzePiece(const PatternDocument& document, qsizetype piece) {
         cuttingRing.reserve(cuttingChords.size());
         for (const auto& chord : cuttingChords)
             cuttingRing.append(chord.start);
-        geometry.allowance = uniform && !bevel && !hasOverride ? offsetRing(cuttingRing, width)
-            : offsetVariableRing(cuttingRing, cuttingChords, bevel);
+        geometry.allowance = uniform && !bevel && !rounded && !hasOverride ? offsetRing(cuttingRing, width)
+            : offsetVariableRing(cuttingRing, cuttingChords, bevel, rounded);
         geometry.allowanceFailed = geometry.allowance.isEmpty();
     }
     const double orientation = signedAreaTwice(ring) > 0 ? 1 : -1;

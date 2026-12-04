@@ -2238,6 +2238,10 @@ Notches require closed pieces with valid cut outlines.</translation>
             <source>Beveled outer corners</source>
             <translation>Beveled outer corners</translation>
         </message>
+    <message>
+        <source>Rounded outer corners</source>
+        <translation>Rounded outer corners</translation>
+    </message>
         <message>
             <source>Allowance corners</source>
             <translation>Allowance corners</translation>
@@ -4774,7 +4778,11 @@ Notches require closed pieces with valid cut outlines.</translation>
             <source>These measurements do not produce a usable hood contour.</source>
             <translation>These measurements do not produce a usable hood contour.</translation>
         </message>
-    </context>
+        <message>
+        <source>A pointed flap requires a level pocket opening.</source>
+        <translation>A pointed flap requires a level pocket opening.</translation>
+    </message>
+</context>
     <context>
         <name>PatternView</name>
         <message>
@@ -6776,6 +6784,22 @@ Open this fitting block?</translation>
         <message>
         <source>Flap depth (0 = none)</source>
         <translation>Flap depth (0 = none)</translation>
+    </message>
+    <message>
+        <source>Slanted pocket entry</source>
+        <translation>Slanted pocket entry</translation>
+    </message>
+    <message>
+        <source>Pocket shape</source>
+        <translation>Pocket shape</translation>
+    </message>
+    <message>
+        <source>Corner radius, point depth or entry drop</source>
+        <translation>Corner radius, point depth or entry drop</translation>
+    </message>
+    <message>
+        <source>Curved sleeve hem drop (0 = straight)</source>
+        <translation>Curved sleeve hem drop (0 = straight)</translation>
     </message>
 </context>
     <context>

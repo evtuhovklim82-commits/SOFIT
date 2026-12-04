@@ -50,7 +50,7 @@ struct PatchPocketMeasurements {
     double flapDepthMm = 0;
 };
 
-enum class PatchPocketStyle { Rounded, Square, Pointed };
+enum class PatchPocketStyle { Rounded, Square, Pointed, SlantedEntry };
 
 std::optional<PatternDocument> draftPatchPocket(const PatchPocketMeasurements& input,
                                                QString* error = nullptr,
