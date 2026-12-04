@@ -137,3 +137,5 @@ Shaped stands with several linked neckline sections use `standarct(width, rise, 
 Envelope 26 carries optional embedded product photos or sketches (base64 PNG) and PDF presentation settings. Projects without those additions retain the previous envelope.
 
 Envelope 27 adds the optional piece setting `roundAllowanceCorners`. It is mutually exclusive with `bevelAllowanceCorners`. Existing explicit endpoint overrides still take priority.
+
+Formula `angledeg(ax, ay, bx, by)` returns the signed angle from vector `(ax, ay)` to vector `(bx, by)` in degrees. Zero-length directions are invalid.

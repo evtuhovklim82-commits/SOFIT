@@ -3743,6 +3743,10 @@ Notches require closed pieces with valid cut outlines.</source>
         <source>Values by size</source>
         <translation>Значения по размерам</translation>
     </message>
+    <message>
+        <source>Use angledeg(ax, ay, bx, by) for the signed angle between two directions.</source>
+        <translation>Функция angledeg(ax, ay, bx, by) вычисляет знаковый угол между двумя направлениями.</translation>
+    </message>
 </context>
     <context>
         <name>ParametricDraft</name>

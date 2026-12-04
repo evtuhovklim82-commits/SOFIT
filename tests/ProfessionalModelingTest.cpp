@@ -2852,6 +2852,9 @@ void checkRoundedAllowances() {
         check(!beveled.allowanceFailed && beveled.allowance.size() < rounded.allowance.size(),
               "A named endpoint can override the piece rounding mode");
     }
+    const auto reversed = document.evaluateSizeFormula("L", "angledeg(0,1,1,0)");
+    check(reversed && near(*reversed, -90) && !document.evaluateSizeFormula("L", "angledeg(0,0,1,0)"),
+          "Report the signed direction and reject a zero-length input");
     roundTripAndExport(document, "L");
 }
 

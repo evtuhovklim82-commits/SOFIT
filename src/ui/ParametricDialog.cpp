@@ -84,6 +84,10 @@ std::optional<opc::PatternDocument> editParametricDraft(QWidget* parent, const o
     help->setTextFormat(Qt::PlainText);
     help->setWordWrap(true);
     layout->addWidget(help);
+    auto* angleHelp = new QLabel(QCoreApplication::translate("ParametricDialog",
+        "Use angledeg(ax, ay, bx, by) for the signed angle between two directions."), &dialog);
+    angleHelp->setWordWrap(true);
+    layout->addWidget(angleHelp);
 
     auto* tabs = new QTabWidget(&dialog);
     layout->addWidget(tabs, 1);
