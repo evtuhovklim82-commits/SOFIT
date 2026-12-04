@@ -450,6 +450,13 @@ void checkRotationHistory() {
               "Rigidly rotate points, lines and curve controls around each size's pivot");
     }
     roundTripAndExport(pattern, "L");
+    auto relocated = pattern;
+    auto newPivot = pattern.modelingHistory().first();
+    newPivot.rotationPivot = QStringLiteral("A");
+    check(relocated.editModelingStep(0, newPivot, &error)
+          && QLineF(relocated.entities()[guide].a, {0, 50}).length() < 0.001,
+          "Replay the selected geometry around a different named origin");
+    roundTripAndExport(relocated, "L");
     auto edited = pattern;
     auto settings = pattern.modelingHistory().first();
     settings.rotationDegrees = -90;
@@ -485,6 +492,9 @@ void checkRotationHistory() {
           && pattern.modelingHistory() == original
           && pattern.entities()[namedEdge(pattern, stableName)].a == seam.a,
           "An invalid downstream cut rolls back the edited angle, contour and generated references");
+    check(!pattern.editModelingStep(0, newPivot, &error)
+          && pattern.modelingHistory() == original,
+          "Reject a changed pivot when the downstream cut no longer intersects");
     auto incompatibleSizes = pattern.production();
     incompatibleSizes.sizes[0].measurements.insert("pivot_offset", 5);
     check(!pattern.validateParametricSizes(incompatibleSizes, &error) && error.contains("Size 'L'")

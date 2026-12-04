@@ -3817,9 +3817,15 @@ void MainWindow::editModelingStep(qsizetype index) {
     QLineEdit* dartWeights = nullptr;
     QLineEdit* spreadFormula = nullptr;
     QDoubleSpinBox* angle = nullptr;
+    QComboBox* pivot = nullptr;
     if (!settings.rotationPivot.isEmpty()) {
-        auto* pivot = new QLabel(settings.rotationPivot, &dialog);
-        pivot->setTextFormat(Qt::PlainText);
+        pivot = new QComboBox(&dialog);
+        pivot->addItem(settings.rotationPivot);
+        for (const auto& entity : doc_.entities()) {
+            if (entity.shape == opc::Shape::Point && !entity.draftName.isEmpty()
+                && entity.draftName != settings.rotationPivot && !settings.objects.contains(entity.draftName))
+                pivot->addItem(entity.draftName);
+        }
         form.addRow(tr("Pivot point"), pivot);
         angle = number(tr("Angle (positive clockwise)"), settings.rotationDegrees, -360, 360, tr("°"));
     } else if (settings.contour == opc::ContourOperation::SplitDart) {
@@ -3851,6 +3857,7 @@ void MainWindow::editModelingStep(qsizetype index) {
         auto revised = settings;
         if (angle) {
             revised.rotationDegrees = read(angle, settings.rotationDegrees, 1);
+            revised.rotationPivot = pivot->currentText();
         } else if (spreadFormula) {
             const auto expression = spreadFormula->text().trimmed();
             if (expression.isEmpty()) {

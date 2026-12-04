@@ -206,7 +206,7 @@ public:
                           double bottomScale, QString* error = nullptr, double lengthScale = 1);
     bool appendRotation(const QVector<qsizetype>& selection, qsizetype pivot,
                         double degrees, QString* error = nullptr);
-    // Change numeric settings while keeping the operation and all references intact.
+    // Replay a change to step settings or a rotation pivot without changing output IDs.
     bool editModelingStep(qsizetype index, const ModelingStep& settings, QString* error = nullptr);
     bool appendContour(qsizetype piece, ContourOperation operation,
                        const QVector<qsizetype>& guides, double spreadMm, QString* error = nullptr, const QString& spreadFormula = {},

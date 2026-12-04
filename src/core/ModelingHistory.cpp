@@ -349,6 +349,8 @@ bool PatternDocument::editModelingStep(qsizetype index, const ModelingStep& sett
     auto candidate = *this;
     auto& step = candidate.history_[index];
     if (!step.rotationPivot.isEmpty()) {
+        if (!settings.rotationPivot.isEmpty())
+            step.rotationPivot = settings.rotationPivot;
         step.rotationDegrees = settings.rotationDegrees;
     } else if (!step.contour) {
         step.axisFraction = settings.axisFraction;
