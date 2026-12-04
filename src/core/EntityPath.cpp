@@ -105,6 +105,82 @@ QVector<QLineF> overlappingLineSpans(const QVector<Entity>& entities, const QVec
     return spans;
 }
 
+QPainterPath overlappingCurveSpans(const QVector<Entity>& entities, const QVector<bool>& visible) {
+    constexpr double tolerance = 0.001;
+    struct Arc {
+        QPointF origin, linear, quadratic;
+        QRectF bounds;
+
+        QPointF at(double t) const { return origin + t * (linear + t * quadratic); }
+        QPointF tangent(double t) const { return linear + 2 * t * quadratic; }
+    };
+    const auto length = [](QPointF v) { return std::hypot(v.x(), v.y()); };
+    const auto cross = [](QPointF a, QPointF b) { return a.x() * b.y() - a.y() * b.x(); };
+    QVector<Arc> arcs;
+    if (entities.size() != visible.size())
+        return {};
+    for (qsizetype i = 0; i < entities.size(); ++i) {
+        const auto& edge = entities[i];
+        if (!visible[i] || edge.shape != Shape::Curve)
+            continue;
+        const QPointF first = edge.control - edge.a;
+        const QPointF chord = edge.b - edge.a;
+        const QPointF quadratic = chord - 2 * first;
+        const auto bend = std::abs(cross(first, chord));
+        if (!std::isfinite(bend) || bend <= tolerance * length(chord) || length(chord) <= tolerance)
+            continue;
+        arcs.append({edge.a, 2 * first, quadratic, entityPath(edge).boundingRect()});
+    }
+    std::ranges::sort(arcs, {}, [](const Arc& arc) { return arc.bounds.left(); });
+    QPainterPath result;
+    for (qsizetype i = 0; i < arcs.size(); ++i) {
+        const auto& arc = arcs[i];
+        const double magnitude = length(arc.quadratic);
+        const QPointF axis = arc.quadratic / magnitude;
+        QVector<QPair<double, double>> intervals;
+        for (qsizetype j = i + 1; j < arcs.size(); ++j) {
+            const auto& other = arcs[j];
+            if (other.bounds.left() > arc.bounds.right() + tolerance)
+                break;
+            if (other.bounds.bottom() < arc.bounds.top() - tolerance ||
+                other.bounds.top() > arc.bounds.bottom() + tolerance)
+                continue;
+            // Under t = start + scale*s the quadratic coefficient scales by scale squared.
+            const double scaleSquared = QPointF::dotProduct(other.quadratic, axis) / magnitude;
+            if (scaleSquared <= 0)
+                continue;
+            const double scaleMagnitude = std::sqrt(scaleSquared);
+            for (double scale : {scaleMagnitude, -scaleMagnitude}) {
+                const double start = QPointF::dotProduct(other.linear / scale - arc.linear, axis) / (2 * magnitude);
+                const double finish = start + scale;
+                const double low = std::max(0., std::min(start, finish));
+                const double high = std::min(1., std::max(start, finish));
+                if (!(high > low) || length(arc.at(high) - arc.at(low)) <= tolerance)
+                    continue;
+                // Verify all three Bézier points to reject curves that only cross or touch.
+                const auto first = arc.at(start);
+                if (!(length(first - other.origin) <= tolerance &&
+                      length(first + (scale / 2) * arc.tangent(start) - other.at(0) - other.linear / 2) <= tolerance &&
+                      length(arc.at(finish) - other.at(1)) <= tolerance))
+                    continue;
+                intervals.append({low, high});
+                break;
+            }
+        }
+        std::ranges::sort(intervals);
+        for (qsizetype j = 0; j < intervals.size();) {
+            const double start = intervals[j].first;
+            auto end = intervals[j++].second;
+            while (j < intervals.size() && intervals[j].first <= end)
+                end = std::max(end, intervals[j++].second);
+            const auto point = arc.at(start);
+            result.moveTo(point);
+            result.quadTo(point + ((end - start) / 2) * arc.tangent(start), arc.at(end));
+        }
+    }
+    return result;
+}
+
 QPainterPath entityPath(const Entity& entity) {
     QPainterPath path;
     switch (entity.shape) {

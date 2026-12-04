@@ -469,6 +469,7 @@ void PatternView::highlightCoincident(bool enabled) {
         highlighted.moveTo(overlap.p1());
         highlighted.lineTo(overlap.p2());
     }
+    highlighted.addPath(opc::overlappingCurveSpans(entities_, visible));
     if (!highlighted.isEmpty()) {
         QPen pen(QColor(QStringLiteral("#e6398b")), 2);
         pen.setCosmetic(true);

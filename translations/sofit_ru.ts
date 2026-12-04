@@ -3266,6 +3266,10 @@ Notches require closed pieces with valid cut outlines.</source>
             <source>Signed rise at midpoint (mm). Zero makes a straight line.</source>
             <translation>Стрела прогиба в середине, со знаком (мм). Ноль выпрямляет кромку.</translation>
         </message>
+    <message>
+        <source>Tangent control along chord</source>
+        <translation>Положение контрольной точки вдоль хорды</translation>
+    </message>
         <message>
             <source>Add Coordinated Fastener Strips…</source>
             <translation>Добавить парные полосы застёжки…</translation>

@@ -30,12 +30,13 @@ QString number(double value) {
 }
 }
 
-bool setDraftEdgeRise(PatternDocument& document, qsizetype index, double riseMm, QString& error) {
+bool setDraftEdgeRise(PatternDocument& document, qsizetype index, double riseMm, QString& error, double controlFraction) {
     const auto fail = [&] {
         error = QCoreApplication::translate("DraftTools", "Select an original formula line or curve with a valid rise for all sizes.");
         return false;
     };
-    if (index < 0 || index >= document.entities().size() || !std::isfinite(riseMm) || std::abs(riseMm) > 10000)
+    if (index < 0 || index >= document.entities().size() || !std::isfinite(riseMm) || std::abs(riseMm) > 10000
+        || !(controlFraction >= -2 && controlFraction <= 3))
         return fail();
     const auto& original = document.entities()[index];
     if (hasManualEndpointGrade(document, original))
@@ -55,8 +56,9 @@ bool setDraftEdgeRise(PatternDocument& document, qsizetype index, double riseMm,
         const auto dy = QStringLiteral("(%1.y-%2.y)").arg(b, a);
         const auto len = QStringLiteral("positive(sqrt(%1*%1+%2*%2))").arg(dx, dy);
         const auto amplitude = number(2 * riseMm);
-        const auto x = QStringLiteral("(%1.x+%2.x)/2-(%3)*%4/%5").arg(a, b, amplitude, dy, len);
-        const auto y = QStringLiteral("(%1.y+%2.y)/2+(%3)*%4/%5").arg(a, b, amplitude, dx, len);
+        const auto fraction = number(controlFraction);
+        const auto x = QStringLiteral("%1.x+(%2)*%3-(%4)*%5/%6").arg(a, fraction, dx, amplitude, dy, len);
+        const auto y = QStringLiteral("%1.y+(%2)*%3+(%4)*%5/%6").arg(a, fraction, dy, amplitude, dx, len);
         edge->control = prefix + QStringLiteral("control");
         draft.points.append({edge->control, x, y});
     }

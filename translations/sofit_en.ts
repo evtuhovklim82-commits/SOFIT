@@ -3266,6 +3266,10 @@ Notches require closed pieces with valid cut outlines.</translation>
             <source>Signed rise at midpoint (mm). Zero makes a straight line.</source>
             <translation>Signed rise at midpoint (mm). Zero makes a straight line.</translation>
         </message>
+    <message>
+        <source>Tangent control along chord</source>
+        <translation>Tangent control along chord</translation>
+    </message>
         <message>
             <source>Add Coordinated Fastener Strips…</source>
             <translation>Add Coordinated Fastener Strips…</translation>

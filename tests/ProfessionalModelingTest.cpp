@@ -2782,7 +2782,7 @@ void checkDesignerTools() {
     source->production().sizes.append(PatternSize{"L", {{"pocket_width", 180}}});
     const auto selected = indexOf(*source, QStringLiteral("pocket_top"));
     check(selected >= 0, "Find the pocket formula edge");
-    check(setDraftEdgeRise(*source, selected, -10, error), error);
+    check(setDraftEdgeRise(*source, selected, -10, error, 0.3), error);
     const auto large = gradedPattern(*source, "L", nullptr, GradeEdgeNames::Preserve);
     const auto edge = large.entities()[indexOf(large, QStringLiteral("pocket_top"))];
     check(edge.shape == Shape::Curve && near(edge.a.x(), -90) && near(edge.b.x(), 90)
@@ -2790,6 +2790,10 @@ void checkDesignerTools() {
     const auto native = directory.filePath("curve.sofit");
     PatternDocument restored;
     check(source->save(native, &error) && restored.load(native, &error), error);
+    const auto& reopenedEdge = restored.entities()[indexOf(restored, QStringLiteral("pocket_top"))];
+    const auto chord = reopenedEdge.b - reopenedEdge.a;
+    check(near(QPointF::dotProduct(reopenedEdge.control - reopenedEdge.a, chord)
+               / QPointF::dotProduct(chord, chord), 0.3), "Restore the asymmetrical tangent control");
     check(setDraftEdgeRise(restored, indexOf(restored, QStringLiteral("pocket_top")), 0, error) &&
           restored.entities()[indexOf(restored, QStringLiteral("pocket_top"))].shape == Shape::Line,
           "Restore a straight edge through the same formula name after reopening");
@@ -2844,6 +2848,21 @@ void checkDesignerTools() {
     check(overlaps.size() == 1 && overlaps.front() == QLineF(60, 0, 100, 0),
           "Report the overlap only, skipping point contacts and parallel lines");
     check(overlappingLineSpans(lines, {true, false, true, true}).isEmpty(), "Ignore a hidden overlapping edge");
+    // Two independently trimmed versions of a sleeve-like curve, with the second reversed.
+    const auto trim = [](double a, double b, double offset = 0.) -> Entity {
+        const auto point = [offset](double t) { return QPointF(100 * t, 80 * t * (1 - t) + offset); };
+        const auto start = point(a);
+        return {Shape::Curve, start, point(b),
+                start + ((b - a) / 2) * QPointF(100, 80 * (1 - 2 * a))};
+    };
+    const QVector<Entity> curves{trim(0, .7), trim(1, .3), trim(0, .6, 2), trim(0, .3)};
+    const auto overlap = overlappingCurveSpans(curves, {true, true, true, false});
+    check(overlap.elementCount() == 4 && near(overlap.elementAt(0).x, 30)
+          && near(overlap.currentPosition().x(), 70) && near(overlap.boundingRect().bottom(), 20),
+          "Highlight the shared quadratic arc with reversed traversal, ignoring crossing and hidden curves");
+    check(overlappingCurveSpans({curves[1], curves[3]}, {true, true}).isEmpty(),
+          "A shared endpoint alone is not a shared curve span");
+
 }
 
 int main(int argc, char** argv) {

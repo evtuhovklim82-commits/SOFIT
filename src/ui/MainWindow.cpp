@@ -453,7 +453,7 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
             layout->addWidget(remove);
             const auto update = [image, remove, &data] {
                 const auto pixmap = QPixmap::fromImage(QImage::fromData(data, "PNG"));
-                image->setPixmap(pixmap.scaled(100, 65, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+                image->setPixmap(pixmap.isNull() ? pixmap : pixmap.scaled(100, 65, Qt::KeepAspectRatio, Qt::SmoothTransformation));
                 image->setVisible(!pixmap.isNull());
                 remove->setEnabled(!data.isEmpty());
             };
@@ -3599,29 +3599,46 @@ void MainWindow::editDraftCurvature() {
         return;
     const auto normal = QPointF(-direction.y(), direction.x()) / distance;
     const auto midpoint = (edge.a + edge.b) / 2;
-    QInputDialog dialog(this);
+    QDialog dialog(this);
     dialog.setWindowTitle(title);
-    dialog.setLabelText(tr("Signed rise at midpoint (mm). Zero makes a straight line."));
-    dialog.setInputMode(QInputDialog::DoubleInput);
-    dialog.setDoubleRange(-10000, 10000);
-    dialog.setDoubleDecimals(3);
-    dialog.setDoubleValue(edge.shape == opc::Shape::Curve
-        ? QPointF::dotProduct(edge.control - midpoint, normal) / 2 : 0.);
-    connect(&dialog, &QInputDialog::doubleValueChanged, this, [&](double rise) {
+    QFormLayout form(&dialog);
+    QDoubleSpinBox rise, tangent;
+    rise.setRange(-10000, 10000);
+    rise.setDecimals(3);
+    const double originalRise = edge.shape == opc::Shape::Curve
+        ? QPointF::dotProduct(edge.control - midpoint, normal) / 2 : 0.;
+    rise.setValue(originalRise);
+    tangent.setRange(-200, 300);
+    tangent.setDecimals(3);
+    tangent.setSuffix(QStringLiteral(" %"));
+    const double originalTangent = edge.shape == opc::Shape::Curve
+        ? 100 * QPointF::dotProduct((edge.control - edge.a) / distance, direction / distance) : 50.;
+    tangent.setValue(originalTangent);
+    form.addRow(tr("Signed rise at midpoint (mm). Zero makes a straight line."), &rise);
+    form.addRow(tr("Tangent control along chord"), &tangent);
+    QDialogButtonBox buttons(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    form.addRow(&buttons);
+    connect(&buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(&buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    const auto previewCurve = [&] {
         auto preview = edge;
-        preview.shape = rise == 0 ? opc::Shape::Line : opc::Shape::Curve;
-        preview.control = midpoint + 2 * rise * normal;
+        preview.shape = rise.value() == 0 ? opc::Shape::Line : opc::Shape::Curve;
+        preview.control = edge.a + (tangent.value() / 100) * direction + 2 * rise.value() * normal;
         auto entities = doc_.entities();
         entities[index] = preview;
         view_->previewDraftDrag(entities);
-    });
+    };
+    connect(&rise, &QDoubleSpinBox::valueChanged, &dialog, previewCurve);
+    connect(&tangent, &QDoubleSpinBox::valueChanged, &dialog, previewCurve);
+    const auto initialRise = rise.value();
+    const auto initialTangent = tangent.value();
     const auto result = execFittedDialog(dialog);
     view_->previewDraftDrag({});
-    if (result != QDialog::Accepted)
+    if (result != QDialog::Accepted || (rise.value() == initialRise && tangent.value() == initialTangent))
         return;
     auto revised = doc_;
     QString error;
-    if (opc::setDraftEdgeRise(revised, index, dialog.doubleValue(), error))
+    if (opc::setDraftEdgeRise(revised, index, rise.value(), error, tangent.value() / 100))
         applyPatternEdit(std::move(revised), title);
     else
         QMessageBox::warning(this, title, error);
