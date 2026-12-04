@@ -2,14 +2,14 @@
 
 SOFIT 5.0.0 opens older SOFIT projects and writes schema 14 with default production and product options. Product information and piece clearance use schema 15. A configured repeat or customized tech pack uses schema 16. Named seam repeat points, fabric flaws and finished pattern measurements use schema 17. A project contains the editable pattern and its production data. DXF carries exchange geometry and PDF carries print output. GRAFIS MDL support requires a separate analysis of actual MDL files.
 
-## Schemas 14–27
+## Schemas 14–28
 
 The file is a UTF-8 JSON object with these fields.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `format` | string | `SOFIT` |
-| `version` | integer | `14` through `27` |
+| `version` | integer | `14` through `28` |
 | `payload` | string | A serialized UTF-8 JSON project object, escaped as a JSON string |
 | `sha256` | string | Lowercase hexadecimal SHA-256 of the UTF-8 bytes of the decoded payload string |
 
@@ -139,3 +139,9 @@ Envelope 26 carries optional embedded product photos or sketches (base64 PNG) an
 Envelope 27 adds the optional piece setting `roundAllowanceCorners`. It is mutually exclusive with `bevelAllowanceCorners`. Existing explicit endpoint overrides still take priority.
 
 Formula `angledeg(ax, ay, bx, by)` returns the signed angle from vector `(ax, ay)` to vector `(bx, by)` in degrees. Zero-length directions are invalid.
+
+Envelope 28 adds an optional positive integer `identity` to contour modeling steps. It replaces the positional prefix of the derived object names for that step. Legacy steps keep their original names when migrated. An optional `edgeShapes` object records procedural edge curvature overrides by output name, with signed rise in millimeters and control fraction.
+
+Formula objects and inputs named `local__scope__name` can use short references within the same scope. For example, `local__front__Z1` may use `X1` and resolve `local__front__X1` before a project-wide input. A global expression can address a local input by its full name. Size overrides address the full names.
+
+Seam links can opt into `roundPairedEnds` in envelope 28. Both sections must cover the whole chain. The setting rounds convex allowance corners at both ends of each section, subject to explicit endpoint overrides.

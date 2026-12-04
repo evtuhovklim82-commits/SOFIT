@@ -67,6 +67,8 @@ bool setDraftEdgeRise(PatternDocument& document, qsizetype index, double riseMm,
         document = std::move(candidate);
         return true;
     }
+    if (original.draftName.startsWith(u'@'))
+        return document.reshapeContourOutput(original.draftName, riseMm, controlFraction, &error);
     auto draft = document.parametricDraft();
     auto edge = std::ranges::find(draft.edges, original.draftName, &DraftEdge::name);
     if (edge == draft.edges.end())
@@ -186,6 +188,63 @@ bool addCoordinatedFasteners(PatternDocument& document, qsizetype first, qsizety
             entity.dxfLayer = QStringLiteral("SOFIT_SYMBOL");
         candidate.replace(i, entity);
     }
+    document = std::move(candidate);
+    return true;
+}
+bool addAutomaticDrape(PatternDocument& document, qsizetype first, qsizetype second, int count,
+                       const QString& total, bool reverseSecond, QString& error) {
+    const auto fail = [&] {
+        error = QCoreApplication::translate("DraftTools", "Choose two distinct formula edges of the same piece and two to twelve slashes.");
+        return false;
+    };
+    if (first < 0 || second < 0 || first >= document.entities().size() || second >= document.entities().size()
+        || first == second || count < 2 || count > 12)
+        return fail();
+    const auto& a = document.entities()[first];
+    const auto& b = document.entities()[second];
+    if (a.piece < 0 || a.piece != b.piece || a.layer != Layer::Main || b.layer != Layer::Main
+        || hasManualEndpointGrade(document, a) || hasManualEndpointGrade(document, b))
+        return fail();
+    auto draft = document.parametricDraft();
+    const auto left = std::ranges::find(draft.edges, a.draftName, &DraftEdge::name);
+    const auto right = std::ranges::find(draft.edges, b.draftName, &DraftEdge::name);
+    if (left == draft.edges.end() || right == draft.edges.end())
+        return fail();
+    const auto prefix = uniquePrefix(draft, QStringLiteral("slash"));
+    const DraftEdge boundaries[]{*left, *right};
+    const auto coordinate = [](const DraftEdge& edge, const QString& axis, double t) {
+        const auto start = number((1 - t) * (edge.control.isEmpty() ? 1 : 1 - t));
+        const auto end = number(t * (edge.control.isEmpty() ? 1 : t));
+        auto formula = QStringLiteral("%1*%2.%3+%4*%5.%3").arg(start, edge.start, axis, end, edge.end);
+        if (!edge.control.isEmpty())
+            formula += QStringLiteral("+%1*%2.%3").arg(number(2 * t * (1 - t)), edge.control, axis);
+        return formula;
+    };
+    QVector<QString> guides;
+    for (int i = 1; i <= count; ++i) {
+        const auto name = prefix + QString::number(i);
+        const auto from = name + u'A';
+        const auto to = name + u'B';
+        const double t = double(i) / (count + 1);
+        const double u = reverseSecond ? 1 - t : t;
+        draft.points += QVector<DraftPoint>{{from, coordinate(boundaries[0], "x", t), coordinate(boundaries[0], "y", t)},
+            {to, coordinate(boundaries[1], "x", u), coordinate(boundaries[1], "y", u)}};
+        draft.edges.append({name, from, to, {}});
+        guides.append(name);
+    }
+    auto candidate = document;
+    if (!candidate.setParametricDraft(draft, &error))
+        return false;
+    for (qsizetype i = 0; i < candidate.entities().size(); ++i) {
+        auto entity = candidate.entities()[i];
+        if (entity.draftName.startsWith(prefix)) {
+            entity.layer = Layer::Construction;
+            candidate.replace(i, entity);
+        }
+    }
+    if (!candidate.appendDistributedDrape(a.piece, guides, total, QVector<double>(count, 1),
+                                            QVector<ContourOperation>(count, ContourOperation::Spread), &error))
+        return false;
     document = std::move(candidate);
     return true;
 }

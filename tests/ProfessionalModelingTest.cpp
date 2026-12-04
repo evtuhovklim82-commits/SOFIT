@@ -426,6 +426,29 @@ void checkRotationHistory() {
     const auto selection = QVector<qsizetype>{guide, point, curve};
     QString error;
 
+    auto scopedDraft = draft;
+    scopedDraft.measurements += QVector<Measurement>{{"XG1", 10}, {"local__front__X1", 4}, {"local__back__X1", 7}};
+    scopedDraft.parameters += QVector<DraftParameter>{{"local__front__Z1", "XG1+X1"}, {"local__back__Z1", "XG1+X1"}};
+    auto scoped = formulaPanel(scopedDraft, {"guide", "curve"});
+    scoped.production().sizes.append({"L", {{"XG1", 20}, {"local__front__X1", 5}}});
+    const auto front = scoped.evaluateSizeFormula("L", "local__front__Z1");
+    const auto back = scoped.evaluateSizeFormula("L", "local__back__Z1");
+    check(front && back && near(*front, 25) && near(*back, 27) && !scoped.evaluateSizeFormula("L", "X1"),
+          "Isolate matching local parameter names while sharing a graded project parameter");
+    roundTripAndExport(scoped, "L");
+
+    auto spread = pattern;
+    check(addAutomaticDrape(spread, namedEdge(spread, "top"), namedEdge(spread, "bottom"),
+                          3, "width/5", true, error), error);
+    check(spread.modelingHistory().size() == 3
+          && near(analyzePiece(gradedPattern(spread, "L"), 0).bounds.width(), 168),
+          "Generate and replay three graded slashes between opposing edges");
+    roundTripAndExport(spread, "L");
+    auto crossing = pattern;
+    check(!addAutomaticDrape(crossing, namedEdge(crossing, "top"), namedEdge(crossing, "bottom"),
+                           3, "width/5", false, error) && crossing.modelingHistory().isEmpty(),
+          "Reject intersecting automatic guides without applying a partial spread");
+
     check(!pattern.appendRotation({guide, guide}, pivot, 90, &error)
           && !pattern.appendRotation({guide, pivot}, pivot, 90, &error)
           && !pattern.appendRotation({namedEdge(pattern, "top")}, pivot, 90, &error)
@@ -476,11 +499,46 @@ void checkRotationHistory() {
     check(reordered.changeModelingHistory(0, HistoryChange::Delete, &error)
           && reordered.modelingHistory() == pattern.modelingHistory(), "Delete a step and recompute the remaining history");
 
+    auto withStableOutput = pattern;
+    check(withStableOutput.appendRotation({namedEdge(withStableOutput, "Q")},
+              namedEdge(withStableOutput, "P"), 15, &error)
+          && withStableOutput.appendContour(0, ContourOperation::Cut, {guide}, 0, &error), error);
+    const auto outputName = QStringLiteral("@3:seam-A");
+    check(withStableOutput.changeModelingHistory(1, HistoryChange::Duplicate, &error)
+          && namedEdge(withStableOutput, outputName) >= 0
+          && withStableOutput.changeModelingHistory(2, HistoryChange::MoveLater, &error)
+          && namedEdge(withStableOutput, outputName) >= 0
+          && withStableOutput.changeModelingHistory(3, HistoryChange::Delete, &error),
+          "Insert, move and delete an independent step without renaming the cut output: " + error);
+    const auto curvedIndex = namedEdge(withStableOutput, outputName);
+    check(setDraftEdgeRise(withStableOutput, curvedIndex, 4, error, 0.4), error);
+    const auto sized = gradedPattern(withStableOutput, "L", nullptr, GradeEdgeNames::Preserve);
+    check(namedEdge(sized, outputName) >= 0 && sized.entities()[namedEdge(sized, outputName)].shape == Shape::Curve,
+          "Retain the procedural output identity and recalculate the new curve in a different size");
+    const auto oppositeOutput = QStringLiteral("@3:seam-B");
+    withStableOutput.pieces()[0].allowanceMm = 8;
+    withStableOutput.pieces()[1].allowanceMm = 6;
+    const auto baseline = analyzePiece(withStableOutput, 0).allowance.size();
+    SeamLink corners{{outputName}, {oppositeOutput}, false, true, 0, 3, 1};
+    corners.roundPairedEnds = true;
+    check(withStableOutput.addSeamLink(corners, &error), error);
+    for (const auto& size : {QString{}, QStringLiteral("L")}) {
+        const auto projection = gradedPattern(withStableOutput, size);
+        const auto first = analyzePiece(projection, 0);
+        const auto second = analyzePiece(projection, 1);
+        check(!first.allowanceFailed && !second.allowanceFailed && first.allowance.size() > baseline
+              && first.notchAnchors.size() == 1 && second.notchAnchors.size() == 1,
+              "Round the linked curves at both ends while retaining markings and unequal allowances");
+    }
+    corners.firstSpan.insert({}, {0.1, 0.9});
+    check(!withStableOutput.editSeamLink(0, corners, &error) && withStableOutput.seamLinks()[0].firstSpan.isEmpty(),
+          "Reject a paired rounding operation with partial sections");
+    roundTripAndExport(withStableOutput, "L");
+
     check(pattern.appendContour(0, ContourOperation::Cut, {guide}, 0, &error), error);
     const auto intactHistory = pattern.modelingHistory();
-    check(!pattern.changeModelingHistory(0, HistoryChange::Duplicate, &error)
-          && !pattern.changeModelingHistory(0, HistoryChange::MoveLater, &error)
-          && pattern.modelingHistory() == intactHistory, "Keep persistent contour output IDs when an edit is rejected");
+    check(!pattern.changeModelingHistory(1, HistoryChange::Duplicate, &error)
+          && pattern.modelingHistory() == intactHistory, "Reject duplication that would reuse a contour output");
     QTemporaryDir sequenceDirectory;
     const auto sequenceFile = sequenceDirectory.filePath("sequence.sofit");
     check(pattern.save(sequenceFile, &error), error);
@@ -2901,6 +2959,17 @@ void checkDesignerTools() {
 
     const BodiceMeasurements collarMeasurements{920, 740, 420, 210, 68, 75, 22, 116, 38, 60, 40,
         115, 300, 50, 220, 570, 87};
+    BodiceOptions sleeveless{NeckFinish::FoldedNeckBand};
+    sleeveless.sleeveStyle = SleeveStyle::Sleeveless;
+    auto banded = draftBodiceAndSleeve(collarMeasurements, sleeveless, &error);
+    check(banded && banded->pieces().size() == 3, error);
+    banded->production().sizes.append(PatternSize{"L", {{"neck_width", 74}, {"finish_depth", 40}}});
+    const auto band = gradedPattern(*banded, "L", nullptr, GradeEdgeNames::Preserve);
+    check(near(analyzePiece(band, 2).bounds.height(), 80)
+          && band.entities()[namedEdge(band, "finish_collar_guide_fold")].layer == Layer::Construction,
+          "Grade the sleeveless foundation and the double-depth band with its fold guide");
+    roundTripAndExport(*banded, "L");
+
     auto collar = draftBodiceAndSleeve(collarMeasurements, BodiceOptions{NeckFinish::RoundedCollar}, &error);
     check(collar.has_value(), error);
     collar->production().sizes.append(PatternSize{"L", {{"neck_width", 74}, {"back_neck_depth", 24}}});

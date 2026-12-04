@@ -123,25 +123,26 @@ static std::optional<PatternDocument> draftBodiceBlock(const BodiceMeasurements&
     };
     const auto positive = [](double v) { return std::isfinite(v) && v > 0 && v <= 3000; };
     const auto ease = [](double v) { return std::isfinite(v) && v >= 0 && v <= 500; };
+    const bool withSleeve = !skirt && options.sleeveStyle != SleeveStyle::Sleeveless;
     const std::array bodiceLengths{m.bust, m.waist, m.bodiceLength, m.armholeDepth, m.neckWidth,
         m.frontNeckDepth, m.backNeckDepth, m.shoulderRun, m.shoulderDrop, m.dartLength};
     const std::array sleeveLengths{m.upperArm, m.cuff, m.sleeveLength, m.capHeight};
     if (!std::ranges::all_of(bodiceLengths, positive) || !ease(m.bustEase) || !ease(m.waistEase)
-        || (!skirt && (!std::ranges::all_of(sleeveLengths, positive) || !ease(m.upperArmEase))))
+        || (withSleeve && (!std::ranges::all_of(sleeveLengths, positive) || !ease(m.upperArmEase))))
         return fail(QCoreApplication::translate("BodiceDraft", "Enter positive lengths and nonnegative wearing ease within the supported ranges."));
 
-    const bool wide = !skirt && options.sleeveStyle == SleeveStyle::Wide;
-    const bool bell = !skirt && options.sleeveStyle == SleeveStyle::Bell;
-    const bool puff = !skirt && options.sleeveStyle == SleeveStyle::Puff;
-    const bool twoPiece = !skirt && options.sleeveStyle == SleeveStyle::TwoPiece;
+    const bool wide = withSleeve && options.sleeveStyle == SleeveStyle::Wide;
+    const bool bell = withSleeve && options.sleeveStyle == SleeveStyle::Bell;
+    const bool puff = withSleeve && options.sleeveStyle == SleeveStyle::Puff;
+    const bool twoPiece = withSleeve && options.sleeveStyle == SleeveStyle::TwoPiece;
     const auto inRange = [](double value, double min, double max) { return value >= min && value <= max; };
-    const bool shapedHem = !skirt && options.sleeveHemDrop != 0;
+    const bool shapedHem = withSleeve && options.sleeveHemDrop != 0;
     if ((shapedHem && (twoPiece || puff || !inRange(options.sleeveHemDrop, 0, 100)))
         || (options.neckFinish != NeckFinish::None && !inRange(options.finishDepth, 10, 120))
         || (options.neckFinish == NeckFinish::PointedCollar && !inRange(options.collarPointExtension, 5, 100))
         || (twoPiece && (!inRange(options.elbowShape, 5, 60) || !inRange(options.elbowLevel, 25, 75)))
         || (bell && !inRange(options.elbowLevel, 25, 75))
-        || (!skirt && !inRange(options.capEase, 0, 30))
+        || (withSleeve && !inRange(options.capEase, 0, 30))
         || !inRange(options.dartIntakeShare, 10, 90) || !inRange(options.dartPosition, 30, 70)
         || ((wide || puff || bell) && !inRange(options.extraWidth, 10, 500))
         || (puff && (!inRange(options.crownRise, 5, 150) || !inRange(options.gatherPerCapSection, 0, 200)
@@ -155,7 +156,7 @@ static std::optional<PatternDocument> draftBodiceBlock(const BodiceMeasurements&
         || std::max(m.frontNeckDepth, m.backNeckDepth) >= m.armholeDepth
         || m.neckWidth + m.shoulderRun >= chest - 10
         || m.bodiceLength <= m.armholeDepth + m.dartLength
-        || (!skirt && (m.capHeight + 20 >= m.sleeveLength || m.cuff > m.upperArm + m.upperArmEase)))
+        || (withSleeve && (m.capHeight + 20 >= m.sleeveLength || m.cuff > m.upperArm + m.upperArmEase)))
         return fail(QCoreApplication::translate("BodiceDraft", "These measurements are outside this block's drafting range. Check the shoulder, "
                                    "waist suppression, dart length and vertical proportions."));
 
@@ -208,7 +209,7 @@ static std::optional<PatternDocument> draftBodiceBlock(const BodiceMeasurements&
         {"Bodice front half (center fold)", 0, 1, {}, true, 90},
         {"Bodice back half (center fold)", 0, 1, {}, true, 90}
     });
-    if (!skirt) {
+    if (withSleeve) {
         draft.measurements.append({
             {"upper_arm", m.upperArm}, {"upper_arm_ease", m.upperArmEase}, {"cuff", m.cuff},
             {"sleeve_length", m.sleeveLength}, {"cap_height", m.capHeight}, {"sleeve_cap_ease", options.capEase}
@@ -314,7 +315,7 @@ static std::optional<PatternDocument> draftBodiceBlock(const BodiceMeasurements&
             });
             document.pieces().append({"Puff sleeve band (cut in pairs)", 0, 4, {}, true, 0});
         }
-    } else {
+    } else if (skirt) {
         if (!addSkirtDraft(draft, *skirt, m.waist, m.waistEase, QStringLiteral("bodice_length + 40")))
             return fail(QCoreApplication::translate("BodiceDraft", "Check the skirt waist suppression, dart, hip depth and length."));
         document.pieces().append({

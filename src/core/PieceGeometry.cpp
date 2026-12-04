@@ -21,6 +21,7 @@ struct Edge {
     qsizetype entityIndex = -1;
     double width = 0;
     std::optional<bool> bevelAtStart;
+    bool roundAtStart = false;
 };
 
 double length(const QPointF& vector) {
@@ -119,6 +120,7 @@ bool flatten(const Edge& edge, QVector<Edge>& chords, double& perimeter, double 
     auto right = edge;
     right.start = split;
     right.bevelAtStart.reset();
+    right.roundAtStart = false;
     right.control = second;
     return flatten(left, chords, perimeter, lengthBudget / 2, depth + 1)
         && flatten(right, chords, perimeter, lengthBudget / 2, depth + 1);
@@ -224,7 +226,7 @@ QPolygonF offsetVariableRing(const QPolygonF& ring, const QVector<Edge>& chords,
         const bool convexCorner = denominator * orientation > 1e-8 && !nearlyStraight
             && (chords[previous].entityIndex != chords[i].entityIndex
                 || (!chords[previous].curved && !chords[i].curved));
-        if (rounded && convexCorner && !chords[i].bevelAtStart.has_value() &&
+        if ((rounded || chords[i].roundAtStart) && convexCorner && !chords[i].bevelAtStart.has_value() &&
             std::min(previousWidth, nextWidth) > joinTolerance) {
             const QPointF from = orientation * QPointF(before.y(), -before.x());
             const QPointF to = orientation * QPointF(after.y(), -after.x());
@@ -487,6 +489,10 @@ PieceGeometry analyzePiece(const PatternDocument& document, qsizetype piece) {
         const auto nextCorner = reversed ? source.bevelAtEnd : source.bevelAtStart;
         const auto previousCorner = links[current] % 2 ? adjoining.bevelAtEnd : adjoining.bevelAtStart;
         conflictingCorners |= nextCorner && previousCorner && nextCorner != previousCorner;
+        const auto& nextRounded = reversed ? linked.roundedEnds : linked.roundedStarts;
+        const auto& previousRounded = links[current] % 2 ? linked.roundedEnds : linked.roundedStarts;
+        edge.roundAtStart = nextRounded.contains(edge.entityIndex)
+            || previousRounded.contains(edges[links[current] / 2].entityIndex);
         edge.bevelAtStart = nextCorner ? nextCorner : previousCorner;
         current = links[current ^ 1];
         if (current == 0 && i + 1 < edges.size())
@@ -535,6 +541,7 @@ PieceGeometry analyzePiece(const PatternDocument& document, qsizetype piece) {
                         cuttingChords.append(segment);
                         chord.start = boundary;
                         chord.bevelAtStart.reset();
+                        chord.roundAtStart = false;
                     }
                     ++section;
                 }
@@ -570,7 +577,7 @@ PieceGeometry analyzePiece(const PatternDocument& document, qsizetype piece) {
         const auto bevel = document.pieces()[piece].bevelAllowanceCorners;
         const auto rounded = document.pieces()[piece].roundAllowanceCorners;
         const bool hasOverride = std::ranges::any_of(cuttingChords, [](const Edge& edge) {
-            return edge.bevelAtStart.has_value();
+            return edge.bevelAtStart.has_value() || edge.roundAtStart;
         });
         QPolygonF cuttingRing;
         cuttingRing.reserve(cuttingChords.size());

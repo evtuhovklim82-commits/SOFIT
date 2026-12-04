@@ -102,6 +102,9 @@ struct ModelingStep {
     QString spreadFormula;
     QVector<double> outletWeights;
     std::optional<QVector<QString>> followingGuides;
+    int identity = 0;
+    QMap<QString, QPointF> edgeShapes; // Rise in mm, and control fraction along the chord.
+    qsizetype outputIdentity(qsizetype position) const { return identity ? identity : position + 1; }
     bool operator==(const ModelingStep&) const = default;
 };
 
@@ -116,6 +119,7 @@ struct SeamLink {
     QString gradedLengthMeasurement;
     QMap<QString, QPair<double, double>> firstSpan, secondSpan; // Arc-length intervals in sewing direction, by size.
     QMap<QString, QVector<QPair<double, double>>> firstIntervals, secondIntervals;
+    bool roundPairedEnds = false;
     bool operator==(const SeamLink&) const = default;
 };
 
@@ -147,6 +151,7 @@ struct SeamLinkReport {
     QHash<qsizetype, QVector<double>> notches;
     QHash<qsizetype, double> allowances;
     QHash<qsizetype, QVector<QPair<double, double>>> allowanceProfiles;
+    QSet<qsizetype> roundedStarts, roundedEnds;
     QSet<qsizetype> pieces;
 };
 
@@ -214,7 +219,7 @@ public:
     bool appendContour(qsizetype piece, ContourOperation operation,
                        const QVector<qsizetype>& guides, double spreadMm, QString* error = nullptr, const QString& spreadFormula = {},
                        const std::optional<QVector<QString>>& followingGuides = {},
-                       const QVector<double>& outletWeights = {});
+                       const QVector<double>& outletWeights = {}, int identity = 0);
     // Apply consecutive named guides atomically.
     bool appendDrape(qsizetype piece, const QVector<QString>& guides, const QVector<double>& widths,
                      ContourOperation finish = ContourOperation::Spread, QString* error = nullptr);
@@ -228,6 +233,7 @@ public:
     bool hasContourHistory() const { return !hiddenSources_.isEmpty(); }
     bool applyModelingSequence(const PatternDocument& source, QString* error = nullptr);
     bool removeLastModelingStep(QString* error = nullptr);
+    bool reshapeContourOutput(const QString& name, double riseMm, double fraction, QString* error = nullptr);
     bool changeModelingHistory(qsizetype index, HistoryChange change, QString* error = nullptr);
     const QVector<SeamLink>& seamLinks() const { return seamLinks_; }
     bool addSeamLink(SeamLink link, QString* error = nullptr);

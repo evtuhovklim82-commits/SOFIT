@@ -63,9 +63,10 @@ private:
     void splitSelectedEdge();
     void joinSelectedEdges();
     void alignSelectedCurve();
-    void shapeSilhouette(bool repeat = false);
+    void shapeSilhouette(bool repeat = false, const opc::ModelingStep* step = nullptr);
     std::optional<opc::PanelSilhouette> lastSilhouette_;
-    void rotateConstruction(bool repeat = false);
+    void rotateConstruction(bool repeat = false, const opc::ModelingStep* step = nullptr);
+    void repeatModelingStep(qsizetype index);
     void editDraftCurvature();
     void addFastenerStrips();
     void showModelingHistory();
@@ -76,6 +77,7 @@ private:
     void setModelingError(const QString& error);
     void diagnoseGradedPieces(const QVector<QAction*>& productionActions = {});
     void drapePiece();
+    void automaticDrape();
     void modelPiece(opc::ContourOperation operation, const QString& title);
     bool canModelEdge(const opc::Entity& edge);
     void refreshObjects();

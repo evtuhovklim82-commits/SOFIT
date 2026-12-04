@@ -3410,6 +3410,38 @@ Notches require closed pieces with valid cut outlines.</source>
         <source>Preview size</source>
         <translation>Размер предпросмотра</translation>
     </message>
+    <message>
+        <source>Spread Between Edges…</source>
+        <translation>Раздвинуть между кромками…</translation>
+    </message>
+    <message>
+        <source>Select two formula boundary edges on one piece.</source>
+        <translation>Выберите две формульные кромки одной детали.</translation>
+    </message>
+    <message>
+        <source>Reverse the second edge</source>
+        <translation>Развернуть вторую кромку</translation>
+    </message>
+    <message>
+        <source>Slash count</source>
+        <translation>Число разрезов</translation>
+    </message>
+    <message>
+        <source>Total width formula</source>
+        <translation>Формула общего раствора</translation>
+    </message>
+    <message>
+        <source>Select the same number of guides. A step that transports later guides must be rebuilt.</source>
+        <translation>Выберите столько же направляющих. Шаг с переносом следующих направляющих нужно построить заново.</translation>
+    </message>
+    <message>
+        <source>Repeat on Selection…</source>
+        <translation>Повторить на выделении…</translation>
+    </message>
+    <message>
+        <source>Round both ends of linked sections</source>
+        <translation>Скруглить оба конца связанных участков</translation>
+    </message>
 </context>
     <context>
         <name>ModelingHistory</name>
@@ -3608,6 +3640,22 @@ Notches require closed pieces with valid cut outlines.</source>
     <message>
         <source>Enter a total width formula and a positive weight for each slash.</source>
         <translation>Введите формулу общего раствора и положительный вес для каждого разреза.</translation>
+    </message>
+    <message>
+        <source>Invalid contour modeling step.</source>
+        <translation>Недопустимый шаг моделирования контура.</translation>
+    </message>
+    <message>
+        <source>A reshaped procedural edge is missing.</source>
+        <translation>Изменённая процедурная кромка отсутствует.</translation>
+    </message>
+    <message>
+        <source>Invalid procedural edge shape.</source>
+        <translation>Недопустимая форма процедурной кромки.</translation>
+    </message>
+    <message>
+        <source>The procedural edge has no editable producer.</source>
+        <translation>У процедурной кромки нет редактируемой исходной операции.</translation>
     </message>
 </context>
     <context>
@@ -6285,7 +6333,11 @@ Layout geometry, copy counts and handed pairs pass the checks.
             <source>Choose an existing seam link and unique valid settings.</source>
             <translation>Выберите существующую шовную связь и задайте уникальные корректные параметры.</translation>
         </message>
-    </context>
+        <message>
+        <source>Paired corners require complete seam sections.</source>
+        <translation>Для согласования углов требуются полные шовные участки.</translation>
+    </message>
+</context>
     <context>
         <name>SizeCutHistory</name>
         <message>
@@ -6805,6 +6857,14 @@ Open this fitting block?</source>
         <source>Curved sleeve hem drop (0 = straight)</source>
         <translation>Прогиб низа рукава (0 — прямая кромка)</translation>
     </message>
+    <message>
+        <source>Fold-over neckline band</source>
+        <translation>Двойная планка горловины</translation>
+    </message>
+    <message>
+        <source>Sleeveless fitting block</source>
+        <translation>Прилегающая основа без рукавов</translation>
+    </message>
 </context>
     <context>
         <name>Workflow</name>
@@ -6945,5 +7005,9 @@ Open this fitting block?</source>
             <source>Choose two original straight formula edges on different pieces. The strips must fit in every size.</source>
             <translation>Выберите исходные прямые формульные кромки разных деталей. Полосы должны помещаться во всех размерах.</translation>
         </message>
-    </context>
+        <message>
+        <source>Choose two distinct formula edges of the same piece and two to twelve slashes.</source>
+        <translation>Выберите две разные формульные кромки одной детали и от двух до двенадцати разрезов.</translation>
+    </message>
+</context>
 </TS>

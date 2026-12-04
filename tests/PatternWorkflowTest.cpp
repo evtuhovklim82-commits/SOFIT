@@ -2389,7 +2389,15 @@ int main(int argc, char** argv) {
     action(bodiceWindow, "&Save").trigger();
     check(bodice.load(bodicePath) && bodice.modelingHistory().size() == 1
           && opc::analyzePiece(bodice, 0).bounds.width() > initialWidth, "Save the modeled bodice");
-    runDialog<QInputDialog>(action(bodiceWindow, "Repeat Silhouette Shaping…"), [](QInputDialog& chooser) { chooser.accept(); });
+    constructionTree->setCurrentItem(constructionTree->topLevelItem(0)->child(0));
+    auto* repeatHistory = (*construction)->findChild<QPushButton*>("constructionRepeat");
+    check(repeatHistory, "Find repeat action in construction history");
+    QTimer::singleShot(0, [] {
+        auto* chooser = qobject_cast<QInputDialog*>(QApplication::activeModalWidget());
+        check(chooser, "Choose the destination piece for a historical operation");
+        chooser->accept();
+    });
+    repeatHistory->click();
     action(bodiceWindow, "&Save").trigger();
     check(bodice.load(bodicePath) && bodice.modelingHistory().size() == 2
           && bodice.modelingHistory()[0] == bodice.modelingHistory()[1],

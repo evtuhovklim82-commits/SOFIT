@@ -3410,6 +3410,38 @@ Notches require closed pieces with valid cut outlines.</translation>
         <source>Preview size</source>
         <translation>Preview size</translation>
     </message>
+    <message>
+        <source>Spread Between Edges…</source>
+        <translation>Spread Between Edges…</translation>
+    </message>
+    <message>
+        <source>Select two formula boundary edges on one piece.</source>
+        <translation>Select two formula boundary edges on one piece.</translation>
+    </message>
+    <message>
+        <source>Reverse the second edge</source>
+        <translation>Reverse the second edge</translation>
+    </message>
+    <message>
+        <source>Slash count</source>
+        <translation>Slash count</translation>
+    </message>
+    <message>
+        <source>Total width formula</source>
+        <translation>Total width formula</translation>
+    </message>
+    <message>
+        <source>Select the same number of guides. A step that transports later guides must be rebuilt.</source>
+        <translation>Select the same number of guides. A step that transports later guides must be rebuilt.</translation>
+    </message>
+    <message>
+        <source>Repeat on Selection…</source>
+        <translation>Repeat on Selection…</translation>
+    </message>
+    <message>
+        <source>Round both ends of linked sections</source>
+        <translation>Round both ends of linked sections</translation>
+    </message>
 </context>
     <context>
         <name>ModelingHistory</name>
@@ -3608,6 +3640,22 @@ Notches require closed pieces with valid cut outlines.</translation>
     <message>
         <source>Enter a total width formula and a positive weight for each slash.</source>
         <translation>Enter a total width formula and a positive weight for each slash.</translation>
+    </message>
+    <message>
+        <source>Invalid contour modeling step.</source>
+        <translation>Invalid contour modeling step.</translation>
+    </message>
+    <message>
+        <source>A reshaped procedural edge is missing.</source>
+        <translation>A reshaped procedural edge is missing.</translation>
+    </message>
+    <message>
+        <source>Invalid procedural edge shape.</source>
+        <translation>Invalid procedural edge shape.</translation>
+    </message>
+    <message>
+        <source>The procedural edge has no editable producer.</source>
+        <translation>The procedural edge has no editable producer.</translation>
     </message>
 </context>
     <context>
@@ -6285,7 +6333,11 @@ Layout geometry, copy counts and handed pairs pass the checks.
             <source>Choose an existing seam link and unique valid settings.</source>
             <translation>Choose an existing seam link and unique valid settings.</translation>
         </message>
-    </context>
+        <message>
+        <source>Paired corners require complete seam sections.</source>
+        <translation>Paired corners require complete seam sections.</translation>
+    </message>
+</context>
     <context>
         <name>SizeCutHistory</name>
         <message>
@@ -6805,6 +6857,14 @@ Open this fitting block?</translation>
         <source>Curved sleeve hem drop (0 = straight)</source>
         <translation>Curved sleeve hem drop (0 = straight)</translation>
     </message>
+    <message>
+        <source>Fold-over neckline band</source>
+        <translation>Fold-over neckline band</translation>
+    </message>
+    <message>
+        <source>Sleeveless fitting block</source>
+        <translation>Sleeveless fitting block</translation>
+    </message>
 </context>
     <context>
         <name>Workflow</name>
@@ -6945,5 +7005,9 @@ Open this fitting block?</translation>
             <source>Choose two original straight formula edges on different pieces. The strips must fit in every size.</source>
             <translation>Choose two original straight formula edges on different pieces. The strips must fit in every size.</translation>
         </message>
-    </context>
+        <message>
+        <source>Choose two distinct formula edges of the same piece and two to twelve slashes.</source>
+        <translation>Choose two distinct formula edges of the same piece and two to twelve slashes.</translation>
+    </message>
+</context>
 </TS>

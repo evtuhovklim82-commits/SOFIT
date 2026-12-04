@@ -527,7 +527,16 @@ private:
             throw EvaluationError{QCoreApplication::translate("ParametricDraft", "Dependency chain is too deep at '%1'").arg(name)};
 
         active_.insert(name);
-        const std::function<double(const QString&, int)> resolveReference = [this](const QString& reference, int nextDepth) {
+        // A local namespace can also be nested under the prefix of a library instance.
+        const auto marker = name.indexOf(QStringLiteral("local__"));
+        const auto delimiter = marker < 0 ? -1 : name.indexOf(QStringLiteral("__"), marker + 7);
+        const auto scope = delimiter < 0 ? QString{} : name.left(delimiter + 2);
+        const std::function<double(const QString&, int)> resolveReference = [this, &scope](const QString& reference, int nextDepth) {
+            if (!scope.isEmpty() && !reference.contains(QStringLiteral("local__"))) {
+                const auto local = scope + reference;
+                if (values_.contains(local) || formulas_.contains(local))
+                    return resolve(local, nextDepth);
+            }
             return resolve(reference, nextDepth);
         };
         double result;

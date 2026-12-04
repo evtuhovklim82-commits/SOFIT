@@ -118,7 +118,7 @@ std::optional<opc::PatternDocument> createPatternFromTemplate(QWidget* parent) {
     const auto* tolerance = measurement(QCoreApplication::translate("TemplateWizard", "Tolerance per cap section"), 3, 0, 30);
 
     auto* sleeveStyle = new QComboBox;
-    sleeveStyle->addItems({QCoreApplication::translate("TemplateWizard", "Fitted"), QCoreApplication::translate("TemplateWizard", "Wide hem"), QCoreApplication::translate("TemplateWizard", "Puff with gathered cap and hem band"), QCoreApplication::translate("TemplateWizard", "Two-piece with shaped elbow seam"), QCoreApplication::translate("TemplateWizard", "Bell sleeve with curved sides")});
+    sleeveStyle->addItems({QCoreApplication::translate("TemplateWizard", "Fitted"), QCoreApplication::translate("TemplateWizard", "Wide hem"), QCoreApplication::translate("TemplateWizard", "Puff with gathered cap and hem band"), QCoreApplication::translate("TemplateWizard", "Two-piece with shaped elbow seam"), QCoreApplication::translate("TemplateWizard", "Bell sleeve with curved sides"), QCoreApplication::translate("TemplateWizard", "Sleeveless fitting block")});
     form->addRow(QCoreApplication::translate("TemplateWizard", "Sleeve style"), sleeveStyle);
     auto* hemDrop = measurement(QCoreApplication::translate("TemplateWizard", "Curved sleeve hem drop (0 = straight)"), 0, 0, 100);
     auto* extraWidth = measurement(QCoreApplication::translate("TemplateWizard", "Added hem width per sleeve"), 100, 10, 500);
@@ -129,7 +129,7 @@ std::optional<opc::PatternDocument> createPatternFromTemplate(QWidget* parent) {
     auto* elbowLevel = measurement(QCoreApplication::translate("TemplateWizard", "Elbow level from underarm to hem (%)"), 50, 25, 75);
     const int finishStart = form->rowCount();
     auto* neckFinish = new QComboBox;
-    neckFinish->addItems({QCoreApplication::translate("TemplateWizard", "None"), QCoreApplication::translate("TemplateWizard", "Flat collar"), QCoreApplication::translate("TemplateWizard", "Straight stand"), QCoreApplication::translate("TemplateWizard", "Neck facing"), QCoreApplication::translate("TemplateWizard", "Pointed collar"), QCoreApplication::translate("TemplateWizard", "Rounded-front collar")});
+    neckFinish->addItems({QCoreApplication::translate("TemplateWizard", "None"), QCoreApplication::translate("TemplateWizard", "Flat collar"), QCoreApplication::translate("TemplateWizard", "Straight stand"), QCoreApplication::translate("TemplateWizard", "Neck facing"), QCoreApplication::translate("TemplateWizard", "Pointed collar"), QCoreApplication::translate("TemplateWizard", "Rounded-front collar"), QCoreApplication::translate("TemplateWizard", "Fold-over neckline band")});
     form->addRow(QCoreApplication::translate("TemplateWizard", "Neckline finish"), neckFinish);
     auto* finishDepth = measurement(QCoreApplication::translate("TemplateWizard", "Collar, stand or facing depth"), 35, 10, 120);
 
@@ -230,7 +230,7 @@ std::optional<opc::PatternDocument> createPatternFromTemplate(QWidget* parent) {
         form->setRowVisible(flare, index == ALine);
         const auto selectedSleeve = static_cast<opc::SleeveStyle>(sleeveStyle->currentIndex());
         form->setRowVisible(hemDrop, index == Bodice && selectedSleeve != opc::SleeveStyle::TwoPiece
-                            && selectedSleeve != opc::SleeveStyle::Puff);
+                            && selectedSleeve != opc::SleeveStyle::Puff && selectedSleeve != opc::SleeveStyle::Sleeveless);
         form->setRowVisible(extraWidth, index == Bodice
             && (selectedSleeve == opc::SleeveStyle::Wide || selectedSleeve == opc::SleeveStyle::Puff
                 || selectedSleeve == opc::SleeveStyle::Bell));
@@ -308,7 +308,8 @@ std::optional<opc::PatternDocument> createPatternFromTemplate(QWidget* parent) {
                 crownRise->value(), capGather->value(), elbowShape->value(), pointExtension->value(),
                 dartShare->value(), dartPosition->value(), elbowLevel->value(), capEase->value(),
                 index == Bodice && sleeveStyle->currentIndex() != int(opc::SleeveStyle::TwoPiece)
-                    && sleeveStyle->currentIndex() != int(opc::SleeveStyle::Puff) ? hemDrop->value() : 0
+                    && sleeveStyle->currentIndex() != int(opc::SleeveStyle::Puff)
+                    && sleeveStyle->currentIndex() != int(opc::SleeveStyle::Sleeveless) ? hemDrop->value() : 0
             };
             if (index == Dress) {
                 if (auto document = opc::draftDress(bodice, {
@@ -320,6 +321,8 @@ std::optional<opc::PatternDocument> createPatternFromTemplate(QWidget* parent) {
                 continue;
             }
             auto document = opc::draftBodiceAndSleeve(bodice, options, &error);
+            if (document && options.sleeveStyle == opc::SleeveStyle::Sleeveless)
+                return document;
             if (document) {
                 const auto lengths = opc::measureBodiceSeams(*document);
                 if (lengths) {

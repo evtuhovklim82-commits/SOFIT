@@ -790,6 +790,7 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
     auto* spreadAction = modeling->addAction(tr("Slash and Spread…"), this, [this] {
         modelPiece(opc::ContourOperation::Spread, tr("Slash and Spread"));
     });
+    modeling->addAction(tr("Spread Between Edges…"), this, &MainWindow::automaticDrape);
     modeling->addAction(QCoreApplication::translate("MainWindow", "Раздвижка по нескольким направляющим…"), this, &MainWindow::drapePiece);
     modeling->addAction(tr("Close and Transfer Dart…"), this, [this] {
         modelPiece(opc::ContourOperation::TransferDartToOutlet, tr("Close and Transfer Dart"));
@@ -1829,6 +1830,8 @@ void MainWindow::retranslateInterface() {
         modelingSize_->setAccessibleName(tr("Construction preview size"));
         modelingTree_->setHeaderLabels({tr("Construction"), tr("Result")});
         removeModelingStep_->setText(tr("Remove Last Step"));
+        if (auto* button = modelingDock_->findChild<QPushButton*>(QStringLiteral("constructionRepeat")))
+            button->setText(tr("Repeat on Selection…"));
         const QString labels[]{tr("Duplicate Step"), tr("Delete Step"), tr("Move Earlier"), tr("Move Later")};
         for (int i = 0; i < 4; ++i) {
             if (auto* button = modelingDock_->findChild<QPushButton*>(QStringLiteral("constructionChange%1").arg(i)))
@@ -3356,9 +3359,9 @@ void MainWindow::alignSelectedCurve() {
     applyPatternEdit(std::move(*updated), title, true);
 }
 
-void MainWindow::shapeSilhouette(bool repeat) {
+void MainWindow::shapeSilhouette(bool repeat, const opc::ModelingStep* step) {
     const auto title = tr("Shape Silhouette");
-    if (repeat && !lastSilhouette_) {
+    if (repeat && !step && !lastSilhouette_) {
         QMessageBox::information(this, title, tr("Shape a silhouette before repeating it."));
         return;
     }
@@ -3372,7 +3375,8 @@ void MainWindow::shapeSilhouette(bool repeat) {
     }
     opc::PanelSilhouette settings;
     if (repeat) {
-        settings = *lastSilhouette_;
+        settings = step ? opc::PanelSilhouette{step->axisFraction, step->topScale, step->bottomScale, step->lengthScale}
+                        : *lastSilhouette_;
     } else {
         QDialog dialog(this);
         dialog.setWindowTitle(title);
@@ -3491,6 +3495,17 @@ void MainWindow::showModelingHistory() {
         addChange(tr("Delete Step"), opc::HistoryChange::Delete);
         addChange(tr("Move Earlier"), opc::HistoryChange::MoveEarlier);
         addChange(tr("Move Later"), opc::HistoryChange::MoveLater);
+        auto* repeat = new QPushButton(tr("Repeat on Selection…"), panel);
+        repeat->setObjectName(QStringLiteral("constructionRepeat"));
+        layout->addWidget(repeat);
+        connect(repeat, &QPushButton::clicked, this, [this] {
+            const auto* item = modelingTree_->currentItem();
+            const auto step = item ? item->data(0, Qt::UserRole + 4) : QVariant{};
+            if (step.isValid())
+                repeatModelingStep(step.toLongLong());
+            else
+                QMessageBox::information(this, tr("Construction Tree"), tr("Select an operation in the tree."));
+        });
         modelingDock_->setWidget(panel);
         if (!restoreDockWidget(modelingDock_))
             addDockWidget(Qt::RightDockWidgetArea, modelingDock_);
@@ -3560,6 +3575,10 @@ void MainWindow::editSeamLink(qsizetype index) {
     form.addRow(tr("Tolerance (±)"), &tolerance);
     form.addRow(tr("Notch pairs"), &count);
     form.addRow(&share, &width);
+    QCheckBox roundEnds(tr("Round both ends of linked sections"));
+    roundEnds.setChecked(original.roundPairedEnds);
+    form.addRow(&roundEnds);
+
     QLineEdit firstIntervals, secondIntervals;
     const auto describeIntervals = [](QLineEdit& input, const auto& intervals, const auto& span) {
         QStringList values;
@@ -3587,6 +3606,7 @@ void MainWindow::editSeamLink(qsizetype index) {
     });
     connect(&buttons, &QDialogButtonBox::accepted, &dialog, [&] {
         auto revised = original;
+        revised.roundPairedEnds = roundEnds.isChecked();
         revised.targetEaseMm = target.value();
         revised.toleranceMm = tolerance.value();
         revised.notchPairs = count.value();
@@ -3740,7 +3760,7 @@ void MainWindow::addFastenerStrips() {
         QMessageBox::warning(this, title, error);
 }
 
-void MainWindow::rotateConstruction(bool repeat) {
+void MainWindow::rotateConstruction(bool repeat, const opc::ModelingStep* step) {
     const auto title = tr("Rotate Construction");
     const auto selection = selectedObjects();
     const auto& entities = doc_.entities();
@@ -3782,12 +3802,13 @@ void MainWindow::rotateConstruction(bool repeat) {
         const auto& history = doc_.modelingHistory();
         const auto last = std::find_if(history.crbegin(), history.crend(),
             [](const auto& step) { return !step.rotationPivot.isEmpty(); });
-        if (last == history.crend()) {
+        const auto* previous = step ? step : last != history.crend() ? &*last : nullptr;
+        if (!previous) {
             QMessageBox::information(this, title, tr("The project has no previous construction rotation."));
             return;
         }
-        angle.setValue(last->rotationDegrees);
-        const int known = pivots.findText(last->rotationPivot);
+        angle.setValue(previous->rotationDegrees);
+        const int known = pivots.findText(previous->rotationPivot);
         if (known >= 0)
             pivots.setCurrentIndex(known);
     }
@@ -3829,6 +3850,36 @@ void MainWindow::rotateConstruction(bool repeat) {
     view_->previewDraftDrag({});
     if (result == QDialog::Accepted)
         showModelingHistory();
+}
+
+void MainWindow::repeatModelingStep(qsizetype index) {
+    if (index < 0 || index >= doc_.modelingHistory().size())
+        return;
+    const auto step = doc_.modelingHistory()[index];
+    if (!step.rotationPivot.isEmpty()) {
+        rotateConstruction(true, &step);
+        return;
+    }
+    if (!step.contour) {
+        shapeSilhouette(true, &step);
+        return;
+    }
+    const auto title = tr("Repeat on Selection…");
+    const auto guides = selectedObjects();
+    if (guides.size() != step.guides.size() || (step.followingGuides && !step.followingGuides->isEmpty())) {
+        QMessageBox::information(this, title, tr("Select the same number of guides. A step that transports later guides must be rebuilt."));
+        return;
+    }
+    const auto piece = choosePiece(title);
+    if (piece < 0)
+        return;
+    auto candidate = doc_;
+    QString error;
+    if (candidate.appendContour(piece, *step.contour, guides, step.spreadMm, &error,
+                                step.spreadFormula, {}, step.outletWeights))
+        applyPatternEdit(std::move(candidate), title, true);
+    else
+        QMessageBox::warning(this, title, error);
 }
 
 void MainWindow::editModelingStep(qsizetype index) {
@@ -4039,6 +4090,7 @@ void MainWindow::refreshModelingHistory() {
     for (qsizetype i = 0; i < history.size(); ++i) {
         const auto& step = history[i];
         auto* item = new QTreeWidgetItem(root, {tr("%1. %2").arg(i + 1).arg(modelingStepName(step))});
+        item->setData(0, Qt::UserRole + 4, QVariant::fromValue(i));
         if (!step.contour || opc::usesSpreadWidth(*step.contour)
             || *step.contour == opc::ContourOperation::SplitDart) {
             item->setData(0, Qt::UserRole + 1, QVariant::fromValue(i));
@@ -4068,7 +4120,7 @@ void MainWindow::refreshModelingHistory() {
                 new QTreeWidgetItem(guides, {name});
         }
         if (step.secondPiece >= 0) {
-            const auto prefix = QStringLiteral("@%1:seam-").arg(i + 1);
+            const auto prefix = QStringLiteral("@%1:seam-").arg(step.outputIdentity(i));
             const auto& entities = doc_.entities();
             const auto a = std::ranges::find(entities, prefix + u'A', &opc::Entity::draftName);
             const auto b = std::ranges::find(entities, prefix + u'B', &opc::Entity::draftName);
@@ -4110,6 +4162,41 @@ void MainWindow::refreshModelingHistory() {
     root->setExpanded(true);
     modelingTree_->resizeColumnToContents(0);
     removeModelingStep_->setEnabled(!history.isEmpty());
+}
+
+void MainWindow::automaticDrape() {
+    const auto title = tr("Spread Between Edges…");
+    const auto selected = selectedObjects();
+    if (selected.size() != 2) {
+        QMessageBox::information(this, title, tr("Select two formula boundary edges on one piece."));
+        return;
+    }
+    QDialog dialog(this);
+    dialog.setWindowTitle(title);
+    QFormLayout form(&dialog);
+    QSpinBox count;
+    count.setRange(2, 12);
+    QLineEdit total(QStringLiteral("40"));
+    QCheckBox reverse(tr("Reverse the second edge"));
+    reverse.setChecked(true);
+    form.addRow(tr("Slash count"), &count);
+    form.addRow(tr("Total width formula"), &total);
+    form.addRow(&reverse);
+    QDialogButtonBox buttons(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    form.addRow(&buttons);
+    connect(&buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    connect(&buttons, &QDialogButtonBox::accepted, &dialog, [&] {
+        auto candidate = doc_;
+        QString error;
+        if (!opc::addAutomaticDrape(candidate, selected[0], selected[1],
+                                    count.value(), total.text(), reverse.isChecked(), error)) {
+            QMessageBox::warning(&dialog, title, error);
+            return;
+        }
+        applyPatternEdit(std::move(candidate), title, true);
+        dialog.accept();
+    });
+    execFittedDialog(dialog);
 }
 
 void MainWindow::drapePiece() {

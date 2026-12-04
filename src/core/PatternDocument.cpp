@@ -32,6 +32,7 @@ constexpr int allowanceProfilesEnvelopeVersion = 24;
 constexpr int projectVersion = 25;
 constexpr int productMediaEnvelopeVersion = 26;
 constexpr int roundCornersEnvelopeVersion = 27;
+constexpr int stableHistoryEnvelopeVersion = 28;
 constexpr qint64 maxProjectBytes = 64 * 1024 * 1024;
 
 bool validNotches(const QVector<double>& notches) {
@@ -195,6 +196,8 @@ QJsonArray PatternDocument::saveSeamLinks(const QVector<SeamLink>& seamLinks) {
         };
         if (link.allowanceMm)
             record.insert("allowance", *link.allowanceMm);
+        if (link.roundPairedEnds)
+            record.insert("roundPairedEnds", true);
         if (!link.gradedLengthMeasurement.isEmpty())
             record.insert("gradedLengthMeasurement", link.gradedLengthMeasurement);
         const auto saveSpans = [&](const QString& key, const auto& spans) {
@@ -257,6 +260,14 @@ QJsonArray PatternDocument::saveModelingHistory(const QVector<ModelingStep>& his
             if (step.followingGuides)
                 record.insert("followingGuides", names(*step.followingGuides));
             record.insert("secondPiece", step.secondPiece);
+            if (!step.edgeShapes.isEmpty()) {
+                QJsonObject shapes;
+                for (auto shape = step.edgeShapes.cbegin(); shape != step.edgeShapes.cend(); ++shape)
+                    shapes.insert(shape.key(), QJsonArray{shape->x(), shape->y()});
+                record.insert("edgeShapes", shapes);
+            }
+            if (step.identity)
+                record.insert("identity", step.identity);
         } else {
             record.insert("operation", step.lengthScale == 1 ? "silhouette" : "silhouette-length");
             if (step.lengthScale != 1)
@@ -538,7 +549,12 @@ bool PatternDocument::save(const QString& path, QString* error) const {
     const bool hasIntervals = std::ranges::any_of(seamLinks_, [](const auto& link) {
         return !link.firstIntervals.isEmpty() || !link.secondIntervals.isEmpty();
     });
-    const int envelopeVersion = std::ranges::any_of(pieces_, &Piece::roundAllowanceCorners) ? roundCornersEnvelopeVersion
+    const auto scoped = [](const auto& entry) { return entry.name.contains(QStringLiteral("local__")); };
+    const bool usesLocalScopes = std::ranges::any_of(draft_.measurements, scoped)
+        || std::ranges::any_of(draft_.parameters, scoped) || std::ranges::any_of(draft_.points, scoped);
+    const int envelopeVersion = usesLocalScopes || std::ranges::any_of(seamLinks_, &SeamLink::roundPairedEnds) || std::ranges::any_of(history_, [](const auto& step) { return step.identity != 0 || !step.edgeShapes.isEmpty(); })
+        ? stableHistoryEnvelopeVersion
+        : std::ranges::any_of(pieces_, &Piece::roundAllowanceCorners) ? roundCornersEnvelopeVersion
         : info.usesProductMediaOptions() ? productMediaEnvelopeVersion
         : hasIntervals ? projectVersion
         : hasAllowanceProfiles ? allowanceProfilesEnvelopeVersion
@@ -601,12 +617,12 @@ bool PatternDocument::load(const QString& path, QString* error) {
     if (!json.isObject())
         return fail(QCoreApplication::translate("PatternDocument", "Project JSON must contain an object"));
     const auto root = json.object();
-    if (root.value("format") == QStringLiteral("SOFIT") && root.value("version").toDouble() > roundCornersEnvelopeVersion)
+    if (root.value("format") == QStringLiteral("SOFIT") && root.value("version").toDouble() > stableHistoryEnvelopeVersion)
         return fail(QCoreApplication::translate("PatternDocument", "This project requires a newer version of SOFIT"));
     const auto directory = projectDirectory(path);
     const auto envelopeVersion = root.value("version").toDouble();
     if (root.value("format") != QStringLiteral("SOFIT")
-        || (envelopeVersion != roundCornersEnvelopeVersion && envelopeVersion != productMediaEnvelopeVersion && envelopeVersion != projectVersion && envelopeVersion != allowanceProfilesEnvelopeVersion
+        || (envelopeVersion != stableHistoryEnvelopeVersion && envelopeVersion != roundCornersEnvelopeVersion && envelopeVersion != productMediaEnvelopeVersion && envelopeVersion != projectVersion && envelopeVersion != allowanceProfilesEnvelopeVersion
             && envelopeVersion != gradedMarksEnvelopeVersion
             && envelopeVersion != sizeCutEnvelopeVersion
             && envelopeVersion != libraryEnvelopeVersion && envelopeVersion != bevelEnvelopeVersion
@@ -914,6 +930,7 @@ bool PatternDocument::loadPayload(const QJsonObject& root, bool native, const QD
         const auto steps = root.value("modelingHistory").toArray();
         if (steps.isEmpty())
             return fail(QCoreApplication::translate("PatternDocument", "Missing modeling history"));
+        QSet<qsizetype> identities;
         for (const auto& value : steps) {
             const auto entry = value.toObject();
             const auto operation = entry.value("operation").toString();
@@ -977,6 +994,28 @@ bool PatternDocument::loadPayload(const QJsonObject& root, bool native, const QD
                 step.spreadMm = widthValue.isDouble() ? width : 0;
                 step.spreadFormula = formula;
                 step.secondPiece = static_cast<qsizetype>(panel);
+                if (entry.contains("identity")) {
+                    step.identity = entry.value("identity").toInt();
+                    if (step.identity <= 0)
+                        return fail(QCoreApplication::translate("PatternDocument", "Invalid contour modeling step"));
+                }
+                const auto identity = step.outputIdentity(loaded.history_.size());
+                if (identities.contains(identity))
+                    return fail(QCoreApplication::translate("PatternDocument", "Invalid contour modeling step"));
+                identities.insert(identity);
+                if (entry.contains("edgeShapes")) {
+                    if (!entry.value("edgeShapes").isObject())
+                        return fail(QCoreApplication::translate("PatternDocument", "Invalid contour modeling step"));
+                    const auto shapes = entry.value("edgeShapes").toObject();
+                    for (auto shape = shapes.begin(); shape != shapes.end(); ++shape) {
+                        const auto coordinates = shape.value().toArray();
+                        if (coordinates.size() != 2 || !coordinates[0].isDouble() || !coordinates[1].isDouble())
+                            return fail(QCoreApplication::translate("PatternDocument", "Invalid contour modeling step"));
+                        step.edgeShapes.insert(shape.key(), {coordinates[0].toDouble(), coordinates[1].toDouble()});
+                    }
+                }
+
+
             }
             if (topologyFormat) {
                 step.rotationPivot = canonicalContourName(step.rotationPivot);
@@ -1084,6 +1123,11 @@ bool PatternDocument::loadPayload(const QJsonObject& root, bool native, const QD
                 if (!record.value("allowance").isDouble())
                     return fail(QCoreApplication::translate("PatternDocument", "Invalid shared seam allowance"));
                 link.allowanceMm = record.value("allowance").toDouble();
+            }
+            if (record.contains("roundPairedEnds")) {
+                if (!record.value("roundPairedEnds").isBool())
+                    return fail(QCoreApplication::translate("PatternDocument", "Invalid allowance corner setting"));
+                link.roundPairedEnds = record.value("roundPairedEnds").toBool();
             }
             if (record.contains("gradedLengthMeasurement")) {
                 if (!record.value("gradedLengthMeasurement").isString())
