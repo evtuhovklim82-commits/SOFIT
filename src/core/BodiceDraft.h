@@ -30,6 +30,7 @@ struct BodiceOptions {
     double capEase = 4;
     double sleeveHemDrop = 0;
     bool dartless = false;
+    bool waistcoat = false;
 };
 
 struct LinkedSleeveMeasurements {

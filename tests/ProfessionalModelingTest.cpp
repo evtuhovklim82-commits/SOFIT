@@ -3062,6 +3062,18 @@ void checkDesignerTools() {
     }
     roundTripAndExport(*straightShirt, "L");
 
+    BodiceOptions vest{NeckFinish::Facing};
+    vest.waistcoat = true;
+    auto waistcoat = draftBodiceAndSleeve(collarMeasurements, vest, &error);
+    check(waistcoat && waistcoat->pieces().size() == 4 && waistcoat->pieces()[0].cutCount == 2, error);
+    waistcoat->production().sizes.append(PatternSize{"L", {{"front_neck_depth", 95}, {"neck_width", 74}}});
+    const auto fittedVest = gradedPattern(*waistcoat, "L", nullptr, GradeEdgeNames::Preserve);
+    const auto frontNeck = seamLength(fittedVest.entities()[namedEdge(fittedVest, "front_neck")]);
+    const auto facingNeck = seamLength(fittedVest.entities()[namedEdge(fittedVest, "finish_front_neck")]);
+    check(frontNeck && facingNeck && near(*frontNeck, *facingNeck) && fittedVest.pieces()[2].cutCount == 2,
+          "Grade the V-neck front and paired facing with the same sewing length");
+    roundTripAndExport(*waistcoat, "L");
+
     BodiceOptions sleeveless{NeckFinish::FoldedNeckBand};
     sleeveless.sleeveStyle = SleeveStyle::Sleeveless;
     auto banded = draftBodiceAndSleeve(collarMeasurements, sleeveless, &error);

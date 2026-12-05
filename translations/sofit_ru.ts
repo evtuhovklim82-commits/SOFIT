@@ -3443,8 +3443,8 @@ Notches require closed pieces with valid cut outlines.</source>
         <translation>Повторить на выделении…</translation>
     </message>
     <message>
-        <source>Round both ends of linked sections</source>
-        <translation>Скруглить оба конца связанных участков</translation>
+        <source>Round linked corners</source>
+        <translation>Скруглить связанные углы</translation>
     </message>
     <message>
         <source>Correct crossed guide orientation</source>
@@ -6936,6 +6936,10 @@ Open this fitting block?</source>
     <message>
         <source>Develop without waist darts</source>
         <translation>Построить без талиевых вытачек</translation>
+    </message>
+    <message>
+        <source>V-neck waistcoat with facings</source>
+        <translation>Жилет с V-образным вырезом и обтачками</translation>
     </message>
 </context>
     <context>

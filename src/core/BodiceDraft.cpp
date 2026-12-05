@@ -123,7 +123,8 @@ static std::optional<PatternDocument> draftBodiceBlock(const BodiceMeasurements&
     };
     const auto positive = [](double v) { return std::isfinite(v) && v > 0 && v <= 3000; };
     const auto ease = [](double v) { return std::isfinite(v) && v >= 0 && v <= 500; };
-    const bool withSleeve = !skirt && options.sleeveStyle != SleeveStyle::Sleeveless;
+    const bool waistcoat = !skirt && options.waistcoat;
+    const bool withSleeve = !skirt && !waistcoat && options.sleeveStyle != SleeveStyle::Sleeveless;
     const std::array bodiceLengths{m.bust, m.waist, m.bodiceLength, m.armholeDepth, m.neckWidth,
         m.frontNeckDepth, m.backNeckDepth, m.shoulderRun, m.shoulderDrop, m.dartLength};
     const std::array sleeveLengths{m.upperArm, m.cuff, m.sleeveLength, m.capHeight};
@@ -137,7 +138,8 @@ static std::optional<PatternDocument> draftBodiceBlock(const BodiceMeasurements&
     const bool twoPiece = withSleeve && options.sleeveStyle == SleeveStyle::TwoPiece;
     const auto inRange = [](double value, double min, double max) { return value >= min && value <= max; };
     const bool shapedHem = withSleeve && options.sleeveHemDrop != 0;
-    if ((shapedHem && (twoPiece || puff || !inRange(options.sleeveHemDrop, 0, 100)))
+    if ((waistcoat && options.neckFinish != NeckFinish::None && options.neckFinish != NeckFinish::Facing)
+        || (shapedHem && (twoPiece || puff || !inRange(options.sleeveHemDrop, 0, 100)))
         || (options.neckFinish != NeckFinish::None && !inRange(options.finishDepth, 10, 120))
         || (options.neckFinish == NeckFinish::PointedCollar && !inRange(options.collarPointExtension, 5, 100))
         || (twoPiece && (!inRange(options.elbowShape, 5, 60) || !inRange(options.elbowLevel, 25, 75)))
@@ -204,7 +206,7 @@ static std::optional<PatternDocument> draftBodiceBlock(const BodiceMeasurements&
             point("DartTip", "dart_center", "bodice_length - dart_length");
         }
         draft.edges.append({
-            {prefix + "neck", p + "Neck", p + "ShoulderStart", p + "NeckControl"},
+            {prefix + "neck", p + "Neck", p + "ShoulderStart", waistcoat && front ? QString{} : p + "NeckControl"},
             {prefix + "shoulder", p + "ShoulderStart", p + "ShoulderEnd", {}},
             {prefix + "armhole", p + "ShoulderEnd", p + "Underarm", p + "ArmControl"},
             {prefix + "side", p + "Underarm", p + "SideWaist", {}},
@@ -217,7 +219,7 @@ static std::optional<PatternDocument> draftBodiceBlock(const BodiceMeasurements&
     }
     PatternDocument document;
     document.pieces().append({
-        {"Bodice front half (center fold)", 0, 1, {}, true, 90},
+        {waistcoat ? "V-neck waistcoat front (mirror pair)" : "Bodice front half (center fold)", 0, waistcoat ? 2 : 1, {}, true, 90},
         {"Bodice back half (center fold)", 0, 1, {}, true, 90}
     });
     if (withSleeve) {

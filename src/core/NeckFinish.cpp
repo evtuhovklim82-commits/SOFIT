@@ -11,7 +11,7 @@
 namespace opc {
 namespace {
 
-void addFacing(ParametricDraft& draft, PatternDocument& document, bool front) {
+void addFacing(ParametricDraft& draft, PatternDocument& document, bool front, bool straightFront) {
     const QString side = front ? "front" : "back";
     const QString prefix = front ? "NF" : "NB";
     const QString x = front ? "0" : "neck_width + finish_depth + 40";
@@ -30,12 +30,13 @@ void addFacing(ParametricDraft& draft, PatternDocument& document, bool front) {
         draft.edges.append({"finish_" + side + "_" + name, prefix + a, prefix + b,
                             control.isEmpty() ? control : prefix + control});
     };
-    edge("neck", "Center", "Shoulder", "Control");
+    edge("neck", "Center", "Shoulder", straightFront ? QString{} : QStringLiteral("Control"));
     edge("shoulder", "Shoulder", "OuterShoulder");
-    edge("outer", "OuterShoulder", "OuterCenter", "OuterControl");
+    edge("outer", "OuterShoulder", "OuterCenter", straightFront ? QString{} : QStringLiteral("OuterControl"));
     edge("fold", "OuterCenter", "Center");
-    document.pieces().append({front ? "Front neck facing (center fold)" : "Back neck facing (center fold)",
-                              0, 1, {}, true, 90});
+    const auto* name = straightFront ? "V-neck waistcoat facing (mirror pair)"
+        : front ? "Front neck facing (center fold)" : "Back neck facing (center fold)";
+    document.pieces().append({name, 0, straightFront ? 2 : 1, {}, true, 90});
 }
 
 } // namespace
@@ -47,8 +48,8 @@ void addNeckFinish(ParametricDraft& draft, PatternDocument& document, const Bodi
     // Place above all garment panels, including a raised puff crown.
     draft.parameters.append(DraftParameter{"finish_y", "-front_neck_depth - back_neck_depth - finish_depth - 400"});
     if (options.neckFinish == NeckFinish::Facing) {
-        addFacing(draft, document, true);
-        addFacing(draft, document, false);
+        addFacing(draft, document, true, options.waistcoat);
+        addFacing(draft, document, false, false);
         return;
     }
 

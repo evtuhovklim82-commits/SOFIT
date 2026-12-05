@@ -128,6 +128,8 @@ std::optional<opc::PatternDocument> createPatternFromTemplate(QWidget* parent) {
     auto* elbowShape = measurement(QCoreApplication::translate("TemplateWizard", "Elbow seam shaping"), 25, 5, 60);
     auto* elbowLevel = measurement(QCoreApplication::translate("TemplateWizard", "Elbow level from underarm to hem (%)"), 50, 25, 75);
     const int finishStart = form->rowCount();
+    auto* waistcoat = new QCheckBox(QCoreApplication::translate("TemplateWizard", "V-neck waistcoat with facings"));
+    form->addRow(waistcoat);
     auto* dartless = new QCheckBox(QCoreApplication::translate("TemplateWizard", "Develop without waist darts"));
     form->addRow(dartless);
     auto* neckFinish = new QComboBox;
@@ -240,15 +242,19 @@ std::optional<opc::PatternDocument> createPatternFromTemplate(QWidget* parent) {
         form->setRowVisible(elbowLevel, index == Bodice && (selectedSleeve == opc::SleeveStyle::TwoPiece
             || selectedSleeve == opc::SleeveStyle::Bell));
         form->setRowVisible(dartless, index == Bodice);
+        form->setRowVisible(waistcoat, index == Bodice);
+        neckFinish->setEnabled(index != Bodice || !waistcoat->isChecked());
+        sleeveStyle->setEnabled(!waistcoat->isChecked());
         form->setRowVisible(pointExtension, (index == Bodice || index == Dress)
             && neckFinish->currentIndex() == int(opc::NeckFinish::PointedCollar));
         form->setRowVisible(crownRise, index == Bodice && sleeveStyle->currentIndex() == 2);
         form->setRowVisible(capGather, index == Bodice && sleeveStyle->currentIndex() == 2);
-        form->setRowVisible(finishDepth, (index == Bodice || index == Dress) && neckFinish->currentIndex() > 0);
+        form->setRowVisible(finishDepth, (index == Bodice || index == Dress) && (neckFinish->currentIndex() > 0 || (index == Bodice && waistcoat->isChecked())));
         if (index < Bodice)
             ease->setValue(index == ALine ? 80 : 350);
     };
     QObject::connect(style, &QComboBox::currentIndexChanged, &wizard, showFields);
+    QObject::connect(waistcoat, &QCheckBox::toggled, &wizard, [=] { showFields(style->currentIndex()); });
     QObject::connect(sleeveStyle, &QComboBox::currentIndexChanged, &wizard, [=] { showFields(style->currentIndex()); });
     QObject::connect(neckFinish, &QComboBox::currentIndexChanged, &wizard, [=] { showFields(style->currentIndex()); });
     showFields(0);
@@ -306,14 +312,15 @@ std::optional<opc::PatternDocument> createPatternFromTemplate(QWidget* parent) {
                 capHeight->value()
             };
             const opc::BodiceOptions options{
-                static_cast<opc::NeckFinish>(neckFinish->currentIndex()), finishDepth->value(),
+                index == Bodice && waistcoat->isChecked() ? opc::NeckFinish::Facing
+                    : static_cast<opc::NeckFinish>(neckFinish->currentIndex()), finishDepth->value(),
                 static_cast<opc::SleeveStyle>(sleeveStyle->currentIndex()), extraWidth->value(),
                 crownRise->value(), capGather->value(), elbowShape->value(), pointExtension->value(),
                 dartShare->value(), dartPosition->value(), elbowLevel->value(), capEase->value(),
                 index == Bodice && sleeveStyle->currentIndex() != int(opc::SleeveStyle::TwoPiece)
                     && sleeveStyle->currentIndex() != int(opc::SleeveStyle::Puff)
                     && sleeveStyle->currentIndex() != int(opc::SleeveStyle::Sleeveless) ? hemDrop->value() : 0,
-                index == Bodice && dartless->isChecked()
+                index == Bodice && dartless->isChecked(), index == Bodice && waistcoat->isChecked()
             };
             if (index == Dress) {
                 if (auto document = opc::draftDress(bodice, {
@@ -325,7 +332,7 @@ std::optional<opc::PatternDocument> createPatternFromTemplate(QWidget* parent) {
                 continue;
             }
             auto document = opc::draftBodiceAndSleeve(bodice, options, &error);
-            if (document && options.sleeveStyle == opc::SleeveStyle::Sleeveless)
+            if (document && (options.waistcoat || options.sleeveStyle == opc::SleeveStyle::Sleeveless))
                 return document;
             if (document) {
                 const auto lengths = opc::measureBodiceSeams(*document);

@@ -3614,7 +3614,7 @@ void MainWindow::editSeamLink(qsizetype index) {
     form.addRow(tr("Tolerance (±)"), &tolerance);
     form.addRow(tr("Notch pairs"), &count);
     form.addRow(&share, &width);
-    QCheckBox roundEnds(tr("Round both ends of linked sections"));
+    QCheckBox roundEnds(tr("Round linked corners"));
     roundEnds.setChecked(original.roundPairedEnds);
     form.addRow(&roundEnds);
     QComboBox cornerEnd;
