@@ -760,6 +760,8 @@ bool PatternDocument::replayModeling(QVector<Entity>& entities, const Production
             }
         }
         auto topology = boundaryTopology(working, guideIndices);
+        if (*step.contour == ContourOperation::SpreadAtCrossing && !topology.isEmpty())
+            topology += result.edit->panelKeys;
         if (capture && i == history_.size() - 1) {
             capture->topology = topology;
         } else if (topology.isEmpty() || topology != step.topology) {

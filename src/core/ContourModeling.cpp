@@ -310,29 +310,87 @@ ContourEditResult modelContour(const PatternDocument& document, qsizetype piece,
         const double determinant = u.x() * v.y() - u.y() * v.x();
         if (std::abs(determinant) < 1e-3)
             return failure(invalid);
-        const auto map = [&](QPointF point) {
+        const bool asymmetric = !outletWeights.isEmpty();
+        if (asymmetric && (outletWeights.size() != 4 ||
+            !std::ranges::all_of(outletWeights, [](double value) { return std::isfinite(value) && value >= 0 && value <= 10; })))
+            return failure(invalid);
+        const auto basis = [&](QPointF point) {
             const auto delta = point - crossing;
-            const auto x = (delta.x() * v.y() - delta.y() * v.x()) / determinant;
-            const auto y = (u.x() * delta.y() - u.y() * delta.x()) / determinant;
-            return point + x * (spreadMm / first.length()) * u + y * (spreadMm / second.length()) * v;
+            return QPointF((delta.x() * v.y() - delta.y() * v.x()) / determinant,
+                           (u.x() * delta.y() - u.y() * delta.x()) / determinant);
+        };
+        const auto map = [&](QPointF point) {
+            const auto local = basis(point);
+            const auto xWeight = asymmetric ? outletWeights[local.x() < 0 ? 0 : 1] : 1.;
+            const auto yWeight = asymmetric ? outletWeights[local.y() < 0 ? 2 : 3] : 1.;
+            return point + local.x() * xWeight * (spreadMm / first.length()) * u
+                + local.y() * yWeight * (spreadMm / second.length()) * v;
         };
         auto result = document;
+        QVector<Entity> fragments;
+        QStringList splitKeys;
         for (qsizetype i = 0; i < source.size(); ++i) {
             auto entity = source[i];
             if (entity.piece != piece && !guides.contains(i))
                 continue;
             if (entity.shape != Shape::Curve && entity.shape != Shape::Line && entity.shape != Shape::Point)
                 return failure(invalid);
+            if (asymmetric) {
+                const auto from = basis(entity.a), to = basis(entity.b);
+                QVector<double> splits;
+                const auto axis = [&](double start, double end, double control) {
+                    if (entity.shape == Shape::Curve)
+                        return std::min({start, end, control}) >= -1e-8 || std::max({start, end, control}) <= 1e-8;
+                    if (entity.shape == Shape::Line && std::min(start, end) < -1e-8 && std::max(start, end) > 1e-8)
+                        splits.append(start / (start - end));
+                    return true;
+                };
+                const auto control = basis(entity.control);
+                if (!axis(from.x(), to.x(), control.x()) || !axis(from.y(), to.y(), control.y()))
+                    return failure(QT_TRANSLATE_NOOP("ContourModeling", "Split curves at the guide axes before asymmetric spreading."));
+                std::ranges::sort(splits);
+                if (splits.size() == 2 && std::abs(splits[0] - splits[1]) < 1e-8)
+                    splits.removeLast();
+                // A marked edge cannot be subdivided without remapping its arc-length references.
+                if (!splits.isEmpty() && (!entity.seamNotches.isEmpty() || !entity.seamSymbols.isEmpty()
+                    || !entity.gradedMarks.isEmpty() || !entity.allowanceProfiles.isEmpty()))
+                    return failure(QT_TRANSLATE_NOOP("ContourModeling", "A marked edge crosses a guide axis."));
+                if (!splits.isEmpty()) {
+                    splitKeys.append(QStringLiteral("sector:%1:%2:%3").arg(i).arg(splits.size())
+                        .arg((from.x() < -1e-8 ? 1 : 0) + (from.y() < -1e-8 ? 2 : 0)));
+                    auto segment = entity;
+                    const auto chord = entity.b - entity.a;
+                    for (const auto fraction : splits) {
+                        segment.b = entity.a + fraction * chord;
+                        auto mapped = segment;
+                        mapped.a = map(segment.a);
+                        mapped.b = map(segment.b);
+                        mapped.bevelAtEnd.reset();
+                        if (segment.a == entity.a)
+                            result.replace(i, mapped);
+                        else
+                            fragments.append(mapped);
+                        segment.a = segment.b;
+                        segment.bevelAtStart.reset();
+                    }
+                    segment.a = map(segment.a);
+                    segment.b = map(entity.b);
+                    fragments.append(segment);
+                    continue;
+                }
+            }
             entity.a = map(entity.a);
             entity.b = map(entity.b);
             if (entity.shape == Shape::Curve)
                 entity.control = map(entity.control);
             result.replace(i, entity);
         }
+        for (const auto& fragment : fragments)
+            result.insert(result.entities().size(), fragment);
         const auto outline = analyzePiece(result, piece);
         if (outline.error != ContourError::None || outline.allowanceFailed)
             return failure(invalid);
-        return {ContourEdit{std::move(result), {}}};
+        return {ContourEdit{std::move(result), {}, {}, std::move(splitKeys)}};
     }
     const bool redistribute = redistributesDarts(operation);
     const bool splitDart = operation == ContourOperation::SplitDart;

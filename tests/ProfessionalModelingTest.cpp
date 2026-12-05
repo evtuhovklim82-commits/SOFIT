@@ -435,6 +435,15 @@ void checkRotationHistory() {
     auto transverse = distributed.entities()[horizontal];
     transverse.layer = Layer::Construction;
     distributed.replace(horizontal, transverse);
+    auto asymmetric = distributed;
+    check(asymmetric.appendContour(0, ContourOperation::SpreadAtCrossing,
+        {namedEdge(asymmetric, "guide"), horizontal}, 0, &error, "width/5", {}, {0, 2, 1, 3}), error);
+    const auto asymBounds = analyzePiece(gradedPattern(asymmetric, "L"), 0).bounds;
+    check(near(asymBounds.left(), -14) && near(asymBounds.top(), 0)
+          && near(asymBounds.right(), 182) && near(asymBounds.bottom(), 168),
+          "Expand the four guide rays independently without moving their common node");
+    roundTripAndExport(asymmetric, "L");
+
     check(distributed.appendContour(0, ContourOperation::SpreadAtCrossing,
         {namedEdge(distributed, "guide"), horizontal}, 0, &error, "width/5"), error);
     const auto expanded = gradedPattern(distributed, "L");
@@ -3046,6 +3055,35 @@ void checkDesignerTools() {
 
     const BodiceMeasurements collarMeasurements{920, 740, 420, 210, 68, 75, 22, 116, 38, 60, 40,
         115, 300, 50, 220, 570, 87};
+    for (const auto finish : {NeckFinish::Shawl, NeckFinish::Notched}) {
+        auto tailoring = draftBodiceAndSleeve(collarMeasurements, BodiceOptions{finish}, &error);
+        check(tailoring.has_value(), error);
+        tailoring->production().sizes.append(PatternSize{"L", {{"front_neck_depth", 80}, {"neck_width", 74}}});
+        for (const auto& size : {QString{}, QStringLiteral("L")}) {
+            const auto pattern = gradedPattern(*tailoring, size, nullptr, GradeEdgeNames::Preserve);
+            const auto collar = analyzePiece(pattern, pattern.pieces().size() - 1);
+            const auto front = seamLength(pattern.entities()[namedEdge(pattern, "front_neck")]);
+            const auto attached = seamLength(pattern.entities()[namedEdge(pattern, "finish_collar_front_neck")]);
+            check(front && attached && near(*front, *attached) && !collar.allowanceFailed
+                  && !collar.allowance.isEmpty(), "Grade the collar outline and fit the front neckline");
+        }
+        roundTripAndExport(*tailoring, "L");
+    }
+
+    BodiceOptions coat{NeckFinish::Hood};
+    coat.sleeveStyle = SleeveStyle::TwoPiece;
+    auto hooded = draftBodiceAndSleeve(collarMeasurements, coat, &error);
+    check(hooded && hooded->pieces().size() == 5, error);
+    hooded->production().sizes.append(PatternSize{"L", {{"front_neck_depth", 80}, {"neck_width", 74}}});
+    const auto hoodedL = gradedPattern(*hooded, "L", nullptr, GradeEdgeNames::Preserve);
+    for (const auto& links : {std::pair{"front_neck", "finish_hood_front_neck"},
+                              std::pair{"back_neck", "finish_hood_back_neck"}}) {
+        const auto original = seamLength(hoodedL.entities()[namedEdge(hoodedL, links.first)]);
+        const auto hoodSeam = seamLength(hoodedL.entities()[namedEdge(hoodedL, links.second)]);
+        check(original && hoodSeam && near(*original, *hoodSeam), "Fit both hood sections to the graded jacket");
+    }
+    roundTripAndExport(*hooded, "L");
+
     BodiceOptions shirt{NeckFinish::CurvedStand};
     shirt.dartless = true;
     auto straightShirt = draftBodiceAndSleeve(collarMeasurements, shirt, &error);

@@ -355,6 +355,9 @@ static std::optional<PatternDocument> draftBodiceBlock(const BodiceMeasurements&
             edge.piece = 3;
         else
             edge.piece = 2;
+        if (edge.draftName == QStringLiteral("finish_collar_fold")
+            && (options.neckFinish == NeckFinish::Shawl || options.neckFinish == NeckFinish::Notched))
+            edge.seamAllowanceMm = 0;
         if (puff && (edge.draftName == "sleeve_hem" || edge.draftName == "band_attach"))
             edge.seamNotches = {0.25, 0.5, 0.75};
         if (puff && (edge.draftName == "sleeve_front_cap" || edge.draftName == "sleeve_back_cap"

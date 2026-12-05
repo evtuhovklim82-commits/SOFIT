@@ -984,11 +984,13 @@ bool PatternDocument::loadPayload(const QJsonObject& root, bool native, const QD
                 }
                 if (entry.contains("outletWeights")) {
                     const auto weights = entry.value("outletWeights").toArray();
-                    if (*step.contour != ContourOperation::SplitDart
+                    const bool crossing = *step.contour == ContourOperation::SpreadAtCrossing;
+                    if (crossing ? weights.size() != 4 : *step.contour != ContourOperation::SplitDart
                         || !validDartOutletCount(step.guides.size()) || weights.size() != step.guides.size() - 2)
                         return fail(QCoreApplication::translate("PatternDocument", "Invalid dart outlet weights"));
                     for (const auto& weight : weights) {
-                        if (!weight.isDouble() || !std::isfinite(weight.toDouble()) || weight.toDouble() <= 0)
+                        if (!weight.isDouble() || !std::isfinite(weight.toDouble())
+                            || (crossing ? weight.toDouble() < 0 || weight.toDouble() > 10 : weight.toDouble() <= 0))
                             return fail(QCoreApplication::translate("PatternDocument", "Invalid dart outlet weight"));
                         step.outletWeights.append(weight.toDouble());
                     }

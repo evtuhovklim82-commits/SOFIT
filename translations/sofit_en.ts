@@ -370,6 +370,14 @@
         <source>Use two straight guides crossing inside the piece and a positive spread.</source>
         <translation>Use two straight guides crossing inside the piece and a positive spread.</translation>
     </message>
+    <message>
+        <source>Split curves at the guide axes before asymmetric spreading.</source>
+        <translation>Split curves at the guide axes before asymmetric spreading.</translation>
+    </message>
+    <message>
+        <source>A marked edge crosses a guide axis.</source>
+        <translation>A marked edge crosses a guide axis.</translation>
+    </message>
 </context>
     <context>
         <name>DxfImport</name>
@@ -3501,6 +3509,26 @@ Notches require closed pieces with valid cut outlines.</translation>
     <message>
         <source>Select two intersecting named guides.</source>
         <translation>Select two intersecting named guides.</translation>
+    </message>
+    <message>
+        <source>Set individual guide-ray weights</source>
+        <translation>Set individual guide-ray weights</translation>
+    </message>
+    <message>
+        <source>First guide · start</source>
+        <translation>First guide · start</translation>
+    </message>
+    <message>
+        <source>First guide · end</source>
+        <translation>First guide · end</translation>
+    </message>
+    <message>
+        <source>Second guide · start</source>
+        <translation>Second guide · start</translation>
+    </message>
+    <message>
+        <source>Second guide · end</source>
+        <translation>Second guide · end</translation>
     </message>
 </context>
     <context>
@@ -6940,6 +6968,18 @@ Open this fitting block?</translation>
     <message>
         <source>V-neck waistcoat with facings</source>
         <translation>V-neck waistcoat with facings</translation>
+    </message>
+    <message>
+        <source>Shawl collar</source>
+        <translation>Shawl collar</translation>
+    </message>
+    <message>
+        <source>Notched collar</source>
+        <translation>Notched collar</translation>
+    </message>
+    <message>
+        <source>Linked two-panel hood</source>
+        <translation>Linked two-panel hood</translation>
     </message>
 </context>
     <context>

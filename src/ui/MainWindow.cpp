@@ -817,14 +817,37 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
         const auto piece = choosePiece(title);
         if (piece < 0)
             return;
-        bool accepted = false;
-        const auto width = QInputDialog::getText(this, title, tr("Added width (mm or formula)"),
-                                              QLineEdit::Normal, QStringLiteral("20"), &accepted).trimmed();
-        if (!accepted || width.isEmpty())
+        QDialog dialog(this);
+        dialog.setWindowTitle(title);
+        QFormLayout form(&dialog);
+        QLineEdit width(QStringLiteral("20"));
+        form.addRow(tr("Added width (mm or formula)"), &width);
+        QCheckBox independent(tr("Set individual guide-ray weights"));
+        form.addRow(&independent);
+        QDoubleSpinBox fields[4];
+        const QString labels[]{tr("First guide · start"), tr("First guide · end"),
+                               tr("Second guide · start"), tr("Second guide · end")};
+        for (int i = 0; i < 4; ++i) {
+            fields[i].setRange(0, 10);
+            fields[i].setValue(1);
+            fields[i].setEnabled(false);
+            connect(&independent, &QCheckBox::toggled, &fields[i], &QWidget::setEnabled);
+            form.addRow(labels[i], &fields[i]);
+        }
+        QDialogButtonBox buttons(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+        form.addRow(&buttons);
+        connect(&buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+        connect(&buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        if (execFittedDialog(dialog) != QDialog::Accepted || width.text().trimmed().isEmpty())
             return;
+        QVector<double> weights;
+        if (independent.isChecked()) {
+            for (const auto& field : fields)
+                weights.append(field.value());
+        }
         auto candidate = doc_;
         QString error;
-        if (candidate.appendContour(piece, opc::ContourOperation::SpreadAtCrossing, guides, 0, &error, width))
+        if (candidate.appendContour(piece, opc::ContourOperation::SpreadAtCrossing, guides, 0, &error, width.text(), {}, weights))
             applyPatternEdit(std::move(candidate), title, true);
         else
             QMessageBox::warning(this, title, error);

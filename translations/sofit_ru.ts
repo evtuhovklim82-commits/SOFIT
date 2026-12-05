@@ -370,6 +370,14 @@
         <source>Use two straight guides crossing inside the piece and a positive spread.</source>
         <translation>Задайте положительное разведение и две прямые направляющие, пересекающиеся внутри детали.</translation>
     </message>
+    <message>
+        <source>Split curves at the guide axes before asymmetric spreading.</source>
+        <translation>Перед несимметричным разведением разделите кривые по направляющим.</translation>
+    </message>
+    <message>
+        <source>A marked edge crosses a guide axis.</source>
+        <translation>Кромка с разметкой пересекает направляющую.</translation>
+    </message>
 </context>
     <context>
         <name>DxfImport</name>
@@ -3501,6 +3509,26 @@ Notches require closed pieces with valid cut outlines.</source>
     <message>
         <source>Select two intersecting named guides.</source>
         <translation>Выберите две пересекающиеся именованные направляющие.</translation>
+    </message>
+    <message>
+        <source>Set individual guide-ray weights</source>
+        <translation>Задать веса отдельных лучей</translation>
+    </message>
+    <message>
+        <source>First guide · start</source>
+        <translation>Первая направляющая · начало</translation>
+    </message>
+    <message>
+        <source>First guide · end</source>
+        <translation>Первая направляющая · конец</translation>
+    </message>
+    <message>
+        <source>Second guide · start</source>
+        <translation>Вторая направляющая · начало</translation>
+    </message>
+    <message>
+        <source>Second guide · end</source>
+        <translation>Вторая направляющая · конец</translation>
     </message>
 </context>
     <context>
@@ -6940,6 +6968,18 @@ Open this fitting block?</source>
     <message>
         <source>V-neck waistcoat with facings</source>
         <translation>Жилет с V-образным вырезом и обтачками</translation>
+    </message>
+    <message>
+        <source>Shawl collar</source>
+        <translation>Шалевый воротник</translation>
+    </message>
+    <message>
+        <source>Notched collar</source>
+        <translation>Воротник с уступом</translation>
+    </message>
+    <message>
+        <source>Linked two-panel hood</source>
+        <translation>Двухпанельный капюшон по горловине</translation>
     </message>
 </context>
     <context>
