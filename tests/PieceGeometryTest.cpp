@@ -82,6 +82,17 @@ void testSeamTools() {
     first.seamSymbols = {{PieceSymbol::Cross, 0.2}};
     first.bevelAtStart = true;
     first.bevelAtEnd = true;
+    auto profiled = first;
+    profiled.seamNotches.clear();
+    profiled.seamSymbols.clear();
+    profiled.gradedMarks.clear();
+    profiled.allowanceProfiles[QString{}] = {{0, 10}, {0.25, 16}, {0.5, 8}, {0.75, 12}};
+    const auto sliced = splitEdge(profiled, 0.5);
+    check(sliced && (*sliced)[0].allowanceProfiles.value(QString{}) ==
+              QVector<QPair<double,double>>{{0,10},{0.5,16}}
+          && (*sliced)[1].allowanceProfiles.value(QString{}) ==
+              QVector<QPair<double,double>>{{0,8},{0.5,12}},
+          "Split the allowance profile using the width active on each side of the join");
     const auto markedSplit = splitEdge(first, 0.4);
     check(markedSplit && (*markedSplit)[0].seamNotches.isEmpty()
           && near((*markedSplit)[1].seamNotches.front(), 1.0 / 6)

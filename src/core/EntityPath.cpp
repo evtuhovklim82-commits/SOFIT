@@ -60,11 +60,41 @@ QVector<QLineF> overlappingLineSpans(const QVector<Entity>& entities, const QVec
         return {};
     for (qsizetype i = 0; i < entities.size(); ++i) {
         const auto& edge = entities[i];
-        if (!visible[i] || edge.shape != Shape::Line)
+        if (!visible[i] || (edge.shape != Shape::Line && edge.shape != Shape::Curve))
             continue;
-        const double length = QLineF(edge.a, edge.b).length();
-        if (length > tolerance && std::isfinite(length))
-            lines.append({edge.a, edge.b, QRectF(edge.a, edge.b).normalized(), length});
+        QPointF start = edge.a;
+        QPointF finish = edge.b;
+        if (edge.shape == Shape::Curve) {
+            // A collinear quadratic may reverse direction within its parameter interval.
+            auto axis = edge.b - edge.a;
+            if (std::hypot(axis.x(), axis.y()) <= tolerance)
+                axis = edge.control - edge.a;
+            const double length = std::hypot(axis.x(), axis.y());
+            if (!std::isfinite(length) || length <= tolerance)
+                continue;
+            axis /= length;
+            const QPointF normal(-axis.y(), axis.x());
+            const auto displacement = edge.control - edge.a;
+            if (std::abs(QPointF::dotProduct(displacement, normal)) > tolerance)
+                continue;
+            const double control = QPointF::dotProduct(displacement, axis);
+            const double end = QPointF::dotProduct(edge.b - edge.a, axis);
+            double low = std::min(0., end), high = std::max(0., end);
+            const double derivative = 2 * control - end;
+            if (std::abs(derivative) > tolerance) {
+                const double t = control / derivative;
+                if (t > 0 && t < 1) {
+                    const double extremum = 2 * t * (1 - t) * control + t * t * end;
+                    low = std::min(low, extremum);
+                    high = std::max(high, extremum);
+                }
+            }
+            start += low * axis;
+            finish = edge.a + high * axis;
+        }
+        const double segmentLength = QLineF(start, finish).length();
+        if (segmentLength > tolerance && std::isfinite(segmentLength))
+            lines.append({start, finish, QRectF(start, finish).normalized(), segmentLength});
     }
     std::ranges::sort(lines, {}, [](const Segment& line) { return line.bounds.left(); });
     QVector<QLineF> spans;

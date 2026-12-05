@@ -107,6 +107,26 @@ std::optional<EdgePair> splitEdge(const Entity& edge, double t) {
         result[0].gradedMarks.insert(size.key(), std::move(left));
         result[1].gradedMarks.insert(size.key(), std::move(right));
     }
+    for (auto& part : result)
+        part.allowanceProfiles.clear();
+    for (auto size = edge.allowanceProfiles.cbegin(); size != edge.allowanceProfiles.cend(); ++size) {
+        if (size->isEmpty())
+            continue;
+        auto& first = result[0].allowanceProfiles[size.key()];
+        auto& second = result[1].allowanceProfiles[size.key()];
+        double rightWidth = size->front().second;
+        for (const auto& [start, width] : *size) {
+            if (start < join - 1e-9)
+                first.append({start / join, width});
+            if (start <= join + 1e-9)
+                rightWidth = width;
+        }
+        second.append({0, rightWidth});
+        for (const auto& [start, width] : *size) {
+            if (start > join + 1e-9)
+                second.append({(start - join) / (1 - join), width});
+        }
+    }
     return result;
 }
 
