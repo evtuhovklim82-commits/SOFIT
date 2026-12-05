@@ -199,10 +199,20 @@ bool exportPatternPdf(const QString& path, const PatternDocument& document,
         if (!visiblePieces[i])
             continue;
         const auto& piece = document.pieces()[i];
-        if (!piece.showLabel && !piece.grainAngle && piece.notches.isEmpty() && !edgeMarkedPieces[i])
+        const bool includeCut = document.layerVisible(Layer::Allowance);
+        const bool needsMarkings = piece.showLabel || piece.grainAngle || !piece.notches.isEmpty()
+            || edgeMarkedPieces[i];
+        if (!includeCut && !needsMarkings)
             continue;
-        const auto marks = buildPieceMarkings(piece, analyzePiece(document, i),
-                                              document.layerVisible(Layer::Allowance));
+        const auto outline = analyzePiece(document, i);
+        if (includeCut && outline.allowanceFailed) {
+            error = QCoreApplication::translate("PatternPdf", "Cannot print an invalid cut outline: %1.")
+                .arg(piece.name);
+            return false;
+        }
+        if (!needsMarkings)
+            continue;
+        const auto marks = buildPieceMarkings(piece, outline, includeCut);
         if (marks.invalidAnchoredSymbols) {
             error = QCoreApplication::translate("PatternPdf", "An edge symbol lies outside its sewing or cutting contour.");
             return false;

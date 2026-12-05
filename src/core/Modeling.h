@@ -6,7 +6,13 @@ namespace opc {
 using EdgePair = std::array<Entity, 2>;
 
 // Split at the curve parameter t (proportional to length only for a line).
-std::optional<EdgePair> splitEdge(const Entity& edge, double t);
+// Transport an arc-length position through a parameter-preserving change of shape.
+double transportedArcFraction(const Entity& before, const Entity& after, double fraction);
+void transportEdgeMarks(const Entity& before, Entity& after);
+
+enum class SplitMarkPolicy { RejectAtJoin, KeepOnFollowingEdge };
+std::optional<EdgePair> splitEdge(const Entity& edge, double t,
+                                  SplitMarkPolicy marks = SplitMarkPolicy::RejectAtJoin);
 
 // Join the nearest unambiguous pair of free endpoints in the same piece/layer.
 std::optional<EdgePair> joinEdges(const PatternDocument& document, qsizetype first,

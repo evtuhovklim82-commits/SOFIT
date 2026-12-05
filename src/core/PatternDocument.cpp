@@ -33,11 +33,12 @@ constexpr int projectVersion = 25;
 constexpr int productMediaEnvelopeVersion = 26;
 constexpr int roundCornersEnvelopeVersion = 27;
 constexpr int stableHistoryEnvelopeVersion = 28;
+constexpr int sourceMetadataEnvelopeVersion = 29;
 constexpr qint64 maxProjectBytes = 64 * 1024 * 1024;
 
 bool validNotches(const QVector<double>& notches) {
     return notches.size() <= 100 && std::ranges::all_of(notches, [](double position) {
-        return position > 0 && position < 1;
+        return position >= 0 && position <= 1;
     });
 }
 
@@ -259,6 +260,8 @@ QJsonArray PatternDocument::saveModelingHistory(const QVector<ModelingStep>& his
                 record.insert("outletWeights", weights);
             }
             record.insert("topology", names(step.topology));
+            if (step.preserveSpreadEdges)
+                record.insert("preserveSpreadEdges", true);
             if (step.followingGuides)
                 record.insert("followingGuides", names(*step.followingGuides));
             record.insert("secondPiece", step.secondPiece);
@@ -281,6 +284,152 @@ QJsonArray PatternDocument::saveModelingHistory(const QVector<ModelingStep>& his
         steps.append(record);
     }
     return steps;
+}
+
+namespace {
+bool encodeSeamMetadata(const Entity& entity, QJsonObject& object, QString* error) {
+    if (entity.seamAllowanceMm) {
+        if (!std::isfinite(*entity.seamAllowanceMm) || *entity.seamAllowanceMm < 0) {
+            if (error) *error = QCoreApplication::translate("PatternDocument", "Invalid edge allowance");
+            return false;
+        }
+        object.insert("edgeAllowanceMm", *entity.seamAllowanceMm);
+    }
+    if (!entity.allowanceProfiles.isEmpty()) {
+        QJsonObject profiles;
+        for (auto it = entity.allowanceProfiles.cbegin(); it != entity.allowanceProfiles.cend(); ++it) {
+            QJsonArray profile;
+            double previous = -1;
+            for (const auto& [start, width] : it.value()) {
+                if (!std::isfinite(start) || start <= previous || start >= 1
+                    || (profile.isEmpty() && start != 0) || !std::isfinite(width) || width < 0) {
+                    if (error) *error = QCoreApplication::translate("PatternDocument", "Invalid edge allowance profile");
+                    return false;
+                }
+                profile.append(QJsonArray{start, width});
+                previous = start;
+            }
+            if (profile.isEmpty() || profile.size() > 2048) {
+                if (error) *error = QCoreApplication::translate("PatternDocument", "Invalid edge allowance profile");
+                return false;
+            }
+            profiles.insert(it.key(), profile);
+        }
+        object.insert("edgeAllowanceProfiles", profiles);
+    }
+    if (!entity.seamNotches.isEmpty()) {
+        if (!validNotches(entity.seamNotches)) {
+            if (error) *error = QCoreApplication::translate("PatternDocument", "Invalid edge notch position");
+            return false;
+        }
+        QJsonArray positions;
+        for (const auto position : entity.seamNotches)
+            positions.append(position);
+        object.insert("edgeNotches", positions);
+    }
+    if (entity.bevelAtStart)
+        object.insert("bevelAtStart", *entity.bevelAtStart);
+    if (entity.bevelAtEnd)
+        object.insert("bevelAtEnd", *entity.bevelAtEnd);
+    if (!entity.seamSymbols.isEmpty()) {
+        if (!validSymbols(entity.seamSymbols)) {
+            if (error) *error = QCoreApplication::translate("PatternDocument", "Invalid edge symbols");
+            return false;
+        }
+        object.insert("edgeSymbols", encodeEdgeSymbols(entity.seamSymbols));
+    }
+    if (!entity.gradedMarks.isEmpty()) {
+        QJsonObject gradedMarks;
+        for (auto mark = entity.gradedMarks.cbegin(); mark != entity.gradedMarks.cend(); ++mark) {
+            if (mark.key().isEmpty() || !validNotches(mark->notches) || !validSymbols(mark->symbols)) {
+                if (error) *error = QCoreApplication::translate("PatternDocument", "Invalid graded edge marks");
+                return false;
+            }
+            QJsonArray notches;
+            for (const auto position : mark->notches)
+                notches.append(position);
+            gradedMarks.insert(mark.key(), QJsonArray{notches, encodeEdgeSymbols(mark->symbols)});
+        }
+        object.insert("gradedEdgeMarks", gradedMarks);
+    }
+    return true;
+}
+
+bool decodeSeamMetadata(const QJsonObject& fields, Entity& entity, bool native, bool seamFormat, QString* error) {
+    const auto shape = entity.shape;
+    const auto fail = [error](const QString& detail) {
+        if (error)
+            *error = detail;
+        return false;
+    };
+    if (seamFormat && (fields.contains("edgeAllowanceMm") || fields.contains("edgeNotches"))) {
+        if (shape != Shape::Line && shape != Shape::Curve)
+            return fail(QCoreApplication::translate("PatternDocument", "Edge metadata requires a line or curve"));
+        if (fields.contains("edgeAllowanceMm")) {
+            const auto width = fields.value("edgeAllowanceMm").toDouble(-1);
+            if (!std::isfinite(width) || width < 0)
+                return fail(QCoreApplication::translate("PatternDocument", "Invalid edge allowance"));
+            entity.seamAllowanceMm = width;
+        }
+        if (fields.contains("edgeNotches") && !decodeEdgeNotches(fields.value("edgeNotches"), entity.seamNotches))
+            return fail(QCoreApplication::translate("PatternDocument", "Invalid edge notches"));
+    }
+    if (fields.contains("edgeAllowanceProfiles")) {
+        const auto profiles = fields.value("edgeAllowanceProfiles").toObject();
+        if (!native || !seamFormat || profiles.isEmpty() || entity.layer != Layer::Main
+            || entity.piece < 0 || (shape != Shape::Line && shape != Shape::Curve))
+            return fail(QCoreApplication::translate("PatternDocument", "Invalid edge allowance profiles"));
+        for (auto it = profiles.constBegin(); it != profiles.constEnd(); ++it) {
+            const auto entries = it.value().toArray();
+            if (entries.isEmpty() || entries.size() > 2048)
+                return fail(QCoreApplication::translate("PatternDocument", "Invalid edge allowance profile"));
+            auto& profile = entity.allowanceProfiles[it.key()];
+            double previous = -1;
+            for (const auto entry : entries) {
+                const auto pair = entry.toArray();
+                if (pair.size() != 2)
+                    return fail(QCoreApplication::translate("PatternDocument", "Invalid edge allowance section"));
+                const auto start = pair[0].toDouble(-1);
+                const auto width = pair[1].toDouble(-1);
+                if (!std::isfinite(start) || start <= previous || start >= 1
+                    || (profile.isEmpty() && start != 0) || !std::isfinite(width) || width < 0)
+                    return fail(QCoreApplication::translate("PatternDocument", "Invalid edge allowance section"));
+                profile.append({start, width});
+                previous = start;
+            }
+        }
+    }
+    if (fields.contains("bevelAtStart") || fields.contains("bevelAtEnd")) {
+        if (!native || !seamFormat || entity.layer != Layer::Main
+            || entity.piece < 0 || (shape != Shape::Line && shape != Shape::Curve)
+            || (fields.contains("bevelAtStart") && !fields.value("bevelAtStart").isBool())
+            || (fields.contains("bevelAtEnd") && !fields.value("bevelAtEnd").isBool()))
+            return fail(QCoreApplication::translate("PatternDocument", "Invalid corner override"));
+        if (fields.contains("bevelAtStart"))
+            entity.bevelAtStart = fields.value("bevelAtStart").toBool();
+        if (fields.contains("bevelAtEnd"))
+            entity.bevelAtEnd = fields.value("bevelAtEnd").toBool();
+    }
+    const bool acceptsEdgeMarks = native && seamFormat && entity.layer == Layer::Main
+        && entity.piece >= 0 && (shape == Shape::Line || shape == Shape::Curve);
+    if (fields.contains("edgeSymbols")
+        && (!acceptsEdgeMarks || !decodeEdgeSymbols(fields.value("edgeSymbols"), entity.seamSymbols)))
+        return fail(QCoreApplication::translate("PatternDocument", "Invalid edge symbols"));
+    if (fields.contains("gradedEdgeMarks")) {
+        const auto marks = fields.value("gradedEdgeMarks").toObject();
+        if (!acceptsEdgeMarks || !fields.value("gradedEdgeMarks").isObject())
+            return fail(QCoreApplication::translate("PatternDocument", "Invalid graded edge marks"));
+        for (auto mark = marks.constBegin(); mark != marks.constEnd(); ++mark) {
+            const auto values = mark.value().toArray();
+            EdgeMarks decoded;
+            if (mark.key().isEmpty() || values.size() != 2 || !decodeEdgeNotches(values[0], decoded.notches)
+                || !decodeEdgeSymbols(values[1], decoded.symbols))
+                return fail(QCoreApplication::translate("PatternDocument", "Invalid graded edge marks"));
+            entity.gradedMarks.insert(mark.key(), std::move(decoded));
+        }
+    }
+    return true;
+}
 }
 
 void PatternDocument::replace(qsizetype index, Entity entity) {
@@ -331,71 +480,9 @@ bool PatternDocument::save(const QString& path, QString* error) const {
             object.insert("dxfLayer", entity.dxfLayer);
         if (!entity.draftName.isEmpty())
             object.insert("draftName", entity.draftName);
-        if (entity.seamAllowanceMm) {
-            if (!std::isfinite(*entity.seamAllowanceMm) || *entity.seamAllowanceMm < 0) {
-                if (error) *error = QCoreApplication::translate("PatternDocument", "Invalid edge allowance");
-                return false;
-            }
-            object.insert("edgeAllowanceMm", *entity.seamAllowanceMm);
-        }
-        if (!entity.allowanceProfiles.isEmpty()) {
-            QJsonObject profiles;
-            for (auto it = entity.allowanceProfiles.cbegin(); it != entity.allowanceProfiles.cend(); ++it) {
-                QJsonArray profile;
-                double previous = -1;
-                for (const auto& [start, width] : it.value()) {
-                    if (!std::isfinite(start) || start <= previous || start >= 1
-                        || (profile.isEmpty() && start != 0) || !std::isfinite(width) || width < 0) {
-                        if (error) *error = QCoreApplication::translate("PatternDocument", "Invalid edge allowance profile");
-                        return false;
-                    }
-                    profile.append(QJsonArray{start, width});
-                    previous = start;
-                }
-                if (profile.isEmpty() || profile.size() > 2048) {
-                    if (error) *error = QCoreApplication::translate("PatternDocument", "Invalid edge allowance profile");
-                    return false;
-                }
-                profiles.insert(it.key(), profile);
-            }
-            object.insert("edgeAllowanceProfiles", profiles);
-        }
-        if (!entity.seamNotches.isEmpty()) {
-            if (!validNotches(entity.seamNotches)) {
-                if (error) *error = QCoreApplication::translate("PatternDocument", "Invalid edge notch position");
-                return false;
-            }
-            QJsonArray positions;
-            for (const auto position : entity.seamNotches)
-                positions.append(position);
-            object.insert("edgeNotches", positions);
-        }
-        if (entity.bevelAtStart)
-            object.insert("bevelAtStart", *entity.bevelAtStart);
-        if (entity.bevelAtEnd)
-            object.insert("bevelAtEnd", *entity.bevelAtEnd);
-        if (!entity.seamSymbols.isEmpty()) {
-            if (!validSymbols(entity.seamSymbols)) {
-                if (error) *error = QCoreApplication::translate("PatternDocument", "Invalid edge symbols");
-                return false;
-            }
-            object.insert("edgeSymbols", encodeEdgeSymbols(entity.seamSymbols));
-        }
-        if (!entity.gradedMarks.isEmpty()) {
-            QJsonObject gradedMarks;
-            for (auto mark = entity.gradedMarks.cbegin(); mark != entity.gradedMarks.cend(); ++mark) {
-                if (mark.key().isEmpty() || !validNotches(mark->notches) || !validSymbols(mark->symbols)) {
-                    if (error) *error = QCoreApplication::translate("PatternDocument", "Invalid graded edge marks");
-                    return false;
-                }
-                QJsonArray notches;
-                for (const auto position : mark->notches)
-                    notches.append(position);
-                gradedMarks.insert(mark.key(), QJsonArray{notches, encodeEdgeSymbols(mark->symbols)});
-            }
-            object.insert("gradedEdgeMarks", gradedMarks);
-            hasGradedMarks = true;
-        }
+        if (!encodeSeamMetadata(entity, object, error))
+            return false;
+        hasGradedMarks |= !entity.gradedMarks.isEmpty();
         hasAnchoredEdgeData |= anchoredEdgeData;
         hasSeamData |= entity.seamAllowanceMm.has_value() || !entity.seamNotches.isEmpty() || anchoredEdgeData;
         objects.append(object);
@@ -476,8 +563,15 @@ bool PatternDocument::save(const QString& path, QString* error) const {
     if (hasContourHistory()) {
         QJsonArray sources;
         for (const auto& source : hiddenSources_) {
-            sources.append(QJsonObject{{"name", source.name}, {"piece", source.piece},
-                {"layer", source.layer == Layer::Main ? "main" : "construction"}});
+            QJsonObject binding{{"name", source.name}, {"piece", source.piece},
+                {"layer", source.layer == Layer::Main ? "main" : "construction"}};
+            if (source.edgeMetadata) {
+                QJsonObject metadata;
+                if (!encodeSeamMetadata(*source.edgeMetadata, metadata, error))
+                    return false;
+                binding.insert("edgeMetadata", metadata);
+            }
+            sources.append(binding);
         }
         root.insert("modelingSources", sources);
     }
@@ -554,7 +648,9 @@ bool PatternDocument::save(const QString& path, QString* error) const {
     const auto scoped = [](const auto& entry) { return entry.name.contains(QStringLiteral("local__")); };
     const bool usesLocalScopes = std::ranges::any_of(draft_.measurements, scoped)
         || std::ranges::any_of(draft_.parameters, scoped) || std::ranges::any_of(draft_.points, scoped);
-    const int envelopeVersion = usesLocalScopes || std::ranges::any_of(seamLinks_, &SeamLink::roundPairedEnds) || std::ranges::any_of(history_, [](const auto& step) { return step.identity != 0 || !step.edgeShapes.isEmpty() || step.contour == ContourOperation::SpreadAtCrossing; })
+    const int envelopeVersion = std::ranges::any_of(history_, [](const auto& step) { return step.contour == ContourOperation::FreeAllowanceT || step.preserveSpreadEdges; }) ||
+        std::ranges::any_of(hiddenSources_, [](const auto& source) { return source.edgeMetadata.has_value(); })
+        ? sourceMetadataEnvelopeVersion : usesLocalScopes || std::ranges::any_of(seamLinks_, &SeamLink::roundPairedEnds) || std::ranges::any_of(history_, [](const auto& step) { return step.identity != 0 || !step.edgeShapes.isEmpty() || step.contour == ContourOperation::SpreadAtCrossing; })
         ? stableHistoryEnvelopeVersion
         : std::ranges::any_of(pieces_, &Piece::roundAllowanceCorners) ? roundCornersEnvelopeVersion
         : info.usesProductMediaOptions() ? productMediaEnvelopeVersion
@@ -619,12 +715,12 @@ bool PatternDocument::load(const QString& path, QString* error) {
     if (!json.isObject())
         return fail(QCoreApplication::translate("PatternDocument", "Project JSON must contain an object"));
     const auto root = json.object();
-    if (root.value("format") == QStringLiteral("SOFIT") && root.value("version").toDouble() > stableHistoryEnvelopeVersion)
+    if (root.value("format") == QStringLiteral("SOFIT") && root.value("version").toDouble() > sourceMetadataEnvelopeVersion)
         return fail(QCoreApplication::translate("PatternDocument", "This project requires a newer version of SOFIT"));
     const auto directory = projectDirectory(path);
     const auto envelopeVersion = root.value("version").toDouble();
     if (root.value("format") != QStringLiteral("SOFIT")
-        || (envelopeVersion != stableHistoryEnvelopeVersion && envelopeVersion != roundCornersEnvelopeVersion && envelopeVersion != productMediaEnvelopeVersion && envelopeVersion != projectVersion && envelopeVersion != allowanceProfilesEnvelopeVersion
+        || (envelopeVersion != sourceMetadataEnvelopeVersion && envelopeVersion != stableHistoryEnvelopeVersion && envelopeVersion != roundCornersEnvelopeVersion && envelopeVersion != productMediaEnvelopeVersion && envelopeVersion != projectVersion && envelopeVersion != allowanceProfilesEnvelopeVersion
             && envelopeVersion != gradedMarksEnvelopeVersion
             && envelopeVersion != sizeCutEnvelopeVersion
             && envelopeVersion != libraryEnvelopeVersion && envelopeVersion != bevelEnvelopeVersion
@@ -785,72 +881,8 @@ bool PatternDocument::loadPayload(const QJsonObject& root, bool native, const QD
                 return fail(QCoreApplication::translate("PatternDocument", "Invalid or duplicate parametric object name"));
             draftNames.insert(entity.draftName);
         }
-        if (seamFormat && (fields.contains("edgeAllowanceMm") || fields.contains("edgeNotches"))) {
-            if (shape != Shape::Line && shape != Shape::Curve)
-                return fail(QCoreApplication::translate("PatternDocument", "Edge metadata requires a line or curve"));
-            if (fields.contains("edgeAllowanceMm")) {
-                const auto width = fields.value("edgeAllowanceMm").toDouble(-1);
-                if (!std::isfinite(width) || width < 0)
-                    return fail(QCoreApplication::translate("PatternDocument", "Invalid edge allowance"));
-                entity.seamAllowanceMm = width;
-            }
-            if (fields.contains("edgeNotches") && !decodeEdgeNotches(fields.value("edgeNotches"), entity.seamNotches))
-                return fail(QCoreApplication::translate("PatternDocument", "Invalid edge notches"));
-        }
-        if (fields.contains("edgeAllowanceProfiles")) {
-            const auto profiles = fields.value("edgeAllowanceProfiles").toObject();
-            if (!native || !seamFormat || profiles.isEmpty() || entity.layer != Layer::Main
-                || entity.piece < 0 || (shape != Shape::Line && shape != Shape::Curve))
-                return fail(QCoreApplication::translate("PatternDocument", "Invalid edge allowance profiles"));
-            for (auto it = profiles.constBegin(); it != profiles.constEnd(); ++it) {
-                const auto entries = it.value().toArray();
-                if (entries.isEmpty() || entries.size() > 2048)
-                    return fail(QCoreApplication::translate("PatternDocument", "Invalid edge allowance profile"));
-                auto& profile = entity.allowanceProfiles[it.key()];
-                double previous = -1;
-                for (const auto entry : entries) {
-                    const auto pair = entry.toArray();
-                    if (pair.size() != 2)
-                        return fail(QCoreApplication::translate("PatternDocument", "Invalid edge allowance section"));
-                    const auto start = pair[0].toDouble(-1);
-                    const auto width = pair[1].toDouble(-1);
-                    if (!std::isfinite(start) || start <= previous || start >= 1
-                        || (profile.isEmpty() && start != 0) || !std::isfinite(width) || width < 0)
-                        return fail(QCoreApplication::translate("PatternDocument", "Invalid edge allowance section"));
-                    profile.append({start, width});
-                    previous = start;
-                }
-            }
-        }
-        if (fields.contains("bevelAtStart") || fields.contains("bevelAtEnd")) {
-            if (!native || !seamFormat || entity.layer != Layer::Main
-                || entity.piece < 0 || (shape != Shape::Line && shape != Shape::Curve)
-                || (fields.contains("bevelAtStart") && !fields.value("bevelAtStart").isBool())
-                || (fields.contains("bevelAtEnd") && !fields.value("bevelAtEnd").isBool()))
-                return fail(QCoreApplication::translate("PatternDocument", "Invalid corner override"));
-            if (fields.contains("bevelAtStart"))
-                entity.bevelAtStart = fields.value("bevelAtStart").toBool();
-            if (fields.contains("bevelAtEnd"))
-                entity.bevelAtEnd = fields.value("bevelAtEnd").toBool();
-        }
-        const bool acceptsEdgeMarks = native && seamFormat && entity.layer == Layer::Main
-            && entity.piece >= 0 && (shape == Shape::Line || shape == Shape::Curve);
-        if (fields.contains("edgeSymbols")
-            && (!acceptsEdgeMarks || !decodeEdgeSymbols(fields.value("edgeSymbols"), entity.seamSymbols)))
-            return fail(QCoreApplication::translate("PatternDocument", "Invalid edge symbols"));
-        if (fields.contains("gradedEdgeMarks")) {
-            const auto marks = fields.value("gradedEdgeMarks").toObject();
-            if (!acceptsEdgeMarks || !fields.value("gradedEdgeMarks").isObject())
-                return fail(QCoreApplication::translate("PatternDocument", "Invalid graded edge marks"));
-            for (auto mark = marks.constBegin(); mark != marks.constEnd(); ++mark) {
-                const auto values = mark.value().toArray();
-                EdgeMarks decoded;
-                if (mark.key().isEmpty() || values.size() != 2 || !decodeEdgeNotches(values[0], decoded.notches)
-                    || !decodeEdgeSymbols(values[1], decoded.symbols))
-                    return fail(QCoreApplication::translate("PatternDocument", "Invalid graded edge marks"));
-                entity.gradedMarks.insert(mark.key(), std::move(decoded));
-            }
-        }
+        if (!decodeSeamMetadata(fields, entity, native, seamFormat, error))
+            return false;
         parsed.append(entity);
     }
     ProductionData production;
@@ -995,6 +1027,11 @@ bool PatternDocument::loadPayload(const QJsonObject& root, bool native, const QD
                         step.outletWeights.append(weight.toDouble());
                     }
                 }
+                if (entry.contains("preserveSpreadEdges")) {
+                    if (*step.contour != ContourOperation::Spread || !entry.value("preserveSpreadEdges").isBool())
+                        return fail(QCoreApplication::translate("PatternDocument", "Invalid contour modeling step"));
+                    step.preserveSpreadEdges = entry.value("preserveSpreadEdges").toBool();
+                }
                 step.spreadMm = widthValue.isDouble() ? width : 0;
                 step.spreadFormula = formula;
                 step.secondPiece = static_cast<qsizetype>(panel);
@@ -1035,7 +1072,9 @@ bool PatternDocument::loadPayload(const QJsonObject& root, bool native, const QD
         if (std::ranges::none_of(loaded.history_, [](const auto& step) { return step.contour.has_value(); }))
             return fail(QCoreApplication::translate("PatternDocument", "Missing contour modeling steps"));
         const auto sources = root.value("modelingSources").toArray();
-        if (sources.isEmpty())
+        if (sources.isEmpty() && std::ranges::any_of(loaded.history_, [](const auto& step) {
+                return step.contour && step.contour != ContourOperation::FreeAllowanceT;
+            }))
             return fail(QCoreApplication::translate("PatternDocument", "Missing modeling sources"));
         QSet<QString> names = draftNames;
         for (const auto& value : sources) {
@@ -1048,55 +1087,24 @@ bool PatternDocument::loadPayload(const QJsonObject& root, bool native, const QD
                 || (layer != "main" && layer != "construction"))
                 return fail(QCoreApplication::translate("PatternDocument", "Invalid modeling source binding"));
             names.insert(name);
-            loaded.hiddenSources_.append({name, static_cast<qsizetype>(piece),
-                                          layer == "main" ? Layer::Main : Layer::Construction});
+            SourceBinding binding{name, static_cast<qsizetype>(piece),
+                                  layer == "main" ? Layer::Main : Layer::Construction};
+            if (entry.contains("edgeMetadata")) {
+                if (!native || binding.layer != Layer::Main || binding.piece < 0 ||
+                    !entry.value("edgeMetadata").isObject())
+                    return fail(QCoreApplication::translate("PatternDocument", "Invalid modeling source binding"));
+                Entity metadata{Shape::Line, {}, {}, {}, binding.piece, binding.layer};
+                if (!decodeSeamMetadata(entry.value("edgeMetadata").toObject(), metadata, true, true, error))
+                    return false;
+                binding.edgeMetadata = std::move(metadata);
+            }
+            loaded.hiddenSources_.append(std::move(binding));
         }
     }
-    if (version >= 8) {
-        ParametricDraft draft;
-        if (!loadDraft(root.value("parametricDraft").toObject(), draft))
-            return fail(QCoreApplication::translate("PatternDocument", "Invalid parametric draft"));
-        QString draftError;
-        for (const auto& source : loaded.hiddenSources_) {
-            if (std::ranges::find(draft.edges, source.name, &DraftEdge::name) == draft.edges.end())
-                return fail(QCoreApplication::translate("PatternDocument", "Unknown modeling source binding '%1'").arg(source.name));
-        }
-        const auto storedObjects = loaded.entities_;
-        if (!loaded.setParametricDraft(std::move(draft), &draftError))
-            return fail(draftError);
-        if (loaded.entities_.size() != storedObjects.size())
-            return fail(QCoreApplication::translate("PatternDocument", "Parametric object list does not match the draft"));
-        if (topologyFormat) {
-            QHash<QString, Entity> replayed;
-            for (const auto& entity : loaded.entities_) {
-                if (!entity.draftName.isEmpty())
-                    replayed.insert(entity.draftName, entity);
-            }
-            loaded.entities_ = storedObjects;
-            for (auto& stored : loaded.entities_) {
-                if (stored.draftName.isEmpty())
-                    continue;
-                const auto generated = replayed.constFind(stored.draftName);
-                if (generated == replayed.cend() || stored.shape != generated->shape
-                    || stored.piece != generated->piece || stored.layer != generated->layer)
-                    return fail(QCoreApplication::translate("PatternDocument", "Parametric object list does not match the replayed draft"));
-                const auto sourceLayer = stored.dxfLayer;
-                stored = generated.value();
-                stored.dxfLayer = sourceLayer;
-                replayed.remove(stored.draftName);
-            }
-            if (!replayed.isEmpty())
-                return fail(QCoreApplication::translate("PatternDocument", "Missing replayed parametric objects"));
-        } else {
-            for (qsizetype i = 0; i < storedObjects.size(); ++i) {
-                const auto& stored = storedObjects[i];
-                auto& generated = loaded.entities_[i];
-                if (stored.draftName != generated.draftName || stored.shape != generated.shape)
-                    return fail(QCoreApplication::translate("PatternDocument", "Parametric object list does not match the draft"));
-                generated.dxfLayer = stored.dxfLayer;
-            }
-        }
-    }
+    QVector<SeamLink> decodedLinks;
+    const bool earlyLinks = std::ranges::any_of(loaded.history_, [](const auto& step) {
+        return step.contour == ContourOperation::FreeAllowanceT;
+    });
     if (linkedFormat) {
         const auto links = root.value("seamLinks").toArray();
         if (links.isEmpty())
@@ -1180,6 +1188,64 @@ bool PatternDocument::loadPayload(const QJsonObject& root, bool native, const QD
             if (!readIntervals("firstIntervals", link.firstIntervals)
                 || !readIntervals("secondIntervals", link.secondIntervals))
                 return fail(QCoreApplication::translate("PatternDocument", "Invalid sewing intervals"));
+            if (!validSeamLink(link) || decodedLinks.contains(link) ||
+                (!link.gradedLengthMeasurement.isEmpty() &&
+                 std::ranges::any_of(decodedLinks, [&](const auto& previous) {
+                    return previous.gradedLengthMeasurement == link.gradedLengthMeasurement;
+                 })))
+                return fail(QCoreApplication::translate("PatternDocument", "Invalid seam link"));
+            decodedLinks.append(std::move(link));
+        }
+        if (earlyLinks)
+            loaded.seamLinks_ = decodedLinks;
+    }
+    if (version >= 8) {
+        ParametricDraft draft;
+        if (!loadDraft(root.value("parametricDraft").toObject(), draft))
+            return fail(QCoreApplication::translate("PatternDocument", "Invalid parametric draft"));
+        QString draftError;
+        for (const auto& source : loaded.hiddenSources_) {
+            if (std::ranges::find(draft.edges, source.name, &DraftEdge::name) == draft.edges.end())
+                return fail(QCoreApplication::translate("PatternDocument", "Unknown modeling source binding '%1'").arg(source.name));
+        }
+        const auto storedObjects = loaded.entities_;
+        if (!loaded.setParametricDraft(std::move(draft), &draftError))
+            return fail(draftError);
+        if (loaded.entities_.size() != storedObjects.size())
+            return fail(QCoreApplication::translate("PatternDocument", "Parametric object list does not match the draft"));
+        if (topologyFormat) {
+            QHash<QString, Entity> replayed;
+            for (const auto& entity : loaded.entities_) {
+                if (!entity.draftName.isEmpty())
+                    replayed.insert(entity.draftName, entity);
+            }
+            loaded.entities_ = storedObjects;
+            for (auto& stored : loaded.entities_) {
+                if (stored.draftName.isEmpty())
+                    continue;
+                const auto generated = replayed.constFind(stored.draftName);
+                if (generated == replayed.cend() || stored.shape != generated->shape
+                    || stored.piece != generated->piece || stored.layer != generated->layer)
+                    return fail(QCoreApplication::translate("PatternDocument", "Parametric object list does not match the replayed draft"));
+                const auto sourceLayer = stored.dxfLayer;
+                stored = generated.value();
+                stored.dxfLayer = sourceLayer;
+                replayed.remove(stored.draftName);
+            }
+            if (!replayed.isEmpty())
+                return fail(QCoreApplication::translate("PatternDocument", "Missing replayed parametric objects"));
+        } else {
+            for (qsizetype i = 0; i < storedObjects.size(); ++i) {
+                const auto& stored = storedObjects[i];
+                auto& generated = loaded.entities_[i];
+                if (stored.draftName != generated.draftName || stored.shape != generated.shape)
+                    return fail(QCoreApplication::translate("PatternDocument", "Parametric object list does not match the draft"));
+                generated.dxfLayer = stored.dxfLayer;
+            }
+        }
+    }
+    if (!earlyLinks) {
+        for (auto& link : decodedLinks) {
             if (!loaded.addSeamLink(std::move(link), error))
                 return false;
         }

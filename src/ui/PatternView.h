@@ -45,7 +45,7 @@ signals:
     void zoomChanged(qreal pixelsPerMillimeter);
     void measured(qreal distance);
     void geometryEditRequested();
-    void selectionMenuRequested(const QPoint& globalPosition);
+    void selectionMenuRequested(const QPoint& globalPosition, const QVector<qsizetype>& objects);
     void draftDragPreviewRequested(qsizetype index, const QPointF& offset);
     void entityMoved(qsizetype index, const QPointF& offset);
 
