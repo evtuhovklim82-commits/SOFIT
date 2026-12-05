@@ -37,7 +37,7 @@ constexpr qint64 maxProjectBytes = 64 * 1024 * 1024;
 
 bool validNotches(const QVector<double>& notches) {
     return notches.size() <= 100 && std::ranges::all_of(notches, [](double position) {
-        return position > 0 && position < 1;
+        return position >= 0 && position <= 1;
     });
 }
 

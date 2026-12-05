@@ -276,6 +276,7 @@ bool appendMarkerModel(PatternDocument& destination, const PatternDocument& sour
         entity.draftName.clear();
         entity.seamSourceName.clear();
         entity.seamSourceStart = 0;
+        entity.seamSourceEnd = 1;
         if (linked.allowances.contains(index)) {
             entity.seamAllowanceMm = linked.allowances.value(index);
             entity.allowanceProfiles.clear();

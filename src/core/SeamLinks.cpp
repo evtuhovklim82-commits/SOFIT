@@ -154,13 +154,31 @@ SeamLinkReport PatternDocument::inspectSeamLinks() const {
             total += end - start;
         return total;
     };
-    const auto locate = [](const SeamSection& section, const Intervals& intervals, double at) {
+    const auto locate = [&](const SeamSection& section, const Intervals& intervals, double at)
+            -> std::optional<std::pair<qsizetype, double>> {
         for (const auto& [start, end] : intervals) {
-            if (at < end - start)
-                return section.notchAt(start + at);
+            if (at < end - start) {
+                const auto fraction = start + at;
+                if (const auto interior = section.notchAt(fraction))
+                    return interior;
+                // A synthetic split of one source edge may carry a mark on
+                // its junction. An original junction remains ambiguous.
+                double distance = 0;
+                for (qsizetype i = 1; i < section.edges.size(); ++i) {
+                    const auto& before = section.edges[i - 1];
+                    const auto& after = section.edges[i];
+                    distance += before.lengthMm;
+                    if (std::abs(distance - fraction * section.lengthMm) > 1e-6)
+                        continue;
+                    const auto& source = entities_[before.index].seamSourceName;
+                    if (!source.isEmpty() && source == entities_[after.index].seamSourceName)
+                        return std::pair{after.index, after.reversed ? 1. : 0.};
+                }
+                return {};
+            }
             at -= end - start;
         }
-        return std::optional<std::pair<qsizetype, double>>{};
+        return {};
     };
     for (const auto& link : seamLinks_) {
         auto& check = report.checks.emplaceBack();

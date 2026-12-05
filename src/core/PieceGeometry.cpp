@@ -601,10 +601,9 @@ PieceGeometry analyzePiece(const PatternDocument& document, qsizetype piece) {
         }
         const auto anchorAt = [&](double fraction) -> std::optional<QLineF> {
             const auto distance = (span.reversed ? 1 - fraction : fraction) * distances.back();
-            const auto index = std::upper_bound(distances.begin(), distances.end(), distance)
-                - distances.begin() - 1;
-            if (index < 0 || index + 1 >= distances.size())
-                return {};
+            const auto index = std::clamp<qsizetype>(
+                std::upper_bound(distances.begin(), distances.end(), distance) - distances.begin() - 1,
+                0, distances.size() - 2);
             const auto& chord = chords[span.first + index];
             const auto tangent = (chord.end - chord.start) / (distances[index + 1] - distances[index]);
             const auto anchor = chord.start + tangent * (distance - distances[index]);

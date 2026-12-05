@@ -659,6 +659,9 @@ bool PatternDocument::replayModeling(QVector<Entity>& entities, const Production
             local.insert(entity.draftName, working.entities().size());
             indices.append(index);
             entity.piece = entity.piece == piece ? 0 : -1;
+            if (step.contour == ContourOperation::SpreadAtCrossing && entity.layer == Layer::Main
+                && entity.seamSourceName.isEmpty())
+                entity.seamSourceName = entity.draftName;
             entity.draftName.clear();
             working.insert(working.entities().size(), entity);
         };

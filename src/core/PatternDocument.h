@@ -83,6 +83,7 @@ struct Entity {
     QMap<QString, QVector<QPair<double, double>>> allowanceProfiles;
     QString seamSourceName; // Transient provenance of a projected cut fragment.
     double seamSourceStart = 0;
+    double seamSourceEnd = 1;
 };
 
 // A step addresses its inputs by persistent formula object names.

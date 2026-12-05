@@ -47,7 +47,7 @@ bool freeEndpoint(const PatternDocument& document, qsizetype index, QPointF poin
 }
 }
 
-std::optional<EdgePair> splitEdge(const Entity& edge, double t) {
+std::optional<EdgePair> splitEdge(const Entity& edge, double t, SplitMarkPolicy policy) {
     if (!validEdge(edge) || !(t > 0 && t < 1))
         return std::nullopt;
 
@@ -68,8 +68,12 @@ std::optional<EdgePair> splitEdge(const Entity& edge, double t) {
     const auto join = *leftLength / (*leftLength + *rightLength);
     const auto distribute = [&](const EdgeMarks& marks, EdgeMarks& left, EdgeMarks& right) {
         const auto place = [&](double fraction, auto add) {
-            if (std::abs(fraction - join) <= 1e-9)
-                return false;
+            if (std::abs(fraction - join) <= 1e-9) {
+                if (policy == SplitMarkPolicy::RejectAtJoin)
+                    return false;
+                add(right, 0);
+                return true;
+            }
             if (fraction < join)
                 add(left, fraction / join);
             else
@@ -106,6 +110,26 @@ std::optional<EdgePair> splitEdge(const Entity& edge, double t) {
             return std::nullopt;
         result[0].gradedMarks.insert(size.key(), std::move(left));
         result[1].gradedMarks.insert(size.key(), std::move(right));
+    }
+    for (auto& part : result)
+        part.allowanceProfiles.clear();
+    for (auto size = edge.allowanceProfiles.cbegin(); size != edge.allowanceProfiles.cend(); ++size) {
+        if (size->isEmpty())
+            continue;
+        auto& first = result[0].allowanceProfiles[size.key()];
+        auto& second = result[1].allowanceProfiles[size.key()];
+        double rightWidth = size->front().second;
+        for (const auto& [start, width] : *size) {
+            if (start < join - 1e-9)
+                first.append({start / join, width});
+            if (start <= join + 1e-9)
+                rightWidth = width;
+        }
+        second.append({0, rightWidth});
+        for (const auto& [start, width] : *size) {
+            if (start > join + 1e-9)
+                second.append({(start - join) / (1 - join), width});
+        }
     }
     return result;
 }

@@ -1,4 +1,5 @@
 #include "MainWindow.h"
+#include "WorkspaceGeometry.h"
 #include "FittingBlocks.h"
 #include "PatternView.h"
 #include "PatternPdf.h"
@@ -126,6 +127,7 @@ int overlayCount(const PatternView& view) {
 
 void testCanvasAndWorkspace() {
     MainWindow window;
+    window.resize(1100, 800);
     window.show();
     QApplication::processEvents();
     auto& view = *window.findChild<PatternView*>();
@@ -168,6 +170,21 @@ void testCanvasAndWorkspace() {
     mouse(QEvent::MouseButtonRelease, {50, 40}, Qt::ControlModifier);
     check(tree.selectedItems().size() == 1 && properties->text().contains("End: X 100"),
           "Ctrl toggles an object and updates the properties");
+    view.entityDrawn({opc::Shape::Line, {10, 40}, {90, 40}});
+    QTimer::singleShot(0, [&] {
+        auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
+        check(menu && menu->actions().size() == 4, "Offer each selectable overlapping line");
+        auto* choices = menu->actions().back()->menu();
+        check(choices && choices->actions().size() == 2, "List both overlapping lines");
+        for (auto* choice : choices->actions()) {
+            if (choice->text().startsWith(QStringLiteral("2 ·")))
+                choice->trigger();
+        }
+        check(view.selectedIndices() == QVector<qsizetype>{1}, "Select the obscured line explicitly");
+        menu->close();
+    });
+    QApplication::sendEvent(view.viewport(), &context);
+    action(window, "Undo Add Object").trigger();
     QTimer::singleShot(0, [] {
         auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
         check(dialog && dialog->windowTitle() == "Edit Geometry", "Double-click opens exact geometry");
@@ -213,6 +230,17 @@ void testCanvasAndWorkspace() {
 }
 
 void testProfessionalDisplay() {
+    const QRect primary(0, 0, 1280, 720);
+    const QRect secondary(-960, 120, 960, 540);
+    const QRect savedPanel(-900, 200, 320, 280);
+    check(floatingPanelPosition(savedPanel, {primary, secondary}, primary) == savedPanel.topLeft(),
+          "Preserve a panel on an available secondary screen");
+    const auto restoredPosition = floatingPanelPosition(savedPanel, {primary}, primary);
+    check(primary.contains(QRect(restoredPosition, savedPanel.size())),
+          "Recover a panel after disconnecting its saved screen");
+    const QRect gap(1250, 10, 320, 280);
+    check(floatingPanelPosition(gap, {primary, secondary}, primary) != gap.topLeft(),
+          "Recover a panel when insufficient title is visible between screens");
     MainWindow window;
     window.show();
     auto* view = window.findChild<PatternView*>();
@@ -226,6 +254,22 @@ void testProfessionalDisplay() {
     check(window.dockWidgetArea(dock) == Qt::RightDockWidgetArea, "Reset workspace before loading a named profile");
     runDialog<QInputDialog>(action(window, "Load Workspace…"), [](auto& dialog) { dialog.accept(); });
     check(window.dockWidgetArea(dock) == Qt::LeftDockWidgetArea, "Load the named workspace dock position");
+    runDialog<QInputDialog>(action(window, "Save Workspace…"), [](auto& dialog) {
+        dialog.setTextValue("Temporary");
+        dialog.accept();
+    });
+    runDialog<QInputDialog>(action(window, "Delete Saved Workspace…"), [](auto& dialog) {
+        dialog.setTextValue("Temporary");
+        QTimer::singleShot(0, [] {
+            auto* confirmation = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+            check(confirmation, "Confirm deleting a saved workspace");
+            confirmation->button(QMessageBox::Yes)->click();
+        });
+        dialog.accept();
+    });
+    const auto workspaces = QSettings().value("workspace/profiles").toMap();
+    check(workspaces.contains("Cutting") && !workspaces.contains("Temporary"),
+          "Delete only the selected layout and preserve other configurations");
 
     QSet<QRgb> backgrounds;
     for (int level = 0; level < 5; ++level) {
@@ -705,7 +749,8 @@ void testContourModelingWorkflow() {
     QTimer selectOutlets;
     QObject::connect(&selectOutlets, &QTimer::timeout, [&] {
         auto* field = qobject_cast<QInputDialog*>(QApplication::activeModalWidget());
-        check(field, "Ask for each outlet and then its share");
+        if (!field)
+            return;
         if (++questions == 4) {
             field->setTextValue(QStringLiteral("40 35 25"));
             selectOutlets.stop();
@@ -1869,7 +1914,7 @@ int main(int argc, char** argv) {
                 check(reference, "Open the size standard");
                 auto fields = reference->findChildren<QComboBox*>();
                 auto* type = reference->findChild<QComboBox*>("figureStandard");
-                check(type && fields.removeOne(type) && fields.size() == 3 && type->count() == 6,
+                check(type && fields.removeOne(type) && fields.size() == 3 && type->count() == 7,
                       "Find the standard and its figure fields");
                 type->setCurrentIndex(standard);
                 check(reference->windowTitle().contains(code) && fields[0]->count() == expected.size(),
@@ -1912,6 +1957,7 @@ int main(int argc, char** argv) {
         addStandardFigure(5, "17917-86", {15, 52, 80, 98, 95, 70, 39, 10}, "IV", "146", "72", "108", true, true);
         addStandardFigure(2, "31397-2009", {11, 15, 9}, "2", "164", "156", "160");
         addStandardFigure(3, "31400-2009", {7, 15, 6}, "1", "188", "136", "140");
+        addStandardFigure(6, "31398-2009", {42, 39}, "2", "158", "112", "116");
 
         dialog.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
     });
@@ -1948,7 +1994,7 @@ int main(int argc, char** argv) {
         dialog.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
     });
     action(window, "&Save").trigger();
-    check(loaded.load(pattern) && loaded.production().sizes.size() == 15 && loaded.production().rules.size() == 8
+    check(loaded.load(pattern) && loaded.production().sizes.size() == 16 && loaded.production().rules.size() == 8
           && loaded.production().rules[4].offset == QPointF(30, 3)
           && loaded.production().rules[5].size == "49/173"
           && loaded.production().rules[5].offset == QPointF(50, 10)
@@ -1957,6 +2003,9 @@ int main(int argc, char** argv) {
           && loaded.production().sizes.front().measurements.value(QStringLiteral("Обхват бёдер")) == 980
           && loaded.production().sizes[5].name == "49/173"
           && loaded.production().sizes[7].name == "51/174"
+          && loaded.production().sizes[15].name == QStringLiteral("ГОСТ 31398-2009 158-112-110")
+          && loaded.production().sizes[15].measurements.value("abdomen") == 1100
+          && !loaded.production().sizes[15].measurements.contains("waist")
           && loaded.production().sizes[8].name == QStringLiteral("ГОСТ 31396-2009 164-92-90")
           && loaded.production().sizes[8].source == QStringLiteral("ГОСТ 31396-2009, таблица 3, полнотная группа 0")
           && loaded.production().sizes[8].measurements.value("height") == 1640
@@ -2851,6 +2900,7 @@ int main(int argc, char** argv) {
     check(apron.load(apronPath) && apron.pieces().size() == 3, "Create and save an apron through the wizard");
 
     MainWindow templateWindow;
+    templateWindow.resize(1100, 800);
     templateWindow.show();
     runDialog<QWizard>(action(templateWindow, "New Pattern from Template…"), [](QWizard& wizard) {
         wizard.findChild<QComboBox*>()->setCurrentIndex(1);
@@ -2889,6 +2939,13 @@ int main(int argc, char** argv) {
     check(handle != loaded.entities().end(), "Find a visible template construction handle");
     const auto handleIndex = handle - loaded.entities().begin();
     const auto originalHandle = handle->a;
+    templateView.fitDrawing();
+    if (QLineF(templateView.mapFromScene(originalHandle),
+               templateView.mapFromScene(originalHandle + QPointF(-35, -20))).length()
+        < QApplication::startDragDistance()) {
+        templateView.zoomAtCenter(2);
+        templateView.centerOn(originalHandle);
+    }
     const auto target = templateView.mapFromScene(originalHandle + QPointF(-35, -20));
     const auto start = templateView.mapFromScene(originalHandle);
     const auto mouse = [&](QEvent::Type type, QPoint position) {

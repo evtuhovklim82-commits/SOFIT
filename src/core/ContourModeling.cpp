@@ -334,6 +334,11 @@ ContourEditResult modelContour(const PatternDocument& document, qsizetype piece,
             auto entity = source[i];
             if (entity.piece != piece && !guides.contains(i))
                 continue;
+            if (entity.layer == Layer::Main && (entity.shape == Shape::Line || entity.shape == Shape::Curve)
+                && entity.seamSourceName.isEmpty())
+                entity.seamSourceName = entity.draftName;
+            const auto sourceStart = entity.seamSourceStart;
+            const auto sourceEnd = entity.seamSourceEnd;
             if (entity.shape != Shape::Curve && entity.shape != Shape::Line && entity.shape != Shape::Point)
                 return failure(invalid);
             if (asymmetric) {
@@ -364,18 +369,25 @@ ContourEditResult modelContour(const PatternDocument& document, qsizetype piece,
                         segment.b = map(segment.b);
                         if (segment.shape == Shape::Curve)
                             segment.control = map(segment.control);
-                        if (first)
-                            result.replace(i, segment);
-                        else
+                        if (first) {
+                            // Insert the redistributed size overrides as computed by splitEdge.
+                            result.remove(i);
+                            result.insert(i, segment);
+                        } else {
                             fragments.append(segment);
+                        }
                     };
                     double previous = 0;
                     for (const auto fraction : splits) {
-                        const auto parts = splitEdge(entity, (fraction - previous) / (1 - previous));
-                        if (!parts || !entity.allowanceProfiles.isEmpty())
+                        const auto parts = splitEdge(entity, (fraction - previous) / (1 - previous),
+                                                     SplitMarkPolicy::KeepOnFollowingEdge);
+                        if (!parts)
                             return failure(QT_TRANSLATE_NOOP("ContourModeling", "Cannot unambiguously redistribute edge marks or the allowance profile at a guide axis."));
-                        appendMapped((*parts)[0], previous == 0);
+                        auto firstPart = (*parts)[0];
+                        firstPart.seamSourceEnd = std::lerp(sourceStart, sourceEnd, fraction);
+                        appendMapped(firstPart, previous == 0);
                         entity = (*parts)[1];
+                        entity.seamSourceStart = firstPart.seamSourceEnd;
                         previous = fraction;
                     }
                     appendMapped(entity, false);
@@ -1370,6 +1382,7 @@ ContourEditResult evaluateSizeCuts(const PatternDocument& document, qsizetype pi
                 restored.draftName.clear();
                 restored.seamSourceName = edge.draftName;
                 restored.seamSourceStart = fragment.start;
+                restored.seamSourceEnd = fragment.end;
                 restored.piece = part.piece;
                 restored.a = fragment.reversed ? part.b : part.a;
                 restored.b = fragment.reversed ? part.a : part.b;
@@ -1382,25 +1395,19 @@ ContourEditResult evaluateSizeCuts(const PatternDocument& document, qsizetype pi
                 offset += lengths[j];
                 const auto end = offset / total;
                 const auto local = [&](double fraction) { return (fraction - start) / (end - start); };
-                const auto interior = [&](double fraction) {
-                    return fraction > start + 1e-8 && fraction < end - 1e-8;
-                };
-                const auto junction = [&](double fraction) {
-                    return std::abs(fraction - start) <= 1e-8 || std::abs(fraction - end) <= 1e-8;
+                const auto belongs = [&](double fraction) {
+                    return fraction >= start - 1e-8
+                        && (fraction < end - 1e-8 || j + 1 == fragments.size());
                 };
                 restored.seamNotches.clear();
                 for (const auto fraction : edge.seamNotches) {
-                    if (junction(fraction))
-                        return unbound();
-                    if (interior(fraction))
-                        restored.seamNotches.append(local(fraction));
+                    if (belongs(fraction))
+                        restored.seamNotches.append(std::clamp(local(fraction), 0., 1.));
                 }
                 restored.seamSymbols.clear();
                 for (auto symbol : edge.seamSymbols) {
-                    if (junction(symbol.fraction))
-                        return unbound();
-                    if (interior(symbol.fraction)) {
-                        symbol.fraction = local(symbol.fraction);
+                    if (belongs(symbol.fraction)) {
+                        symbol.fraction = std::clamp(local(symbol.fraction), 0., 1.);
                         restored.seamSymbols.append(symbol);
                     }
                 }
