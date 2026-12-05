@@ -1,5 +1,6 @@
 #include "ContourModeling.h"
 #include "Production.h"
+#include "Modeling.h"
 
 #include <QCoreApplication>
 #include <QMap>
@@ -339,43 +340,45 @@ ContourEditResult modelContour(const PatternDocument& document, qsizetype piece,
                 const auto from = basis(entity.a), to = basis(entity.b);
                 QVector<double> splits;
                 const auto axis = [&](double start, double end, double control) {
-                    if (entity.shape == Shape::Curve)
-                        return std::min({start, end, control}) >= -1e-8 || std::max({start, end, control}) <= 1e-8;
-                    if (entity.shape == Shape::Line && std::min(start, end) < -1e-8 && std::max(start, end) > 1e-8)
-                        splits.append(start / (start - end));
-                    return true;
+                    const std::array coefficients{start, entity.shape == Shape::Curve ? 2 * (control - start) : end - start,
+                        entity.shape == Shape::Curve ? start - 2 * control + end : 0.};
+                    for (const double root : crossingRoots(coefficients)) {
+                        if (root > 1e-8 && root < 1 - 1e-8)
+                            splits.append(root);
+                    }
                 };
-                const auto control = basis(entity.control);
-                if (!axis(from.x(), to.x(), control.x()) || !axis(from.y(), to.y(), control.y()))
-                    return failure(QT_TRANSLATE_NOOP("ContourModeling", "Split curves at the guide axes before asymmetric spreading."));
+                if (entity.shape != Shape::Point) {
+                    const auto control = basis(entity.control);
+                    axis(from.x(), to.x(), control.x());
+                    axis(from.y(), to.y(), control.y());
+                }
                 std::ranges::sort(splits);
-                if (splits.size() == 2 && std::abs(splits[0] - splits[1]) < 1e-8)
-                    splits.removeLast();
-                // A marked edge cannot be subdivided without remapping its arc-length references.
-                if (!splits.isEmpty() && (!entity.seamNotches.isEmpty() || !entity.seamSymbols.isEmpty()
-                    || !entity.gradedMarks.isEmpty() || !entity.allowanceProfiles.isEmpty()))
-                    return failure(QT_TRANSLATE_NOOP("ContourModeling", "A marked edge crosses a guide axis."));
+                splits.erase(std::unique(splits.begin(), splits.end(), [](double lhs, double rhs) {
+                    return std::abs(lhs - rhs) <= 1e-8;
+                }), splits.end());
                 if (!splits.isEmpty()) {
                     splitKeys.append(QStringLiteral("sector:%1:%2:%3").arg(i).arg(splits.size())
                         .arg((from.x() < -1e-8 ? 1 : 0) + (from.y() < -1e-8 ? 2 : 0)));
-                    auto segment = entity;
-                    const auto chord = entity.b - entity.a;
-                    for (const auto fraction : splits) {
-                        segment.b = entity.a + fraction * chord;
-                        auto mapped = segment;
-                        mapped.a = map(segment.a);
-                        mapped.b = map(segment.b);
-                        mapped.bevelAtEnd.reset();
-                        if (segment.a == entity.a)
-                            result.replace(i, mapped);
+                    const auto appendMapped = [&](Entity segment, bool first) {
+                        segment.a = map(segment.a);
+                        segment.b = map(segment.b);
+                        if (segment.shape == Shape::Curve)
+                            segment.control = map(segment.control);
+                        if (first)
+                            result.replace(i, segment);
                         else
-                            fragments.append(mapped);
-                        segment.a = segment.b;
-                        segment.bevelAtStart.reset();
+                            fragments.append(segment);
+                    };
+                    double previous = 0;
+                    for (const auto fraction : splits) {
+                        const auto parts = splitEdge(entity, (fraction - previous) / (1 - previous));
+                        if (!parts || !entity.allowanceProfiles.isEmpty())
+                            return failure(QT_TRANSLATE_NOOP("ContourModeling", "Cannot unambiguously redistribute edge marks or the allowance profile at a guide axis."));
+                        appendMapped((*parts)[0], previous == 0);
+                        entity = (*parts)[1];
+                        previous = fraction;
                     }
-                    segment.a = map(segment.a);
-                    segment.b = map(entity.b);
-                    fragments.append(segment);
+                    appendMapped(entity, false);
                     continue;
                 }
             }

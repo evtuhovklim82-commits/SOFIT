@@ -378,6 +378,10 @@
         <source>A marked edge crosses a guide axis.</source>
         <translation>A marked edge crosses a guide axis.</translation>
     </message>
+    <message>
+        <source>Cannot unambiguously redistribute edge marks or the allowance profile at a guide axis.</source>
+        <translation>Cannot unambiguously redistribute edge marks or the allowance profile at a guide axis.</translation>
+    </message>
 </context>
     <context>
         <name>DxfImport</name>

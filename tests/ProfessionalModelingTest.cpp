@@ -443,6 +443,26 @@ void checkRotationHistory() {
           && near(asymBounds.right(), 182) && near(asymBounds.bottom(), 168),
           "Expand the four guide rays independently without moving their common node");
     roundTripAndExport(asymmetric, "L");
+    auto markedCrossingDraft = crossingDraft;
+    markedCrossingDraft.points.append({"TopBend", "width/2", "-20"});
+    markedCrossingDraft.edges.front().control = QStringLiteral("TopBend");
+    std::ranges::find(markedCrossingDraft.points, QStringLiteral("E"), &DraftPoint::name)->y = QStringLiteral("-10");
+    auto markedCrossing = formulaPanel(markedCrossingDraft, {"guide", "curve", "transverse"});
+    const auto markedTopIndex = namedEdge(markedCrossing, "top");
+    auto markedTop = markedCrossing.entities()[markedTopIndex];
+    markedTop.piece = 0;
+    markedTop.seamNotches = {0.25, 0.75};
+    markedTop.seamSymbols = {{PieceSymbol::Cross, 0.15, 2, 4, false}};
+    markedCrossing.replace(markedTopIndex, markedTop);
+    markedCrossing.production().sizes.append({"L", {{"width", 140}}});
+    check(markedCrossing.appendContour(0, ContourOperation::SpreadAtCrossing,
+        {namedEdge(markedCrossing, "guide"), namedEdge(markedCrossing, "transverse")}, 0, &error, "width/5", {}, {0, 2, 1, 3}), error);
+    const auto expandedMark = analyzePiece(gradedPattern(markedCrossing, "L"), 0);
+    check(expandedMark.error == ContourError::None && expandedMark.notchAnchors.size() == 2
+          && expandedMark.symbolAnchors.size() == 1, "Split a marked quadratic at the axis and retain its marks");
+    roundTripAndExport(markedCrossing, "L");
+
+
 
     check(distributed.appendContour(0, ContourOperation::SpreadAtCrossing,
         {namedEdge(distributed, "guide"), horizontal}, 0, &error, "width/5"), error);
@@ -3064,6 +3084,12 @@ void checkDesignerTools() {
             const auto collar = analyzePiece(pattern, pattern.pieces().size() - 1);
             const auto front = seamLength(pattern.entities()[namedEdge(pattern, "front_neck")]);
             const auto attached = seamLength(pattern.entities()[namedEdge(pattern, "finish_collar_front_neck")]);
+            const auto& roll = pattern.entities()[namedEdge(pattern, "front_guide_lapel_roll")];
+            const auto& neck = pattern.entities()[namedEdge(pattern, "front_neck")];
+            check(roll.layer == Layer::Construction && roll.piece == 0
+                  && near(roll.b.x(), (neck.a.x() + neck.b.x()) / 2)
+                  && near(roll.b.y(), (neck.a.y() + neck.b.y()) / 2),
+                  "Keep the lapel roll guide bound to the graded front neckline");
             check(front && attached && near(*front, *attached) && !collar.allowanceFailed
                   && !collar.allowance.isEmpty(), "Grade the collar outline and fit the front neckline");
         }

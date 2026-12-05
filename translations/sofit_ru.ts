@@ -378,6 +378,10 @@
         <source>A marked edge crosses a guide axis.</source>
         <translation>Кромка с разметкой пересекает направляющую.</translation>
     </message>
+    <message>
+        <source>Cannot unambiguously redistribute edge marks or the allowance profile at a guide axis.</source>
+        <translation>Не удалось однозначно перенести обозначения или профиль припуска на оси направляющей.</translation>
+    </message>
 </context>
     <context>
         <name>DxfImport</name>

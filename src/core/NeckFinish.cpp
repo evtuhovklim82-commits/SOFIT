@@ -155,6 +155,19 @@ void addNeckFinish(ParametricDraft& draft, PatternDocument& document, const Bodi
             {"NCRollShoulder", "(NCShoulderneck.x+NCShoulderouter.x)/2",
                 "(NCShoulderneck.y+NCShoulderouter.y)/2"}};
         draft.edges.append({"finish_collar_guide_roll", "NCRollBack", "NCRollShoulder", {}});
+        draft.parameters.append(DraftParameter{"lapel_break_height",
+            "front_neck_depth+(armhole_depth-front_neck_depth)*0.75"});
+        draft.points += QVector<DraftPoint>{
+            {"FLapelBreak", "FNeck.x", "lapel_break_height"},
+            {"FLapelRollTop", "(FNeck.x+FShoulderStart.x)/2",
+                "(FNeck.y+FShoulderStart.y)/2"},
+            {"FLapelOuter", "FLapelRollTop.x+min(finish_depth/2,neck_width/3)",
+                "FLapelRollTop.y+finish_depth/3"}};
+        draft.edges += QVector<DraftEdge>{
+            {"front_guide_lapel_roll", "FLapelBreak", "FLapelRollTop", {}},
+            {"front_guide_lapel_edge", "FLapelBreak", "FLapelOuter", {}},
+            {"front_guide_lapel_gorge", "FLapelOuter", "FLapelRollTop", {}}};
+
     }
     const auto* name = band ? "Fold-over neckline band (center back fold)"
                      : curvedStand ? "Curved front neck stand (center back fold)"
