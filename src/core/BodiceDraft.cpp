@@ -371,6 +371,15 @@ static std::optional<PatternDocument> draftBodiceBlock(const BodiceMeasurements&
         if (analyzePiece(document, i).error != ContourError::None)
             return fail(QCoreApplication::translate("BodiceDraft", "The measurements do not produce closed sewing contours."));
     }
+    if (options.neckFinish == NeckFinish::Shawl &&
+        !document.addSeamLink(SeamLink{{"back_neck"}, {"front_shawl_neck"}, false, true, 0, 0.02, 1}, error))
+        return std::nullopt;
+    if (options.neckFinish == NeckFinish::Notched) {
+        const SeamLink front{{"front_neck"}, {"finish_collar_front_neck"}, false, true, 0, 0.02, 1};
+        const SeamLink back{{"back_neck"}, {"finish_collar_back_neck"}, false, false, 0, 0.02, 1};
+        if (!document.addSeamLink(front, error) || !document.addSeamLink(back, error))
+            return std::nullopt;
+    }
     if (twoPiece && !document.addSeamLink({
             {"sleeve_front_join"}, {"sleeve_back_join"}, false, true, 0, 0.1, 2
         }, error))

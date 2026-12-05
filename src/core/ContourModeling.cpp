@@ -122,21 +122,14 @@ bool splitBoundary(QVector<Entity>& edges, QPointF point) {
         }))
         return true;
     for (qsizetype i = 0; i < edges.size(); ++i) {
-        auto first = edges[i];
-        const auto parameter = contourEdgeParameter(first, point);
+        const auto parameter = contourEdgeParameter(edges[i], point);
         if (!parameter)
             continue;
-        auto second = first;
-        const auto lerp = [t = *parameter](QPointF a, QPointF b) { return a + t * (b - a); };
-        if (first.shape == Shape::Curve) {
-            first.control = lerp(first.a, first.control);
-            second.control = lerp(second.control, second.b);
-            first.b = second.a = lerp(first.control, second.control);
-        } else {
-            first.b = second.a = lerp(first.a, first.b);
-        }
-        edges[i] = first;
-        edges.insert(i + 1, second);
+        const auto parts = splitEdge(edges[i], *parameter, SplitMarkPolicy::KeepOnFollowingEdge);
+        if (!parts)
+            return false;
+        edges[i] = (*parts)[0];
+        edges.insert(i + 1, (*parts)[1]);
         return true;
     }
     return false;
@@ -155,8 +148,31 @@ QVector<Entity> traceBoundary(QVector<Entity>& edges, QPointF start, QPointF end
             return {};
         auto edge = *next;
         edges.erase(next);
-        if (!near(current, edge.a))
+        if (!near(current, edge.a)) {
             std::swap(edge.a, edge.b);
+            std::swap(edge.bevelAtStart, edge.bevelAtEnd);
+            edge.seamSourceReversed = !edge.seamSourceReversed;
+            if (edge.seamSourceArc)
+                std::swap(edge.seamSourceArc->a, edge.seamSourceArc->b);
+            for (auto& notch : edge.seamNotches)
+                notch = 1 - notch;
+            for (auto& symbol : edge.seamSymbols)
+                symbol.fraction = 1 - symbol.fraction;
+            for (auto& marks : edge.gradedMarks) {
+                for (auto& notch : marks.notches)
+                    notch = 1 - notch;
+                for (auto& symbol : marks.symbols)
+                    symbol.fraction = 1 - symbol.fraction;
+            }
+            for (auto& profile : edge.allowanceProfiles) {
+                for (qsizetype i = 0; i + 1 < profile.size(); ++i)
+                    profile[i].first = 1 - profile[i + 1].first;
+                if (!profile.isEmpty()) {
+                    profile.last().first = 0;
+                    std::ranges::reverse(profile);
+                }
+            }
+        }
         result.append(edge);
         current = edge.b;
         nextPoint.reset();
@@ -284,6 +300,68 @@ std::optional<QPointF> SpreadMotion::offsetFor(const Entity& guide) const {
     return movedPanel.containsPoint(guidePoint(0.5), Qt::OddEvenFill) ? translation : QPointF{};
 }
 
+std::optional<Entity> freeAllowanceT(const PatternDocument& document, qsizetype piece,
+                                     qsizetype boundary, qsizetype guide) {
+    if (piece < 0 || piece >= document.pieces().size() || boundary < 0 || guide < 0
+        || boundary >= document.entities().size() || guide >= document.entities().size())
+        return {};
+    const auto& seam = document.entities()[boundary];
+    const auto& stem = document.entities()[guide];
+    if (seam.piece != piece || seam.layer != Layer::Main || (seam.shape != Shape::Curve && seam.shape != Shape::Line)
+        || stem.layer != Layer::Construction || stem.shape != Shape::Line || (stem.piece != -1 && stem.piece != piece))
+        return {};
+    const QLineF direction(stem.a, stem.b);
+    if (direction.length() <= tolerance)
+        return {};
+    const auto geometry = analyzePiece(document, piece);
+    if (geometry.error != ContourError::None || geometry.allowanceFailed || geometry.allowance.isEmpty()
+        || !geometry.contour.containsPoint(stem.a, Qt::OddEvenFill))
+        return {};
+    const auto unit = (stem.b - stem.a) / direction.length();
+    const QLineF ray(stem.a, stem.b + unit * 500);
+    const auto intersections = [&](const QPolygonF& poly) {
+        QVector<double> hits;
+        for (qsizetype i = 0; i < poly.size(); ++i) {
+            QPointF p;
+            if (ray.intersects(QLineF(poly[i], poly[(i + 1) % poly.size()]), &p) != QLineF::BoundedIntersection)
+                continue;
+            const auto at = QPointF::dotProduct(p - stem.a, unit);
+            if (at > tolerance && std::ranges::none_of(hits, [at](double x) { return std::abs(x - at) <= tolerance; }))
+                hits.append(at);
+        }
+        std::ranges::sort(hits);
+        return hits;
+    };
+    const auto net = intersections(geometry.contour);
+    const auto cut = intersections(geometry.allowance);
+    if (net.isEmpty() || cut.isEmpty() || cut.front() <= net.front() + tolerance
+        || (net.size() > 1 && net[1] < cut.front()))
+        return {};
+
+    const auto v = seam.b - seam.a;
+    const auto w = seam.control - seam.a;
+    const std::array coefficients{cross(seam.a - stem.a, unit),
+        cross(seam.shape == Shape::Curve ? 2 * w : v, unit),
+        seam.shape == Shape::Curve ? cross(v - 2 * w, unit) : 0.};
+    std::optional<double> selected;
+    for (const auto t : crossingRoots(coefficients)) {
+        const auto p = seam.shape == Shape::Curve
+            ? seam.a + t * (2 * w + t * (v - 2 * w)) : seam.a + t * v;
+        const double at = QPointF::dotProduct(p - stem.a, unit);
+        // The contour approximation is within the curve error budget.
+        if (std::abs(at - net.front()) > 0.05)
+            continue;
+        if (selected)
+            return {};
+        selected = at;
+    }
+    if (!selected)
+        return {};
+    Entity result{Shape::Line, stem.a + *selected * unit, stem.a + cut.front() * unit, {}, piece, Layer::Construction};
+    result.dxfLayer = QStringLiteral("SOFIT_ALLOWANCE_T");
+    return result;
+}
+
 ContourEditResult modelContour(const PatternDocument& document, qsizetype piece,
                                ContourOperation operation, const QVector<qsizetype>& guides,
                                double spreadMm, const QVector<double>& outletWeights) {
@@ -320,12 +398,24 @@ ContourEditResult modelContour(const PatternDocument& document, qsizetype piece,
             return QPointF((delta.x() * v.y() - delta.y() * v.x()) / determinant,
                            (u.x() * delta.y() - u.y() * delta.x()) / determinant);
         };
-        const auto map = [&](QPointF point) {
+        const auto map = [&](QPointF point, QPointF sector) {
             const auto local = basis(point);
-            const auto xWeight = asymmetric ? outletWeights[local.x() < 0 ? 0 : 1] : 1.;
-            const auto yWeight = asymmetric ? outletWeights[local.y() < 0 ? 2 : 3] : 1.;
+            const auto xWeight = asymmetric ? outletWeights[sector.x() < 0 ? 0 : 1] : 1.;
+            const auto yWeight = asymmetric ? outletWeights[sector.y() < 0 ? 2 : 3] : 1.;
             return point + local.x() * xWeight * (spreadMm / first.length()) * u
                 + local.y() * yWeight * (spreadMm / second.length()) * v;
+        };
+        const auto mapped = [&](Entity edge) {
+            const auto before = edge;
+            const auto midpoint = edge.shape == Shape::Curve
+                ? (edge.a + 2 * edge.control + edge.b) / 4 : (edge.a + edge.b) / 2;
+            const auto sector = basis(midpoint);
+            edge.a = map(edge.a, sector);
+            edge.b = map(edge.b, sector);
+            if (edge.shape == Shape::Curve)
+                edge.control = map(edge.control, sector);
+            transportEdgeMarks(before, edge);
+            return edge;
         };
         auto result = document;
         QVector<Entity> fragments;
@@ -334,6 +424,11 @@ ContourEditResult modelContour(const PatternDocument& document, qsizetype piece,
             auto entity = source[i];
             if (entity.piece != piece && !guides.contains(i))
                 continue;
+            if (entity.layer == Layer::Main && (entity.shape == Shape::Line || entity.shape == Shape::Curve)
+                && entity.seamSourceName.isEmpty())
+                entity.seamSourceName = entity.draftName;
+            if (!entity.seamSourceName.isEmpty() && !entity.seamSourceArc && !entity.seamSourceBridge)
+                entity.seamSourceArc = SeamSourceArc{entity.a, entity.b, entity.control, entity.shape == Shape::Curve};
             if (entity.shape != Shape::Curve && entity.shape != Shape::Line && entity.shape != Shape::Point)
                 return failure(invalid);
             if (asymmetric) {
@@ -360,19 +455,20 @@ ContourEditResult modelContour(const PatternDocument& document, qsizetype piece,
                     splitKeys.append(QStringLiteral("sector:%1:%2:%3").arg(i).arg(splits.size())
                         .arg((from.x() < -1e-8 ? 1 : 0) + (from.y() < -1e-8 ? 2 : 0)));
                     const auto appendMapped = [&](Entity segment, bool first) {
-                        segment.a = map(segment.a);
-                        segment.b = map(segment.b);
-                        if (segment.shape == Shape::Curve)
-                            segment.control = map(segment.control);
-                        if (first)
-                            result.replace(i, segment);
-                        else
+                        segment = mapped(std::move(segment));
+                        if (first) {
+                            // Insert the redistributed size overrides as computed by splitEdge.
+                            result.remove(i);
+                            result.insert(i, segment);
+                        } else {
                             fragments.append(segment);
+                        }
                     };
                     double previous = 0;
                     for (const auto fraction : splits) {
-                        const auto parts = splitEdge(entity, (fraction - previous) / (1 - previous));
-                        if (!parts || !entity.allowanceProfiles.isEmpty())
+                        const auto parts = splitEdge(entity, (fraction - previous) / (1 - previous),
+                                                     SplitMarkPolicy::KeepOnFollowingEdge);
+                        if (!parts)
                             return failure(QT_TRANSLATE_NOOP("ContourModeling", "Cannot unambiguously redistribute edge marks or the allowance profile at a guide axis."));
                         appendMapped((*parts)[0], previous == 0);
                         entity = (*parts)[1];
@@ -382,11 +478,8 @@ ContourEditResult modelContour(const PatternDocument& document, qsizetype piece,
                     continue;
                 }
             }
-            entity.a = map(entity.a);
-            entity.b = map(entity.b);
-            if (entity.shape == Shape::Curve)
-                entity.control = map(entity.control);
-            result.replace(i, entity);
+            result.remove(i);
+            result.insert(i, mapped(std::move(entity)));
         }
         for (const auto& fragment : fragments)
             result.insert(result.entities().size(), fragment);
@@ -443,7 +536,13 @@ ContourEditResult modelContour(const PatternDocument& document, qsizetype piece,
         return failure(QT_TRANSLATE_NOOP("ContourModeling", "This piece has notches, grading rules, or fabric placements. Remove those before modeling."));
 
     const auto& entities = document.entities();
-    if (std::ranges::any_of(entities, [piece](const auto& edge) {
+    const bool preserveSpreadEdges = operation == ContourOperation::Spread &&
+        std::ranges::any_of(entities, [piece](const auto& edge) {
+            return edge.piece == piece && (!edge.seamSourceName.isEmpty() || edge.seamAllowanceMm ||
+                !edge.allowanceProfiles.isEmpty() || !edge.seamNotches.isEmpty() ||
+                !edge.seamSymbols.isEmpty() || !edge.gradedMarks.isEmpty() || edge.bevelAtStart || edge.bevelAtEnd);
+        });
+    if (!preserveSpreadEdges && std::ranges::any_of(entities, [piece](const auto& edge) {
             return edge.piece == piece && (edge.seamAllowanceMm || !edge.allowanceProfiles.isEmpty() || !edge.seamNotches.isEmpty()
                 || edge.bevelAtStart || edge.bevelAtEnd || !edge.seamSymbols.isEmpty() || !edge.gradedMarks.isEmpty());
         }))
@@ -468,7 +567,7 @@ ContourEditResult modelContour(const PatternDocument& document, qsizetype piece,
     }
 
     QVector<qsizetype> removed;
-    bool curvedBoundary = redistribute;
+    bool curvedBoundary = redistribute || preserveSpreadEdges;
     for (qsizetype i = 0; i < entities.size(); ++i) {
         const auto& entity = entities[i];
         if (guideSet.contains(i)) {
@@ -924,10 +1023,31 @@ ContourEditResult modelContour(const PatternDocument& document, qsizetype piece,
                         firstEdges.append({Shape::Line, firstEdges.last().b, *crest});
                     firstEdges.append({Shape::Line, firstEdges.last().b, end});
                 };
-                connect(secondEdges.front().a, bTab, bTabControl, bTabCurved, false);
+                const auto connectBoundary = [&](const Entity& next, const std::optional<QPointF>& crest,
+                                                 QPointF control, bool curved, bool reverse) {
+                    const auto previous = firstEdges.back();
+                    connect(next.a, crest, control, curved, reverse);
+                    if (operation != ContourOperation::Spread || previous.seamSourceName.isEmpty()
+                        || next.seamSourceName.isEmpty())
+                        return;
+                    auto& bridge = firstEdges.back();
+                    if (previous.seamSourceName == next.seamSourceName)
+                        bridge.seamSourceName = previous.seamSourceName;
+                    bridge.seamSourceReversed = previous.seamSourceReversed;
+                    bridge.seamSourceStart = bridge.seamSourceEnd = previous.seamSourceReversed
+                        ? previous.seamSourceStart : previous.seamSourceEnd;
+                    bridge.seamSourceBridge = true;
+                    bridge.seamSourceMetadata = previous.seamSourceMetadata;
+                    bridge.seamAllowanceMm = previous.seamAllowanceMm;
+                    for (auto profile = previous.allowanceProfiles.cbegin(); profile != previous.allowanceProfiles.cend(); ++profile) {
+                        if (!profile->isEmpty())
+                            bridge.allowanceProfiles[profile.key()] = {{0., profile->back().second}};
+                    }
+                };
+                connectBoundary(secondEdges.front(), bTab, bTabControl, bTabCurved, false);
                 firstEdges += secondEdges;
-                if (aTab)
-                    connect(firstEdges.front().a, aTab, aTabControl, aTabCurved, true);
+                if (aTab || preserveSpreadEdges)
+                    connectBoundary(firstEdges.front(), aTab, aTabControl, aTabCurved, true);
                 secondEdges.clear();
             }
             // The inserted strip folds in two equally deep layers. Its seam
@@ -1370,6 +1490,7 @@ ContourEditResult evaluateSizeCuts(const PatternDocument& document, qsizetype pi
                 restored.draftName.clear();
                 restored.seamSourceName = edge.draftName;
                 restored.seamSourceStart = fragment.start;
+                restored.seamSourceEnd = fragment.end;
                 restored.piece = part.piece;
                 restored.a = fragment.reversed ? part.b : part.a;
                 restored.b = fragment.reversed ? part.a : part.b;
@@ -1382,25 +1503,19 @@ ContourEditResult evaluateSizeCuts(const PatternDocument& document, qsizetype pi
                 offset += lengths[j];
                 const auto end = offset / total;
                 const auto local = [&](double fraction) { return (fraction - start) / (end - start); };
-                const auto interior = [&](double fraction) {
-                    return fraction > start + 1e-8 && fraction < end - 1e-8;
-                };
-                const auto junction = [&](double fraction) {
-                    return std::abs(fraction - start) <= 1e-8 || std::abs(fraction - end) <= 1e-8;
+                const auto belongs = [&](double fraction) {
+                    return fraction >= start - 1e-8
+                        && (fraction < end - 1e-8 || j + 1 == fragments.size());
                 };
                 restored.seamNotches.clear();
                 for (const auto fraction : edge.seamNotches) {
-                    if (junction(fraction))
-                        return unbound();
-                    if (interior(fraction))
-                        restored.seamNotches.append(local(fraction));
+                    if (belongs(fraction))
+                        restored.seamNotches.append(std::clamp(local(fraction), 0., 1.));
                 }
                 restored.seamSymbols.clear();
                 for (auto symbol : edge.seamSymbols) {
-                    if (junction(symbol.fraction))
-                        return unbound();
-                    if (interior(symbol.fraction)) {
-                        symbol.fraction = local(symbol.fraction);
+                    if (belongs(symbol.fraction)) {
+                        symbol.fraction = std::clamp(local(symbol.fraction), 0., 1.);
                         restored.seamSymbols.append(symbol);
                     }
                 }

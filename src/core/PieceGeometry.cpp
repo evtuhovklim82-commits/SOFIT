@@ -153,7 +153,68 @@ bool separatedCurves(const QVector<Edge>& chords) {
     return true;
 }
 
-QPolygonF offsetRing(const QPolygonF& ring, double width) {
+QPolygonF removeSingleAllowanceLoop(const QPolygonF& offset, const QPolygonF& seam,
+                                    double minimumWidth, bool& crossed) {
+    constexpr qsizetype repairLimit = 2048;
+    if (offset.size() > repairLimit)
+        return {};
+    qsizetype first = -1, second = -1;
+    QPointF junction;
+    for (qsizetype i = 0; i < offset.size(); ++i) {
+        const auto& a = offset[i];
+        const auto& b = offset[(i + 1) % offset.size()];
+        for (qsizetype j = i + 2; j < offset.size(); ++j) {
+            const auto& c = offset[j];
+            const auto& d = offset[(j + 1) % offset.size()];
+            if (!segmentsCross(a, b, c, d))
+                continue;
+            crossed = true;
+            if (first >= 0)
+                return {};
+            first = i;
+            second = j;
+            if (QLineF(a, b).intersects(QLineF(c, d), &junction) != QLineF::BoundedIntersection)
+                return {};
+        }
+    }
+    if (!crossed || minimumWidth <= joinTolerance)
+        return {};
+    const auto ringBetween = [&](qsizetype from, qsizetype to) {
+        QPolygonF result{junction};
+        for (auto k = (from + 1) % offset.size(); k != (to + 1) % offset.size(); k = (k + 1) % offset.size())
+            result.append(offset[k]);
+        return result;
+    };
+    const auto a = ringBetween(first, second);
+    const auto b = ringBetween(second, first);
+    const auto admissible = [&](const QPolygonF& candidate) {
+        if (!simpleRing(candidate) || signedAreaTwice(candidate) * signedAreaTwice(seam) <= 0 ||
+            !std::ranges::all_of(seam, [&](const auto& p) { return candidate.containsPoint(p, Qt::OddEvenFill); }))
+            return false;
+        for (qsizetype i = 0; i < candidate.size(); ++i) {
+            const auto& start = candidate[i];
+            const auto& end = candidate[(i + 1) % candidate.size()];
+            for (qsizetype j = 0; j < seam.size(); ++j) {
+                const auto& c = seam[j];
+                const auto& d = seam[(j + 1) % seam.size()];
+                if (segmentsCross(start, end, c, d) ||
+                    endpointClearance(start, end, c, d) < minimumWidth - joinTolerance)
+                    return false;
+            }
+        }
+        return true;
+    };
+    const bool mainA = admissible(a), mainB = admissible(b);
+    if (mainA == mainB)
+        return {};
+    const auto& discarded = mainA ? b : a;
+    // A same-winding loop can represent intended material. Do not remove it.
+    if (signedAreaTwice(discarded) * signedAreaTwice(seam) >= 0)
+        return {};
+    return mainA ? a : b;
+}
+
+QPolygonF offsetRing(const QPolygonF& ring, double width, PieceGeometry& diagnostic) {
     if (width <= joinTolerance)
         return {};
 
@@ -174,7 +235,12 @@ QPolygonF offsetRing(const QPolygonF& ring, double width) {
             return {};
         offset.append(vertex + shift);
     }
-    if (!simpleRing(offset) || signedAreaTwice(offset) * orientation <= std::abs(signedAreaTwice(ring))
+    if (!simpleRing(offset)) {
+        auto repaired = removeSingleAllowanceLoop(offset, ring, width, diagnostic.allowanceIntersection);
+        diagnostic.allowanceRepaired = !repaired.isEmpty();
+        return repaired;
+    }
+    if (signedAreaTwice(offset) * orientation <= std::abs(signedAreaTwice(ring))
         || !offset.containsPoint(ring.front(), Qt::OddEvenFill))
         return {};
 
@@ -197,7 +263,8 @@ QPolygonF offsetRing(const QPolygonF& ring, double width) {
     return offset;
 }
 
-QPolygonF offsetVariableRing(const QPolygonF& ring, const QVector<Edge>& chords, bool bevel, bool rounded) {
+QPolygonF offsetVariableRing(const QPolygonF& ring, const QVector<Edge>& chords, bool bevel, bool rounded,
+                             PieceGeometry& diagnostic) {
     const double orientation = signedAreaTwice(ring) > 0 ? 1 : -1;
     QPolygonF offset;
     QVector<qsizetype> edgeStarts;
@@ -267,13 +334,19 @@ QPolygonF offsetVariableRing(const QPolygonF& ring, const QVector<Edge>& chords,
         edgeStarts.append(offset.size());
         offset.append(corner);
     }
+    if (!simpleRing(offset)) {
+        const auto minimum = std::ranges::min(chords, {}, &Edge::width).width;
+        auto repaired = removeSingleAllowanceLoop(offset, ring, minimum, diagnostic.allowanceIntersection);
+        diagnostic.allowanceRepaired = !repaired.isEmpty();
+        return repaired;
+    }
     for (qsizetype i = 0; i < chords.size(); ++i) {
         const auto next = (i + 1) % chords.size();
         if (QPointF::dotProduct(offset[edgeEnds[next]] - offset[edgeStarts[i]],
                                 chords[i].end - chords[i].start) <= 0)
             return {};
     }
-    if (!simpleRing(offset) || signedAreaTwice(offset) * orientation <= std::abs(signedAreaTwice(ring)))
+    if (signedAreaTwice(offset) * orientation <= std::abs(signedAreaTwice(ring)))
         return {};
     for (qsizetype i = 0; i < offset.size(); ++i) {
         const auto& a = offset[i];
@@ -583,8 +656,8 @@ PieceGeometry analyzePiece(const PatternDocument& document, qsizetype piece) {
         cuttingRing.reserve(cuttingChords.size());
         for (const auto& chord : cuttingChords)
             cuttingRing.append(chord.start);
-        geometry.allowance = uniform && !bevel && !rounded && !hasOverride ? offsetRing(cuttingRing, width)
-            : offsetVariableRing(cuttingRing, cuttingChords, bevel, rounded);
+        geometry.allowance = uniform && !bevel && !rounded && !hasOverride ? offsetRing(cuttingRing, width, geometry)
+            : offsetVariableRing(cuttingRing, cuttingChords, bevel, rounded, geometry);
         geometry.allowanceFailed = geometry.allowance.isEmpty();
     }
     const double orientation = signedAreaTwice(ring) > 0 ? 1 : -1;
@@ -601,10 +674,9 @@ PieceGeometry analyzePiece(const PatternDocument& document, qsizetype piece) {
         }
         const auto anchorAt = [&](double fraction) -> std::optional<QLineF> {
             const auto distance = (span.reversed ? 1 - fraction : fraction) * distances.back();
-            const auto index = std::upper_bound(distances.begin(), distances.end(), distance)
-                - distances.begin() - 1;
-            if (index < 0 || index + 1 >= distances.size())
-                return {};
+            const auto index = std::clamp<qsizetype>(
+                std::upper_bound(distances.begin(), distances.end(), distance) - distances.begin() - 1,
+                0, distances.size() - 2);
             const auto& chord = chords[span.first + index];
             const auto tangent = (chord.end - chord.start) / (distances[index + 1] - distances[index]);
             const auto anchor = chord.start + tangent * (distance - distances[index]);

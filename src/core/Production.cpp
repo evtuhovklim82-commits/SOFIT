@@ -156,6 +156,22 @@ PatternDocument uncutGradedPattern(const PatternDocument& document, const QStrin
                 entity.a = computed->a;
                 entity.b = computed->b;
                 entity.control = computed->control;
+                entity.seamSourceName = computed->seamSourceName;
+                entity.seamSourceStart = computed->seamSourceStart;
+                entity.seamSourceEnd = computed->seamSourceEnd;
+                entity.seamSourceArc = computed->seamSourceArc;
+                entity.seamSourceReversed = computed->seamSourceReversed;
+                entity.seamSourceBridge = computed->seamSourceBridge;
+                if (computed->seamSourceMetadata) {
+                    const auto marks = computed->gradedMarks.value(size, EdgeMarks{computed->seamNotches, computed->seamSymbols});
+                    entity.seamNotches = marks.notches;
+                    entity.seamSymbols = marks.symbols;
+                    entity.allowanceProfiles.clear();
+                    const auto profile = computed->allowanceProfiles.value(size, computed->allowanceProfiles.value(QString{}));
+                    if (!profile.isEmpty())
+                        entity.allowanceProfiles.insert(QString{}, profile);
+                    entity.seamAllowanceMm = computed->seamAllowanceMm;
+                }
             }
             if (edgeNames == GradeEdgeNames::ForSeamLinks && graded.seamLinks().isEmpty())
                 entity.draftName.clear();
@@ -276,6 +292,11 @@ bool appendMarkerModel(PatternDocument& destination, const PatternDocument& sour
         entity.draftName.clear();
         entity.seamSourceName.clear();
         entity.seamSourceStart = 0;
+        entity.seamSourceEnd = 1;
+        entity.seamSourceArc.reset();
+        entity.seamSourceReversed = false;
+        entity.seamSourceBridge = false;
+        entity.seamSourceMetadata = false;
         if (linked.allowances.contains(index)) {
             entity.seamAllowanceMm = linked.allowances.value(index);
             entity.allowanceProfiles.clear();

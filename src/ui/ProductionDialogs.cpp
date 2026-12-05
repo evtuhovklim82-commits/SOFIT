@@ -446,7 +446,7 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
             QString tableUrl;
             int groups;
         };
-        const std::array<Standard, 6> standards{{
+        const std::array<Standard, 7> standards{{
             {QCoreApplication::translate("ProductionDialogs", "Женские фигуры"), QStringLiteral("ГОСТ 31396-2009"),
              QCoreApplication::translate("ProductionDialogs", "Таблица 3 · 356 фигур"),
              QStringLiteral("https://protect.gost.ru/gost/details/7d9919ad-6695-41c5-93e1-8224eaf3117d"),
@@ -471,8 +471,13 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
              QCoreApplication::translate("ProductionDialogs", "Таблица 1 · 459 фигур · изменения № 1, 2"),
              QStringLiteral("https://protect.gost.ru/gost/details/f9c14536-dd81-443d-af49-cffd76c2b032"),
              QStringLiteral("https://base.garant.ru/5904020/"), 8},
+            {QCoreApplication::translate("ProductionDialogs", "Фигуры беременных женщин"), QStringLiteral("ГОСТ 31398-2009"),
+             QCoreApplication::translate("ProductionDialogs", "Таблица 3 · 81 фигура"),
+             QStringLiteral("https://protect.gost.ru/gost?month=0&page=1189&search=&year=0"),
+             QStringLiteral("https://files.stroyinf.ru/Data2/1/4293808/4293808676.pdf#page=18"), 2},
         }};
-        enum StandardIndex { Women, Men, LargeWomen, LargeMen, Girls, Boys };
+        enum StandardIndex { Women, Men, LargeWomen, LargeMen, Girls, Boys, Maternity };
+        const auto childStandard = [](int index) { return index == Girls || index == Boys; };
         const QStringList childGroups{QStringLiteral("I"), QStringLiteral("II"), QStringLiteral("III"),
             QStringLiteral("IV"), QStringLiteral("V"), QStringLiteral("VI"), QStringLiteral("VII"),
             QStringLiteral("VIII"), QStringLiteral("IX")};
@@ -517,6 +522,13 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
             {{170, 136, 140}, {176, 136, 156}, {182, 136, 156}, {188, 136, 136}},
             {{176, 136, 144}, {182, 136, 144}},
         };
+        // GOST 31398-2009, table 3. Separate each printed bust band.
+        const QVector<QVector<FigureRange>> maternityFigures{
+            {{152, 88, 104}, {158, 84, 104}, {164, 84, 104}, {170, 84, 104}, {176, 88, 104}, {182, 96, 100},
+             {158, 108, 116}, {164, 108, 116}, {170, 108, 116}, {176, 108, 116}},
+            {{152, 88, 100}, {158, 84, 104}, {164, 84, 104}, {170, 84, 104}, {176, 88, 104}, {182, 96, 100},
+             {158, 108, 112}, {164, 108, 116}, {170, 108, 116}, {176, 108, 112}},
+        };
         QMap<int, QMap<int, int>> figures;
         const auto updateBust = [&] {
             const auto previous = bust.currentData();
@@ -535,7 +547,7 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
             height.clear();
             figures.clear();
             const int fullness = group.currentIndex();
-            if (type.currentIndex() == Girls || type.currentIndex() == Boys) {
+            if (childStandard(type.currentIndex())) {
                 const auto rows = type.currentIndex() == Girls
                     ? std::span<const sofit::ChildSizeRow>(sofit::girlsSizeRows)
                     : std::span<const sofit::ChildSizeRow>(sofit::boysSizeRows);
@@ -544,11 +556,11 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
                         figures[row.height].insert(row.bust, waist);
                 }
             } else {
-                const int index = type.currentIndex();
-                const std::array<const QVector<QVector<FigureRange>>*, 4> ranges{
-                    &womenFigures, &menFigures, &largeWomenFigures, &largeMenFigures};
-                const std::array<int, 4> firstOffset{-2, -22, -2, -10};
-                const std::array<int, 4> groupStep{4, 6, 8, 6};
+                const int index = type.currentIndex() == Maternity ? 4 : type.currentIndex();
+                const std::array<const QVector<QVector<FigureRange>>*, 5> ranges{
+                    &womenFigures, &menFigures, &largeWomenFigures, &largeMenFigures, &maternityFigures};
+                const std::array<int, 5> firstOffset{-2, -22, -2, -10, -5};
+                const std::array<int, 5> groupStep{4, 6, 8, 6, 3};
                 const int offset = firstOffset[index] + groupStep[index] * fullness;
                 for (const auto& row : ranges[index]->at(fullness)) {
                     for (int cm = row.firstBust; cm <= row.lastBust; cm += 4)
@@ -570,7 +582,7 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
             const QSignalBlocker blocker(&group);
             group.clear();
             for (int i = 0; i < item.groups; ++i)
-                group.addItem(index >= Girls ? childGroups[i] : QString::number(i + (index != Women)));
+                group.addItem(childStandard(index) ? childGroups[i] : QString::number(i + (index != Women)));
             updateHeight();
         };
         QObject::connect(&type, &QComboBox::currentIndexChanged, &reference, updateStandard);
@@ -583,7 +595,7 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
         QCheckBox additional(QCoreApplication::translate("ProductionDialogs", "Добавить сверенные признаки 2, 4 и 7"));
         additional.setObjectName(QStringLiteral("verifiedAdditionalMeasures"));
         const auto extraRow = [&]() -> const sofit::ChildMeasureRow* {
-            if (type.currentIndex() < Girls)
+            if (!childStandard(type.currentIndex()))
                 return nullptr;
             const auto rows = type.currentIndex() == Girls
                 ? std::span<const sofit::ChildMeasureRow>(sofit::verifiedGirlsMeasures)
@@ -623,12 +635,13 @@ std::optional<opc::ProductionData> editGrading(QWidget* parent, const opc::Patte
         const auto row = [&](const QString& measurement, int cm) {
             return QStringLiteral("%1\t%2\t%3").arg(size, measurement).arg(cm * 10);
         };
-        const auto attribution = index < Girls
+        const auto attribution = !childStandard(index)
             ? QStringLiteral("\t%1, таблица 3, полнотная группа %2").arg(standardId, group.currentText())
             : QStringLiteral("\t%1, таблица 1, изменения № 1, 2, полнотный ряд %2").arg(standardId, group.currentText());
+        const auto thirdMeasure = index == Maternity ? QStringLiteral("abdomen")
+            : index == Women || index == LargeWomen ? QStringLiteral("hip") : QStringLiteral("waist");
         QStringList measurements{row(QStringLiteral("height"), statureCm) + attribution,
-                                 row(QStringLiteral("bust"), bustCm),
-                                 row(index == Women || index == LargeWomen ? QStringLiteral("hip") : QStringLiteral("waist"), thirdCm)};
+                                 row(QStringLiteral("bust"), bustCm), row(thirdMeasure, thirdCm)};
         if (const auto* extra = extraRow(); extra && additional.isChecked()) {
             measurements.front() += index == Girls
                 ? QStringLiteral("; таблица 5, сверенные признаки 2, 4, 7")
