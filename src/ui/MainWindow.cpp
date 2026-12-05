@@ -1,3 +1,4 @@
+#include "WorkspaceGeometry.h"
 #include "DraftTools.h"
 #include "PatternPlot.h"
 #include "InterfacePalette.h"
@@ -57,6 +58,7 @@
 #include <functional>
 #include <QLabel>
 #include <QLineEdit>
+#include <QProgressDialog>
 #include <QLocale>
 #include <QMenuBar>
 #include <QMessageBox>
@@ -77,6 +79,27 @@
 #include <utility>
 
 namespace {
+void restoreFloatingPanelsToAvailableScreens(QMainWindow& window) {
+    auto panels = window.findChildren<QDockWidget*>();
+    QVector<QRect> screens;
+    for (const auto* screen : QGuiApplication::screens())
+        screens.append(screen->availableGeometry());
+    const auto* fallback = window.screen();
+    if (!fallback)
+        return;
+    const auto available = fallback->availableGeometry();
+    for (auto* panel : panels) {
+        if (!panel->isFloating())
+            continue;
+        const auto frame = panel->frameGeometry();
+        if (floatingPanelPosition(frame, screens, available) == frame.topLeft())
+            continue;
+        panel->resize(panel->size().boundedTo(available.size() - QSize(16, 48)));
+        const auto resized = panel->frameGeometry();
+        panel->move(floatingPanelPosition(resized, screens, available));
+    }
+}
+
 QString plotQueueDirectory() {
     return QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)).filePath(QStringLiteral("plot-queue"));
 }
@@ -144,6 +167,7 @@ QString modelingStepName(const opc::ModelingStep& step) {
     case C::Yoke: return text("Yoke");
     case C::Spread: return text("Slash and Spread");
     case C::SpreadAtCrossing: return text("Spread Around Guide Crossing");
+    case C::FreeAllowanceT: return text("Free T Junction");
     case C::Pleat: return text("Box Pleat");
     case C::PleatWithTabs: return text("Pleat with Cut Extensions");
     case C::Gather: return text("Gathering Fullness");
@@ -803,6 +827,23 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
         auto candidate = doc_;
         QString error;
         if (opc::addTAllowanceCorner(candidate, selection[0], selection[1], error))
+            applyPatternEdit(std::move(candidate), title, true);
+        else
+            QMessageBox::warning(this, title, error);
+    });
+    modeling->addAction(tr("Add Free T Junction…"), this, [this] {
+        const auto title = tr("Add Free T Junction…");
+        auto selection = selectedObjects();
+        if (selection.size() != 2) {
+            QMessageBox::information(this, title, tr("Select a sewing edge and a named guide directed from inside the piece towards the cut."));
+            return;
+        }
+        if (doc_.entities()[selection.front()].layer == opc::Layer::Construction)
+            std::swap(selection[0], selection[1]);
+        auto candidate = doc_;
+        QString error;
+        if (candidate.appendContour(doc_.entities()[selection.front()].piece,
+                opc::ContourOperation::FreeAllowanceT, selection, 0, &error))
             applyPatternEdit(std::move(candidate), title, true);
         else
             QMessageBox::warning(this, title, error);
@@ -1710,9 +1751,20 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
         {"constructionTree", constructionTreeAction}, {"diagnosePieces", diagnoseAction}
     });
     connect(view_, &PatternView::selectionMenuRequested, this,
-            [this, editGeometry, deleteAction, fitAction](const QPoint& position) {
+            [this, editGeometry, deleteAction, fitAction](const QPoint& position, const QVector<qsizetype>& objects) {
         QMenu context(this);
         context.addActions({editGeometry, deleteAction, fitAction});
+        if (objects.size() > 1) {
+            auto* choices = context.addMenu(tr("Select Overlapping Object"));
+            for (const auto index : objects) {
+                const auto* row = objects_->topLevelItem(index);
+                const auto label = row ? row->text(0) : QString();
+                auto* choice = choices->addAction(QStringLiteral("%1 · %2").arg(index + 1).arg(label));
+                choice->setCheckable(true);
+                choice->setChecked(view_->selectedIndices().contains(index));
+                connect(choice, &QAction::triggered, this, [this, index] { view_->selectEntities({index}); });
+            }
+        }
         context.exec(position);
     });
     auto* settingsMenu = menuBar()->addMenu(tr("&Settings"));
@@ -1777,9 +1829,28 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
         restoreState(layout.value(QStringLiteral("state")).toByteArray(), 1);
         if (modelingDock_)
             modelingDock_->setVisible(layout.value(QStringLiteral("tree")).toBool());
+        restoreFloatingPanelsToAvailableScreens(*this);
         if (const auto* display = screen())
             resize(size().boundedTo(display->availableGeometry().size() - QSize(16, 48)));
     });
+    viewMenu->addAction(tr("Delete Saved Workspace…"), this, [this] {
+        QSettings settings;
+        auto profiles = settings.value(QStringLiteral("workspace/profiles")).toMap();
+        const auto title = tr("Delete Saved Workspace");
+        if (profiles.isEmpty()) {
+            QMessageBox::information(this, title, tr("No saved workspaces."));
+            return;
+        }
+        bool ok = false;
+        const auto name = QInputDialog::getItem(this, title, tr("Workspace name"), profiles.keys(), 0, false, &ok);
+        if (ok && QMessageBox::question(this, title, tr("Delete workspace %1?").arg(name)) == QMessageBox::Yes) {
+            profiles.remove(name);
+            settings.setValue(QStringLiteral("workspace/profiles"), profiles);
+        }
+    });
+    connect(qApp, &QGuiApplication::screenRemoved, this, [this] {
+        restoreFloatingPanelsToAvailableScreens(*this);
+    }, Qt::QueuedConnection);
     const auto defaultWorkspace = saveState(1);
     viewMenu->addAction(tr("Reset Panel Layout"), this, [this, defaultWorkspace] {
         restoreState(defaultWorkspace, 1);
@@ -1799,6 +1870,7 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
     restoreState(settings.value(QStringLiteral("workspace/layout")).toByteArray(), 1);
     if (settings.value(QStringLiteral("workspace/showConstructionTree"), false).toBool())
         showModelingHistory();
+    restoreFloatingPanelsToAvailableScreens(*this);
     refreshSelectionProperties();
     connect(view_, &PatternView::entityDrawn, this, &MainWindow::addEntity);
     connect(view_, &PatternView::dartDrawn, this, [this](const opc::Entity& first, const opc::Entity& second) {
@@ -2553,8 +2625,13 @@ void MainWindow::diagnoseGradedPieces(const QVector<QAction*>& productionActions
                         .arg(geometry.perimeterMm, 0, 'f', 2)});
             }
             if (geometry.allowanceFailed) {
-                new QTreeWidgetItem(row, {tr("Allowance"), tr("Cut outline could not be generated")});
+                const auto problem = geometry.allowanceIntersection
+                    ? tr("The cut outline crosses itself. Adjust the widths or corner settings for this size.")
+                    : tr("Cut outline could not be generated");
+                new QTreeWidgetItem(row, {tr("Allowance"), problem});
             } else if (!geometry.allowance.isEmpty()) {
+                if (geometry.allowanceRepaired)
+                    new QTreeWidgetItem(row, {tr("Allowance"), tr("A redundant loop was removed from the cut outline.")});
                 const auto bounds = geometry.allowance.boundingRect();
                 new QTreeWidgetItem(row, {tr("Cut dimensions"), tr("%1 × %2 mm")
                     .arg(bounds.width(), 0, 'f', 2).arg(bounds.height(), 0, 'f', 2)});
@@ -5252,7 +5329,33 @@ void MainWindow::showPlotQueue() {
     QVBoxLayout layout(&dialog);
     auto* list = new QListWidget(&dialog);
     layout.addWidget(list);
+    QSettings settings;
+    QFormLayout connection;
+    QLineEdit host(settings.value(QStringLiteral("plot/host")).toString());
+    QSpinBox port;
+    port.setRange(1, 65535);
+    port.setValue(settings.value(QStringLiteral("plot/port"), 9100).toInt());
+    QComboBox destinations;
+    destinations.addItem(tr("Custom connection"));
+    const auto profiles = settings.value(QStringLiteral("plot/profiles")).toMap();
+    for (auto profile = profiles.cbegin(); profile != profiles.cend(); ++profile)
+        destinations.addItem(profile.key(), profile.value());
+    connect(&destinations, &QComboBox::currentIndexChanged, &dialog, [&](int index) {
+        const auto endpoint = destinations.itemData(index).toMap();
+        if (!endpoint.isEmpty()) {
+            host.setText(endpoint.value(QStringLiteral("host")).toString());
+            port.setValue(endpoint.value(QStringLiteral("port")).toInt());
+        }
+    });
+    connection.addRow(tr("Saved plotter connections"), &destinations);
+    connection.addRow(tr("Raw TCP plotter host"), &host);
+    connection.addRow(tr("Port"), &port);
+    layout.addLayout(&connection);
+    QLabel status;
+    status.setWordWrap(true);
+    layout.addWidget(&status);
     QDialogButtonBox buttons(QDialogButtonBox::Close);
+    auto* send = buttons.addButton(tr("Send Plot"), QDialogButtonBox::ActionRole);
     auto* copy = buttons.addButton(tr("Save Plot Copy…"), QDialogButtonBox::ActionRole);
     auto* remove = buttons.addButton(tr("Remove Job"), QDialogButtonBox::ActionRole);
     layout.addWidget(&buttons);
@@ -5263,8 +5366,43 @@ void MainWindow::showPlotQueue() {
             list->setCurrentRow(0);
         copy->setEnabled(list->count() > 0);
         remove->setEnabled(list->count() > 0);
+        send->setEnabled(list->count() > 0);
     };
+    connect(&dialog, &QDialog::finished, &dialog, [&] {
+        settings.setValue(QStringLiteral("plot/host"), host.text().trimmed());
+        settings.setValue(QStringLiteral("plot/port"), port.value());
+        if (!host.text().trimmed().isEmpty()) {
+            auto updated = profiles;
+            const auto hostname = host.text().trimmed();
+            updated.insert(QStringLiteral("%1 · %2").arg(hostname).arg(port.value()),
+                           QVariantMap{{QStringLiteral("host"), hostname}, {QStringLiteral("port"), port.value()}});
+            settings.setValue(QStringLiteral("plot/profiles"), updated);
+        }
+    });
     connect(&buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    connect(send, &QPushButton::clicked, &dialog, [&] {
+        const auto* job = list->currentItem();
+        if (!job)
+            return;
+        if (QMessageBox::question(&dialog, dialog.windowTitle(),
+                tr("Send the selected job as raw HP-GL to %1 on port %2?")
+                    .arg(host.text()).arg(port.value())) != QMessageBox::Yes)
+            return;
+        QProgressDialog progress(tr("Sending plot…"), tr("Cancel"), 0, 0, &dialog);
+        progress.setWindowModality(Qt::WindowModal);
+        progress.setMinimumDuration(0);
+        progress.show();
+        QString error;
+        const auto result = opc::sendQueuedPlot(directory, job->text(), host.text(), quint16(port.value()),
+                                              [&] { return progress.wasCanceled(); }, error);
+        progress.close();
+        if (result == opc::PlotTransfer::Sent)
+            status.setText(tr("Bytes sent. Printing status is unavailable over raw TCP."));
+        else if (result == opc::PlotTransfer::Cancelled)
+            status.setText(tr("Transfer cancelled. The plotter may already have received part of the job."));
+        else
+            status.setText(tr("Transfer failed. %1").arg(error));
+    });
     connect(copy, &QPushButton::clicked, &dialog, [&] {
         const auto* item = list->currentItem();
         if (!item)

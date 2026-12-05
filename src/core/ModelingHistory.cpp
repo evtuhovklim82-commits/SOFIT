@@ -17,6 +17,7 @@ namespace opc {
 namespace {
 constexpr std::array operationKeys{
     std::pair{ContourOperation::SpreadAtCrossing, "spread-at-crossing"},
+    std::pair{ContourOperation::FreeAllowanceT, "free-allowance-t"},
     std::pair{ContourOperation::Cut, "cut"},
     std::pair{ContourOperation::Spread, "spread"},
     std::pair{ContourOperation::TransferDartToOutlet, "transfer-dart"},
@@ -134,6 +135,12 @@ bool PatternDocument::appendSilhouette(qsizetype piece, double axisFraction, dou
     return true;
 }
 
+bool PatternDocument::hasContourHistory() const {
+    return !hiddenSources_.isEmpty() || std::ranges::any_of(history_, [](const auto& step) {
+        return step.contour == ContourOperation::FreeAllowanceT;
+    });
+}
+
 bool PatternDocument::appendContour(qsizetype piece, ContourOperation operation,
                                     const QVector<qsizetype>& guides, double spreadMm, QString* error, const QString& spreadFormula,
                                     const std::optional<QVector<QString>>& followingGuides,
@@ -159,6 +166,16 @@ bool PatternDocument::appendContour(qsizetype piece, ContourOperation operation,
     step.spreadFormula = spreadFormula.trimmed();
     step.followingGuides = followingGuides;
     step.outletWeights = outletWeights;
+    step.preserveSpreadEdges = operation == ContourOperation::Spread &&
+        std::ranges::any_of(entities_, [&](const auto& entity) {
+            return entity.piece == piece && entity.layer == Layer::Main &&
+                (entity.seamAllowanceMm || !entity.seamNotches.isEmpty() || !entity.seamSymbols.isEmpty()
+                    || !entity.gradedMarks.isEmpty() || !entity.allowanceProfiles.isEmpty() ||
+                    entity.bevelAtStart || entity.bevelAtEnd ||
+                    std::ranges::any_of(seamLinks_, [&](const auto& link) {
+                        return link.first.contains(entity.draftName) || link.second.contains(entity.draftName);
+                    }));
+        });
     QSet<qsizetype> identities;
     for (qsizetype i = 0; i < history_.size(); ++i) {
         if (history_[i].contour)
@@ -196,10 +213,17 @@ bool PatternDocument::appendContour(qsizetype piece, ContourOperation operation,
         return false;
     candidate.history_.last().topology = step.topology;
     for (const auto& entity : entities_) {
-        if (!entity.draftName.isEmpty() && !entity.draftName.startsWith(u'@')
+        if (operation != ContourOperation::FreeAllowanceT && !entity.draftName.isEmpty() && !entity.draftName.startsWith(u'@')
             && (step.objects.contains(entity.draftName) || step.guides.contains(entity.draftName))
-            && (!followingGuides || !followingGuides->contains(entity.draftName)))
-            candidate.hiddenSources_.append({entity.draftName, entity.piece, entity.layer});
+            && (!followingGuides || !followingGuides->contains(entity.draftName))) {
+            SourceBinding binding{entity.draftName, entity.piece, entity.layer};
+            if ((operation == ContourOperation::Spread || operation == ContourOperation::SpreadAtCrossing)
+                && entity.layer == Layer::Main && (entity.shape == Shape::Line || entity.shape == Shape::Curve) &&
+                (entity.seamAllowanceMm || !entity.seamNotches.isEmpty() || !entity.seamSymbols.isEmpty()
+                    || !entity.gradedMarks.isEmpty() || !entity.allowanceProfiles.isEmpty() || entity.bevelAtStart || entity.bevelAtEnd))
+                binding.edgeMetadata = entity;
+            candidate.hiddenSources_.append(std::move(binding));
+        }
     }
     if (!candidate.setParametricDraft(draft_, error))
         return false;
@@ -439,6 +463,8 @@ bool PatternDocument::reshapeContourOutput(const QString& name, double riseMm, d
 bool PatternDocument::repeatContourStep(qsizetype index, qsizetype piece, const QVector<qsizetype>& selection, QString* error) {
     if (index >= 0 && index < history_.size()) {
         const auto step = history_[index];
+        if (step.contour == ContourOperation::FreeAllowanceT)
+            return appendContour(piece, *step.contour, selection, 0, error);
         const auto transported = step.followingGuides ? step.followingGuides->size() : 0;
         if (step.contour && selection.size() == step.guides.size() + transported) {
             const QSet<qsizetype> unique(selection.begin(), selection.end());
@@ -574,7 +600,7 @@ bool PatternDocument::removeLastModelingStep(QString* error) {
 }
 
 bool PatternDocument::replayModeling(QVector<Entity>& entities, const ProductionData& production,
-                                    const ParametricDraft& draft, QString* error, ModelingStep* capture) const {
+                                    const ParametricDraft& draft, QString* error, ModelingStep* capture, const QString& size) const {
     QHash<QString, Entity> outputMetadata;
     if (hasContourHistory()) {
         for (const auto& entity : entities_) {
@@ -633,6 +659,34 @@ bool PatternDocument::replayModeling(QVector<Entity>& entities, const Production
             continue;
         }
 
+        if (step.contour == ContourOperation::FreeAllowanceT) {
+            if (step.guides.size() != 2 || step.secondPiece != -1 || !step.edgeShapes.isEmpty())
+                return fail(QCoreApplication::translate("ModelingHistory", "Invalid free T junction."));
+            const auto boundary = objects.value(step.guides[0], -1);
+            const auto guide = objects.value(step.guides[1], -1);
+            auto view = *this;
+            view.entities_ = entities;
+            view.projectedSize_ = size;
+            if (!size.isEmpty()) {
+                for (auto& edge : view.entities_) {
+                    if (edge.allowanceProfiles.contains(size))
+                        edge.allowanceProfiles[QString{}] = edge.allowanceProfiles.value(size);
+                }
+            }
+            const auto piece = boundary >= 0 ? entities[boundary].piece : -1;
+            auto result = freeAllowanceT(view, piece, boundary, guide);
+            if (!result)
+                return fail(QCoreApplication::translate("ModelingHistory", "The directed guide must leave the piece through the selected seam and meet a valid cut outline."));
+            const QStringList topology{QStringLiteral("free-allowance-t")};
+            if (capture && i == history_.size() - 1)
+                capture->topology = topology;
+            else if (step.topology != topology)
+                return fail(QCoreApplication::translate("ModelingHistory", "Invalid free T junction."));
+            result->draftName = QStringLiteral("@%1:1").arg(step.outputIdentity(i));
+            entities.append(std::move(*result));
+            continue;
+        }
+
         const auto anchor = objects.value(step.objects.first(), -1);
         if (anchor < 0)
             return fail(QCoreApplication::translate("ModelingHistory", "Source object '%1' is missing.").arg(step.objects.first()));
@@ -659,6 +713,9 @@ bool PatternDocument::replayModeling(QVector<Entity>& entities, const Production
             local.insert(entity.draftName, working.entities().size());
             indices.append(index);
             entity.piece = entity.piece == piece ? 0 : -1;
+            if ((step.contour == ContourOperation::SpreadAtCrossing || step.preserveSpreadEdges) && entity.layer == Layer::Main
+                && entity.seamSourceName.isEmpty())
+                entity.seamSourceName = entity.draftName;
             entity.draftName.clear();
             working.insert(working.entities().size(), entity);
         };
@@ -787,13 +844,15 @@ bool PatternDocument::replayModeling(QVector<Entity>& entities, const Production
             if (metadata != outputMetadata.cend()) {
                 if (metadata->piece != entity.piece || metadata->layer != entity.layer)
                     return fail(QCoreApplication::translate("ModelingHistory", "A generated edge was reassigned or moved to another layer."));
-                entity.seamAllowanceMm = metadata->seamAllowanceMm;
-                entity.seamNotches = metadata->seamNotches;
-                entity.seamSymbols = metadata->seamSymbols;
-                entity.gradedMarks = metadata->gradedMarks;
-                entity.allowanceProfiles = metadata->allowanceProfiles;
-                entity.bevelAtStart = metadata->bevelAtStart;
-                entity.bevelAtEnd = metadata->bevelAtEnd;
+                if (!entity.seamSourceMetadata) {
+                    entity.seamAllowanceMm = metadata->seamAllowanceMm;
+                    entity.seamNotches = metadata->seamNotches;
+                    entity.seamSymbols = metadata->seamSymbols;
+                    entity.gradedMarks = metadata->gradedMarks;
+                    entity.allowanceProfiles = metadata->allowanceProfiles;
+                    entity.bevelAtStart = metadata->bevelAtStart;
+                    entity.bevelAtEnd = metadata->bevelAtEnd;
+                }
                 entity.dxfLayer = metadata->dxfLayer;
             }
             const auto shape = step.edgeShapes.constFind(entity.draftName);

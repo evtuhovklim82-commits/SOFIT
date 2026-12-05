@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "Modeling.h"
 #include "PieceGeometry.h"
 
@@ -47,7 +48,48 @@ bool freeEndpoint(const PatternDocument& document, qsizetype index, QPointF poin
 }
 }
 
-std::optional<EdgePair> splitEdge(const Entity& edge, double t) {
+double transportedArcFraction(const Entity& before, const Entity& after, double fraction) {
+    if (before.shape != Shape::Curve || after.shape != Shape::Curve || fraction <= 0 || fraction >= 1)
+        return fraction;
+    const auto prefixLength = [](const Entity& edge, double t) {
+        const auto control = edge.a + t * (edge.control - edge.a);
+        const auto right = edge.control + t * (edge.b - edge.control);
+        return seamLength({Shape::Curve, edge.a, control + t * (right - control), control}).value_or(0);
+    };
+    const auto sourceLength = seamLength(before);
+    const auto targetLength = seamLength(after);
+    if (!sourceLength || !targetLength || *sourceLength <= 0 || *targetLength <= 0)
+        return fraction;
+    double lower = 0, upper = 1;
+    for (int i = 0; i < 32; ++i) {
+        const double middle = (lower + upper) / 2;
+        if (prefixLength(before, middle) < *sourceLength * fraction)
+            lower = middle;
+        else
+            upper = middle;
+    }
+    return std::clamp(prefixLength(after, (lower + upper) / 2) / *targetLength, 0., 1.);
+}
+
+void transportEdgeMarks(const Entity& before, Entity& after) {
+    const auto map = [&](double value) { return transportedArcFraction(before, after, value); };
+    for (auto& notch : after.seamNotches)
+        notch = map(notch);
+    for (auto& symbol : after.seamSymbols)
+        symbol.fraction = map(symbol.fraction);
+    for (auto& marks : after.gradedMarks) {
+        for (auto& notch : marks.notches)
+            notch = map(notch);
+        for (auto& symbol : marks.symbols)
+            symbol.fraction = map(symbol.fraction);
+    }
+    for (auto& profile : after.allowanceProfiles) {
+        for (auto& [position, width] : profile)
+            position = map(position);
+    }
+}
+
+std::optional<EdgePair> splitEdge(const Entity& edge, double t, SplitMarkPolicy policy) {
     if (!validEdge(edge) || !(t > 0 && t < 1))
         return std::nullopt;
 
@@ -59,6 +101,22 @@ std::optional<EdgePair> splitEdge(const Entity& edge, double t) {
         seam = interpolate(result[0].control, result[1].control, t);
     }
     result[0].b = result[1].a = seam;
+    if (edge.seamSourceArc) {
+        const auto& arc = *edge.seamSourceArc;
+        const auto left = interpolate(arc.a, arc.control, t);
+        const auto right = interpolate(arc.control, arc.b, t);
+        const auto join = arc.curved ? interpolate(left, right, t) : interpolate(arc.a, arc.b, t);
+        result[0].seamSourceArc = SeamSourceArc{arc.a, join, left, arc.curved};
+        result[1].seamSourceArc = SeamSourceArc{join, arc.b, right, arc.curved};
+    }
+    if (!edge.seamSourceName.isEmpty()) {
+        const auto split = std::lerp(edge.seamSourceStart, edge.seamSourceEnd, edge.seamSourceReversed ? 1 - t : t);
+        if (edge.seamSourceReversed)
+            result[0].seamSourceStart = result[1].seamSourceEnd = split;
+        else
+            result[0].seamSourceEnd = result[1].seamSourceStart = split;
+    }
+
     if (!validEdge(result[0]) || !validEdge(result[1]))
         return std::nullopt;
     const auto leftLength = seamLength(result[0]);
@@ -68,8 +126,12 @@ std::optional<EdgePair> splitEdge(const Entity& edge, double t) {
     const auto join = *leftLength / (*leftLength + *rightLength);
     const auto distribute = [&](const EdgeMarks& marks, EdgeMarks& left, EdgeMarks& right) {
         const auto place = [&](double fraction, auto add) {
-            if (std::abs(fraction - join) <= 1e-9)
-                return false;
+            if (std::abs(fraction - join) <= 1e-9) {
+                if (policy == SplitMarkPolicy::RejectAtJoin)
+                    return false;
+                add(right, 0);
+                return true;
+            }
             if (fraction < join)
                 add(left, fraction / join);
             else
@@ -106,6 +168,26 @@ std::optional<EdgePair> splitEdge(const Entity& edge, double t) {
             return std::nullopt;
         result[0].gradedMarks.insert(size.key(), std::move(left));
         result[1].gradedMarks.insert(size.key(), std::move(right));
+    }
+    for (auto& part : result)
+        part.allowanceProfiles.clear();
+    for (auto size = edge.allowanceProfiles.cbegin(); size != edge.allowanceProfiles.cend(); ++size) {
+        if (size->isEmpty())
+            continue;
+        auto& first = result[0].allowanceProfiles[size.key()];
+        auto& second = result[1].allowanceProfiles[size.key()];
+        double rightWidth = size->front().second;
+        for (const auto& [start, width] : *size) {
+            if (start < join - 1e-9)
+                first.append({start / join, width});
+            if (start <= join + 1e-9)
+                rightWidth = width;
+        }
+        second.append({0, rightWidth});
+        for (const auto& [start, width] : *size) {
+            if (start > join + 1e-9)
+                second.append({(start - join) / (1 - join), width});
+        }
     }
     return result;
 }

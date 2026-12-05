@@ -57,8 +57,10 @@ void roundTripAndExport(const PatternDocument& document, const QString& size = {
     const auto sofit = temporary.filePath("pattern.sofit");
     QString error;
     PatternDocument loaded;
-    check(document.save(sofit, &error), "Save project: " + error);
-    check(loaded.load(sofit, &error), "Reopen project: " + error);
+    if (!document.save(sofit, &error))
+        check(false, "Save project: " + error);
+    if (!loaded.load(sofit, &error))
+        check(false, "Reopen project: " + error);
     check(loaded.parametricDraft() == document.parametricDraft() && loaded.pieces() == document.pieces()
           && loaded.modelingHistory() == document.modelingHistory()
           && loaded.seamLinks() == document.seamLinks()
@@ -435,14 +437,116 @@ void checkRotationHistory() {
     auto transverse = distributed.entities()[horizontal];
     transverse.layer = Layer::Construction;
     distributed.replace(horizontal, transverse);
+    check(distributed.addSeamLink(SeamLink{{"top"}, {"bottom"}, false, false, 0, 0.01, 2}, &error),
+          "Link the input edges: " + error);
     auto asymmetric = distributed;
     check(asymmetric.appendContour(0, ContourOperation::SpreadAtCrossing,
-        {namedEdge(asymmetric, "guide"), horizontal}, 0, &error, "width/5", {}, {0, 2, 1, 3}), error);
+        {namedEdge(asymmetric, "guide"), horizontal}, 0, &error, "width/5", {}, {0, 2, 1, 3}),
+          "Spread with an existing seam link: " + error);
     const auto asymBounds = analyzePiece(gradedPattern(asymmetric, "L"), 0).bounds;
     check(near(asymBounds.left(), -14) && near(asymBounds.top(), 0)
           && near(asymBounds.right(), 182) && near(asymBounds.bottom(), 168),
           "Expand the four guide rays independently without moving their common node");
+    for (const auto& size : {QString{}, QStringLiteral("L")}) {
+        const auto report = gradedPattern(asymmetric, size).inspectSeamLinks();
+        check(report.checks.size() == 1 && report.checks.front().error.isEmpty()
+              && report.checks.front().withinTolerance && report.notches.size() == 4,
+              "Resolve both linked edges through their ordered spread fragments");
+    }
     roundTripAndExport(asymmetric, "L");
+    auto partial = distributed;
+    auto partialSeam = partial.seamLinks().front();
+    partialSeam.notchPairs = 0;
+    partialSeam.firstIntervals[QString{}] = {{0.05, 0.25}, {0.6, 0.9}};
+    check(partial.editSeamLink(0, partialSeam, &error), "Set separate source intervals");
+    check(partial.appendContour(0, ContourOperation::SpreadAtCrossing,
+        {namedEdge(partial, "guide"), horizontal}, 0, &error, "width/5", {}, {0, 2, 1, 3}), error);
+    const auto partialReport = gradedPattern(partial, "L").inspectSeamLinks();
+    check(partialReport.checks.size() == 1 && partialReport.checks.front().error.isEmpty()
+          && near(partialReport.checks.front().firstMm, 0.2 * 140 * 1.2 + 0.3 * 140 * 1.6),
+          "Transport disjoint intervals with independent stretch on each ray");
+    roundTripAndExport(partial, "L");
+
+    auto slash = distributed;
+    auto slashSeam = slash.seamLinks().front();
+    slashSeam.firstIntervals[QString{}] = {{0.4, 0.6}};
+    slashSeam.secondIntervals[QString{}] = {{0.4, 0.6}};
+    slashSeam.allowanceMm = 5;
+    check(slash.editSeamLink(0, slashSeam, &error), "Set linked allowances across a future cut");
+    const auto slashTopIndex = namedEdge(slash, "top");
+    auto slashTop = slash.entities()[slashTopIndex];
+    slashTop.seamSymbols = {{PieceSymbol::Cross, 0.5, 3, 5, false}};
+    slash.replace(slashTopIndex, slashTop);
+    if (!slash.appendContour(0, ContourOperation::Spread, {namedEdge(slash, "guide")}, 20, &error))
+        check(false, "Spread linked edges through the insert: " + error);
+    for (const auto& size : {QString{}, QStringLiteral("L")}) {
+        const auto evaluated = gradedPattern(slash, size);
+        const auto report = evaluated.inspectSeamLinks();
+        const auto geometry = analyzePiece(evaluated, 0);
+        const double expected = size.isEmpty() ? 40 : 48;
+        check(report.checks.size() == 1 && report.checks.front().error.isEmpty()
+              && near(report.checks.front().firstMm, expected) && near(report.checks.front().secondMm, expected)
+              && geometry.notchAnchors.size() == 4 && !geometry.allowanceFailed && geometry.symbolAnchors.size() == 1,
+              "Include the inserted sewing span and transfer allowances, paired notches and a mark on the slash");
+    }
+    roundTripAndExport(slash, "L");
+
+    auto vertexDraft = crossingDraft;
+    vertexDraft.edges[0].end = QStringLiteral("E");
+    vertexDraft.edges[2].end = QStringLiteral("F");
+    vertexDraft.edges += QVector<DraftEdge>{{"top_second", "E", "B", {}}, {"bottom_second", "F", "D", {}}};
+    auto vertexSlash = formulaPanel(vertexDraft, {"guide", "curve", "transverse"});
+    vertexSlash.production().sizes = distributed.production().sizes;
+    check(vertexSlash.addSeamLink(SeamLink{{"top", "top_second"}, {"bottom", "bottom_second"},
+                                          false, false, 0, 0.01, 2}, &error), "Link source chains meeting at the slash vertices");
+    if (!vertexSlash.appendContour(0, ContourOperation::Spread, {namedEdge(vertexSlash, "guide")}, 20, &error))
+        check(false, "Continue a linked chain through a slash at its existing vertex: " + error);
+    const auto vertexReport = gradedPattern(vertexSlash, "L").inspectSeamLinks();
+    check(vertexReport.checks.size() == 1 && vertexReport.checks.front().error.isEmpty()
+          && near(vertexReport.checks.front().firstMm, 160) && near(vertexReport.checks.front().secondMm, 160),
+          "Include a bridge between distinct original edges only when the seam chain traverses it");
+    roundTripAndExport(vertexSlash, "L");
+
+    auto teeDraft = crossingDraft;
+    teeDraft.points += QVector<DraftPoint>{{"TeeA", "width/2", "width/3"}, {"TeeB", "width/2", "width/4"}};
+    teeDraft.edges.append({"tee_stem", "TeeA", "TeeB", {}});
+    auto freeT = formulaPanel(teeDraft, {"guide", "curve", "transverse", "tee_stem"});
+    freeT.production().sizes = distributed.production().sizes;
+    freeT.pieces()[0].allowanceMm = 8;
+    check(freeT.appendContour(0, ContourOperation::FreeAllowanceT,
+        {namedEdge(freeT, "top"), namedEdge(freeT, "tee_stem")}, 0, &error), "Create a T junction without splitting: " + error);
+    for (const auto& size : {QString{}, QStringLiteral("L")}) {
+        const auto evaluated = gradedPattern(freeT, size, nullptr, GradeEdgeNames::Preserve);
+        const auto& stem = evaluated.entities()[namedEdge(evaluated, "@1:1")];
+        check(evaluated.pieces().size() == 1 && near(stem.a.y(), 0) && near(stem.b.y(), -8)
+              && near(stem.b.x(), size.isEmpty() ? 50 : 70), "Terminate the directed T on the graded cut outline");
+    }
+    roundTripAndExport(freeT, "L");
+    check(freeT.removeLastModelingStep(&error) && freeT.pieces().size() == 1
+          && std::ranges::none_of(freeT.entities(), [](const auto& edge) {
+              return edge.dxfLayer == QStringLiteral("SOFIT_ALLOWANCE_T");
+          }), "Remove a free T without changing the piece contour");
+
+    teeDraft.points.append({"TeeCurve", "width/2", "-20"});
+    teeDraft.edges.front().control = QStringLiteral("TeeCurve");
+    auto curvedFreeT = formulaPanel(teeDraft, {"guide", "curve", "transverse", "tee_stem"});
+    curvedFreeT.production().sizes = distributed.production().sizes;
+    const auto curvedBoundary = namedEdge(curvedFreeT, "top");
+    auto profiledEdge = curvedFreeT.entities()[curvedBoundary];
+    profiledEdge.piece = 0;
+    profiledEdge.allowanceProfiles[QString{}] = {{0., 6}, {0.25, 8}};
+    profiledEdge.allowanceProfiles[QStringLiteral("L")] = {{0., 6}, {0.25, 10}};
+    curvedFreeT.replace(curvedBoundary, profiledEdge);
+    curvedFreeT.pieces()[0].allowanceMm = 6;
+    if (!curvedFreeT.appendContour(0, ContourOperation::FreeAllowanceT,
+        {curvedBoundary, namedEdge(curvedFreeT, "tee_stem")}, 0, &error))
+        check(false, "Create a T junction on a curved profiled allowance: " + error);
+    const auto curvedGrade = gradedPattern(curvedFreeT, "L", nullptr, GradeEdgeNames::Preserve);
+    const auto curvedStem = curvedGrade.entities()[namedEdge(curvedGrade, "@1:1")];
+    check(near(curvedStem.a.y(), -10) && std::abs(curvedStem.b.y() + 20) < 0.08,
+          "Use the graded profile where the T meets a curved cut edge");
+    roundTripAndExport(curvedFreeT, "L");
+
     auto markedCrossingDraft = crossingDraft;
     markedCrossingDraft.points.append({"TopBend", "width/2", "-20"});
     markedCrossingDraft.edges.front().control = QStringLiteral("TopBend");
@@ -451,23 +555,28 @@ void checkRotationHistory() {
     const auto markedTopIndex = namedEdge(markedCrossing, "top");
     auto markedTop = markedCrossing.entities()[markedTopIndex];
     markedTop.piece = 0;
-    markedTop.seamNotches = {0.25, 0.75};
-    markedTop.seamSymbols = {{PieceSymbol::Cross, 0.15, 2, 4, false}};
+    markedTop.seamNotches = {0.25, 0.5, 0.75};
+    markedTop.seamSymbols = {{PieceSymbol::Cross, 0.5, 2, 4, false}};
     markedCrossing.replace(markedTopIndex, markedTop);
     markedCrossing.production().sizes.append({"L", {{"width", 140}}});
     check(markedCrossing.appendContour(0, ContourOperation::SpreadAtCrossing,
         {namedEdge(markedCrossing, "guide"), namedEdge(markedCrossing, "transverse")}, 0, &error, "width/5", {}, {0, 2, 1, 3}), error);
     const auto expandedMark = analyzePiece(gradedPattern(markedCrossing, "L"), 0);
-    check(expandedMark.error == ContourError::None && expandedMark.notchAnchors.size() == 2
+    check(expandedMark.error == ContourError::None && expandedMark.notchAnchors.size() == 3
           && expandedMark.symbolAnchors.size() == 1, "Split a marked quadratic at the axis and retain its marks");
     roundTripAndExport(markedCrossing, "L");
 
 
 
+    auto symmetricSeam = distributed.seamLinks().front();
+    symmetricSeam.notchPairs = 1;
+    check(distributed.editSeamLink(0, symmetricSeam, &error), "Set linked marks on the source midpoints");
     check(distributed.appendContour(0, ContourOperation::SpreadAtCrossing,
-        {namedEdge(distributed, "guide"), horizontal}, 0, &error, "width/5"), error);
+        {namedEdge(distributed, "guide"), horizontal}, 0, &error, "width/5"), "Symmetric spread: " + error);
     const auto expanded = gradedPattern(distributed, "L");
-    const auto box = analyzePiece(expanded, 0).bounds;
+    const auto expandedOutline = analyzePiece(expanded, 0);
+    check(expandedOutline.notchAnchors.size() == 2, "Keep matched notches exactly at both simulated cuts");
+    const auto box = expandedOutline.bounds;
     check(near(box.width(), 168) && near(box.height(), 168)
           && QLineF(box.center(), QPointF(70, 70)).length() < 0.001,
           "Expand two crossing directions while keeping the graded node fixed");
@@ -3081,6 +3190,17 @@ void checkDesignerTools() {
         tailoring->production().sizes.append(PatternSize{"L", {{"front_neck_depth", 80}, {"neck_width", 74}}});
         for (const auto& size : {QString{}, QStringLiteral("L")}) {
             const auto pattern = gradedPattern(*tailoring, size, nullptr, GradeEdgeNames::Preserve);
+            if (finish == NeckFinish::Shawl) {
+                const auto production = analyzePiece(pattern, 0);
+                const auto back = seamLength(pattern.entities()[namedEdge(pattern, "back_neck")]);
+                const auto attached = seamLength(pattern.entities()[namedEdge(pattern, "front_shawl_neck")]);
+                check(back && attached && near(*back, *attached) && pattern.pieces().size() == 3
+                      && production.error == ContourError::None && !production.allowanceFailed
+                      && !production.allowance.isEmpty() && production.notchAnchors.size() == 1
+                      && pattern.pieces().front().cutCount == 2,
+                      "Grade the cut-on shawl collar, cut allowance and matched back-neck notch");
+                continue;
+            }
             const auto collar = analyzePiece(pattern, pattern.pieces().size() - 1);
             const auto front = seamLength(pattern.entities()[namedEdge(pattern, "front_neck")]);
             const auto attached = seamLength(pattern.entities()[namedEdge(pattern, "finish_collar_front_neck")]);
@@ -3092,7 +3212,22 @@ void checkDesignerTools() {
                   "Keep the lapel roll guide bound to the graded front neckline");
             check(front && attached && near(*front, *attached) && !collar.allowanceFailed
                   && !collar.allowance.isEmpty(), "Grade the collar outline and fit the front neckline");
+            if (finish == NeckFinish::Notched) {
+                const auto production = analyzePiece(pattern, 0);
+                const auto& lapel = pattern.entities()[namedEdge(pattern, "front_lapel_edge")];
+                check(lapel.layer == Layer::Main && lapel.shape == Shape::Curve
+                      && production.error == ContourError::None && !production.allowanceFailed
+                      && !production.allowance.isEmpty() && production.bounds.left() < neck.a.x()
+                      && pattern.pieces().front().cutCount == 2,
+                      "Grade the notched lapel as part of the production front and cut outline");
+            }
         }
+        const auto resized = gradedPattern(*tailoring, "L", nullptr, GradeEdgeNames::Preserve);
+        const auto sewing = resized.inspectSeamLinks();
+        const int expectedSeams = finish == NeckFinish::Shawl ? 1 : 2;
+        check(sewing.checks.size() == expectedSeams && std::ranges::all_of(sewing.checks, [](const auto& seam) {
+                  return seam.error.isEmpty() && seam.withinTolerance;
+              }) && sewing.notches.size() == 2 * expectedSeams, "Persist and grade paired neckline sections with matched notches");
         roundTripAndExport(*tailoring, "L");
     }
 
@@ -3273,6 +3408,17 @@ void checkDesignerTools() {
     check(overlaps.size() == 1 && overlaps.front() == QLineF(60, 0, 100, 0),
           "Report the overlap only, skipping point contacts and parallel lines");
     check(overlappingLineSpans(lines, {true, false, true, true}).isEmpty(), "Ignore a hidden overlapping edge");
+    const QVector<Entity> rectangleAndLine{{Shape::Rectangle, {100, 60}, {0, 0}},
+                                           {Shape::Line, {80, 60}, {120, 60}}};
+    const auto rectangleOverlap = overlappingLineSpans(rectangleAndLine, {true, true});
+    check(rectangleOverlap.size() == 1 && near(rectangleOverlap.front().length(), 20),
+          "Detect a line overlapping the side of a rectangle drawn in reverse order");
+    const QVector<Entity> mixed{{Shape::Line, {60, 0}, {100, 0}},
+        {Shape::Curve, {0, 0}, {50, 0}, {120, 0}}, {Shape::Curve, {0, 0}, {50, 0}, {120, 5}}};
+    const auto common = overlappingLineSpans(mixed, {true, true, true});
+    check(common.size() == 1 && near(common.front().p1().x(), 60)
+          && near(common.front().p2().x(), 120.*120./190.), "Detect the common span of a straight edge and a reversing quadratic");
+
     // Two independently trimmed versions of a sleeve-like curve, with the second reversed.
     const auto trim = [](double a, double b, double offset = 0.) -> Entity {
         const auto point = [offset](double t) { return QPointF(100 * t, 80 * t * (1 - t) + offset); };
@@ -3287,6 +3433,27 @@ void checkDesignerTools() {
           "Highlight the shared quadratic arc with reversed traversal, ignoring crossing and hidden curves");
     check(overlappingCurveSpans({curves[1], curves[3]}, {true, true}).isEmpty(),
           "A shared endpoint alone is not a shared curve span");
+
+    QVector<Entity> largeLayout;
+    constexpr int groups = 4000;
+    for (int i = 0; i < groups; ++i) {
+        const QPointF origin((i % 80) * 120., (i / 80) * 100.);
+        for (auto edge : {curves[0], curves[1], mixed[0], mixed[1]}) {
+            edge.a += origin;
+            edge.b += origin;
+            if (edge.shape == Shape::Curve)
+                edge.control += origin;
+            largeLayout.append(edge);
+        }
+    }
+    const QVector<bool> visibleLayout(largeLayout.size(), true);
+    QElapsedTimer timer;
+    timer.start();
+    const auto lineSpans = overlappingLineSpans(largeLayout, visibleLayout);
+    const auto curveSpans = overlappingCurveSpans(largeLayout, visibleLayout);
+    check(lineSpans.size() == groups && curveSpans.elementCount() == groups * 4,
+          "Detect both kinds of overlaps without joining nearby pieces in a 16000-edge layout");
+    check(timer.elapsed() < 5000, "Scan the 16000-edge layout within the regression budget");
 
 }
 
