@@ -77,6 +77,30 @@
 #include <utility>
 
 namespace {
+void restoreFloatingPanelsToAvailableScreens(QMainWindow& window) {
+    auto panels = window.findChildren<QDockWidget*>();
+    const auto screens = QGuiApplication::screens();
+    const auto* fallback = window.screen();
+    if (!fallback)
+        return;
+    const auto available = fallback->availableGeometry();
+    for (auto* panel : panels) {
+        if (!panel->isFloating())
+            continue;
+        const auto frame = panel->frameGeometry();
+        const bool accessible = std::ranges::any_of(screens, [&](const auto* screen) {
+            const auto titleStrip = QRect(frame.topLeft(), QSize(frame.width(), std::min(frame.height(), 32)));
+            const auto visible = screen->availableGeometry().intersected(titleStrip);
+            return visible.width() >= std::min(120, frame.width())
+                && visible.height() >= std::min(20, titleStrip.height());
+        });
+        if (accessible)
+            continue;
+        panel->resize(panel->size().boundedTo(available.size() - QSize(16, 48)));
+        panel->move(available.center() - QPoint(panel->width() / 2, panel->height() / 2));
+    }
+}
+
 QString plotQueueDirectory() {
     return QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)).filePath(QStringLiteral("plot-queue"));
 }
@@ -1777,6 +1801,7 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
         restoreState(layout.value(QStringLiteral("state")).toByteArray(), 1);
         if (modelingDock_)
             modelingDock_->setVisible(layout.value(QStringLiteral("tree")).toBool());
+        restoreFloatingPanelsToAvailableScreens(*this);
         if (const auto* display = screen())
             resize(size().boundedTo(display->availableGeometry().size() - QSize(16, 48)));
     });
@@ -1799,6 +1824,7 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
     restoreState(settings.value(QStringLiteral("workspace/layout")).toByteArray(), 1);
     if (settings.value(QStringLiteral("workspace/showConstructionTree"), false).toBool())
         showModelingHistory();
+    restoreFloatingPanelsToAvailableScreens(*this);
     refreshSelectionProperties();
     connect(view_, &PatternView::entityDrawn, this, &MainWindow::addEntity);
     connect(view_, &PatternView::dartDrawn, this, [this](const opc::Entity& first, const opc::Entity& second) {

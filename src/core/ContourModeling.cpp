@@ -372,7 +372,7 @@ ContourEditResult modelContour(const PatternDocument& document, qsizetype piece,
                     double previous = 0;
                     for (const auto fraction : splits) {
                         const auto parts = splitEdge(entity, (fraction - previous) / (1 - previous));
-                        if (!parts || !entity.allowanceProfiles.isEmpty())
+                        if (!parts)
                             return failure(QT_TRANSLATE_NOOP("ContourModeling", "Cannot unambiguously redistribute edge marks or the allowance profile at a guide axis."));
                         appendMapped((*parts)[0], previous == 0);
                         entity = (*parts)[1];
