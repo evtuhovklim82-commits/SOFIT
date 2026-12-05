@@ -1,3 +1,7 @@
+#include "DraftTools.h"
+#include "EntityPath.h"
+#include <QBuffer>
+#include <QImage>
 #include "BodiceDraft.h"
 #include "ContourModeling.h"
 #include "FittingBlocks.h"
@@ -422,6 +426,116 @@ void checkRotationHistory() {
     const auto selection = QVector<qsizetype>{guide, point, curve};
     QString error;
 
+    auto distributed = pattern;
+    auto crossingDraft = draft;
+    crossingDraft.points += QVector<DraftPoint>{{"H1", "0", "width/2"}, {"H2", "width", "width/2"}};
+    crossingDraft.edges.append({"transverse", "H1", "H2", {}});
+    check(distributed.setParametricDraft(crossingDraft, &error), error);
+    const auto horizontal = namedEdge(distributed, "transverse");
+    auto transverse = distributed.entities()[horizontal];
+    transverse.layer = Layer::Construction;
+    distributed.replace(horizontal, transverse);
+    auto asymmetric = distributed;
+    check(asymmetric.appendContour(0, ContourOperation::SpreadAtCrossing,
+        {namedEdge(asymmetric, "guide"), horizontal}, 0, &error, "width/5", {}, {0, 2, 1, 3}), error);
+    const auto asymBounds = analyzePiece(gradedPattern(asymmetric, "L"), 0).bounds;
+    check(near(asymBounds.left(), -14) && near(asymBounds.top(), 0)
+          && near(asymBounds.right(), 182) && near(asymBounds.bottom(), 168),
+          "Expand the four guide rays independently without moving their common node");
+    roundTripAndExport(asymmetric, "L");
+    auto markedCrossingDraft = crossingDraft;
+    markedCrossingDraft.points.append({"TopBend", "width/2", "-20"});
+    markedCrossingDraft.edges.front().control = QStringLiteral("TopBend");
+    std::ranges::find(markedCrossingDraft.points, QStringLiteral("E"), &DraftPoint::name)->y = QStringLiteral("-10");
+    auto markedCrossing = formulaPanel(markedCrossingDraft, {"guide", "curve", "transverse"});
+    const auto markedTopIndex = namedEdge(markedCrossing, "top");
+    auto markedTop = markedCrossing.entities()[markedTopIndex];
+    markedTop.piece = 0;
+    markedTop.seamNotches = {0.25, 0.75};
+    markedTop.seamSymbols = {{PieceSymbol::Cross, 0.15, 2, 4, false}};
+    markedCrossing.replace(markedTopIndex, markedTop);
+    markedCrossing.production().sizes.append({"L", {{"width", 140}}});
+    check(markedCrossing.appendContour(0, ContourOperation::SpreadAtCrossing,
+        {namedEdge(markedCrossing, "guide"), namedEdge(markedCrossing, "transverse")}, 0, &error, "width/5", {}, {0, 2, 1, 3}), error);
+    const auto expandedMark = analyzePiece(gradedPattern(markedCrossing, "L"), 0);
+    check(expandedMark.error == ContourError::None && expandedMark.notchAnchors.size() == 2
+          && expandedMark.symbolAnchors.size() == 1, "Split a marked quadratic at the axis and retain its marks");
+    roundTripAndExport(markedCrossing, "L");
+
+
+
+    check(distributed.appendContour(0, ContourOperation::SpreadAtCrossing,
+        {namedEdge(distributed, "guide"), horizontal}, 0, &error, "width/5"), error);
+    const auto expanded = gradedPattern(distributed, "L");
+    const auto box = analyzePiece(expanded, 0).bounds;
+    check(near(box.width(), 168) && near(box.height(), 168)
+          && QLineF(box.center(), QPointF(70, 70)).length() < 0.001,
+          "Expand two crossing directions while keeping the graded node fixed");
+    roundTripAndExport(distributed, "L");
+
+    auto tee = pattern;
+    tee.pieces()[0].allowanceMm = 8;
+    check(addTAllowanceCorner(tee, namedEdge(tee, "top"), guide, error)
+          && tee.pieces().size() == 2 && tee.seamLinks().size() == 1
+          && tee.seamLinks()[0].pairedCornerEnd > 0, "Round one T junction on the selected sewing edge: " + error);
+    for (const auto& size : {QString{}, QStringLiteral("L")}) {
+        const auto grade = gradedPattern(tee, size);
+        const auto links = grade.inspectSeamLinks();
+        check(links.roundedEnds.size() + links.roundedStarts.size() == 2
+              && !analyzePiece(grade, 0).allowanceFailed && !analyzePiece(grade, 1).allowanceFailed,
+              "Round the two corresponding corners only at the selected end in each size");
+    }
+    roundTripAndExport(tee, "L");
+    auto curvedT = draft;
+    curvedT.points.append({"TopControl", "width/2", "-20"});
+    curvedT.edges.front().control = QStringLiteral("TopControl");
+    std::ranges::find(curvedT.points, QStringLiteral("E"), &DraftPoint::name)->y = QStringLiteral("-10");
+    auto curvedPanel = formulaPanel(curvedT, {"guide", "curve"});
+    const auto curvedTop = namedEdge(curvedPanel, "top");
+    auto top = curvedPanel.entities()[curvedTop];
+    top.piece = 0;
+    curvedPanel.replace(curvedTop, top);
+    curvedPanel.pieces()[0].allowanceMm = 8;
+    curvedPanel.production().sizes.append({"L", {{"width", 140}}});
+    check(addTAllowanceCorner(curvedPanel, curvedTop, namedEdge(curvedPanel, "guide"), error), error);
+    roundTripAndExport(curvedPanel, "L");
+
+
+    auto scopedDraft = draft;
+    scopedDraft.measurements += QVector<Measurement>{{"XG1", 10}, {"local__front__X1", 4}, {"local__back__X1", 7}};
+    scopedDraft.parameters += QVector<DraftParameter>{{"local__front__Z1", "XG1+X1"}, {"local__back__Z1", "XG1+X1"}};
+    auto scoped = formulaPanel(scopedDraft, {"guide", "curve"});
+    scoped.production().sizes.append({"L", {{"XG1", 20}, {"local__front__X1", 5}}});
+    const auto front = scoped.evaluateSizeFormula("L", "local__front__Z1");
+    const auto back = scoped.evaluateSizeFormula("L", "local__back__Z1");
+    check(front && back && near(*front, 25) && near(*back, 27) && !scoped.evaluateSizeFormula("L", "X1"),
+          "Isolate matching local parameter names while sharing a graded project parameter");
+    roundTripAndExport(scoped, "L");
+
+    auto spread = pattern;
+    check(addAutomaticDrape(spread, namedEdge(spread, "top"), namedEdge(spread, "bottom"),
+                          3, "width/5", true, error), error);
+    check(spread.modelingHistory().size() == 3
+          && near(analyzePiece(gradedPattern(spread, "L"), 0).bounds.width(), 168),
+          "Generate and replay three graded slashes between opposing edges");
+    roundTripAndExport(spread, "L");
+    const auto recorded = spread.modelingHistory();
+    check(!spread.changeModelingHistory(0, HistoryChange::Delete, &error)
+          && spread.modelingHistory() == recorded
+          && spread.changeModelingHistory(2, HistoryChange::Delete, &error)
+          && spread.modelingHistory().size() == 2,
+          "Delete a terminal contour operation and roll back deletion of a consumed dependency");
+
+    auto crossing = pattern;
+    check(!addAutomaticDrape(crossing, namedEdge(crossing, "top"), namedEdge(crossing, "bottom"),
+                           3, "width/5", false, error) && crossing.modelingHistory().isEmpty(),
+          "Reject intersecting automatic guides without applying a partial spread");
+
+    check(addAutomaticDrape(crossing, namedEdge(crossing, "top"), namedEdge(crossing, "bottom"),
+                          3, "width/5", false, error, true)
+          && near(analyzePiece(gradedPattern(crossing, "L"), 0).bounds.width(), 168),
+          "Automatically correct crossed endpoint order before generating the slashes");
+
     check(!pattern.appendRotation({guide, guide}, pivot, 90, &error)
           && !pattern.appendRotation({guide, pivot}, pivot, 90, &error)
           && !pattern.appendRotation({namedEdge(pattern, "top")}, pivot, 90, &error)
@@ -446,6 +560,13 @@ void checkRotationHistory() {
               "Rigidly rotate points, lines and curve controls around each size's pivot");
     }
     roundTripAndExport(pattern, "L");
+    auto relocated = pattern;
+    auto newPivot = pattern.modelingHistory().first();
+    newPivot.rotationPivot = QStringLiteral("A");
+    check(relocated.editModelingStep(0, newPivot, &error)
+          && QLineF(relocated.entities()[guide].a, {0, 50}).length() < 0.001,
+          "Replay the selected geometry around a different named origin");
+    roundTripAndExport(relocated, "L");
     auto edited = pattern;
     auto settings = pattern.modelingHistory().first();
     settings.rotationDegrees = -90;
@@ -454,7 +575,73 @@ void checkRotationHistory() {
     check(edited.removeLastModelingStep(&error) && edited.entities()[guide].a == QPointF(50, 0),
           "Removing rotation restores formula geometry");
 
+    auto reordered = pattern;
+    check(reordered.changeModelingHistory(0, HistoryChange::Duplicate, &error), error);
+    auto quarterTurn = reordered.modelingHistory().back();
+    quarterTurn.rotationDegrees = -45;
+    check(reordered.editModelingStep(1, quarterTurn, &error)
+          && reordered.changeModelingHistory(1, HistoryChange::MoveEarlier, &error)
+          && reordered.modelingHistory().front().rotationDegrees == -45, "Insert and move a replay-safe step");
+    roundTripAndExport(reordered, "L");
+    check(reordered.changeModelingHistory(0, HistoryChange::Delete, &error)
+          && reordered.modelingHistory() == pattern.modelingHistory(), "Delete a step and recompute the remaining history");
+
+    auto withStableOutput = pattern;
+    check(withStableOutput.appendRotation({namedEdge(withStableOutput, "Q")},
+              namedEdge(withStableOutput, "P"), 15, &error)
+          && withStableOutput.appendContour(0, ContourOperation::Cut, {guide}, 0, &error), error);
+    const auto outputName = QStringLiteral("@3:seam-A");
+    check(withStableOutput.changeModelingHistory(1, HistoryChange::Duplicate, &error)
+          && namedEdge(withStableOutput, outputName) >= 0
+          && withStableOutput.changeModelingHistory(2, HistoryChange::MoveLater, &error)
+          && namedEdge(withStableOutput, outputName) >= 0
+          && withStableOutput.changeModelingHistory(3, HistoryChange::Delete, &error),
+          "Insert, move and delete an independent step without renaming the cut output: " + error);
+    auto removeSplit = withStableOutput;
+    check(removeSplit.appendRotation({namedEdge(removeSplit, "Q")}, namedEdge(removeSplit, "P"), 10, &error)
+          && removeSplit.changeModelingHistory(2, HistoryChange::Delete, &error)
+          && removeSplit.pieces().size() == 1 && removeSplit.modelingHistory().size() == 3
+          && analyzePiece(gradedPattern(removeSplit, "L"), 0).error == ContourError::None,
+          "Remove a middle cut and replay an independent later operation: " + error);
+    roundTripAndExport(removeSplit, "L");
+    const auto curvedIndex = namedEdge(withStableOutput, outputName);
+    check(setDraftEdgeRise(withStableOutput, curvedIndex, 4, error, 0.4), error);
+    const auto sized = gradedPattern(withStableOutput, "L", nullptr, GradeEdgeNames::Preserve);
+    check(namedEdge(sized, outputName) >= 0 && sized.entities()[namedEdge(sized, outputName)].shape == Shape::Curve,
+          "Retain the procedural output identity and recalculate the new curve in a different size");
+    const auto oppositeOutput = QStringLiteral("@3:seam-B");
+    withStableOutput.pieces()[0].allowanceMm = 8;
+    withStableOutput.pieces()[1].allowanceMm = 6;
+    const auto baseline = analyzePiece(withStableOutput, 0).allowance.size();
+    SeamLink corners{{outputName}, {oppositeOutput}, false, true, 0, 3, 1};
+    corners.roundPairedEnds = true;
+    check(withStableOutput.addSeamLink(corners, &error), error);
+    for (const auto& size : {QString{}, QStringLiteral("L")}) {
+        const auto projection = gradedPattern(withStableOutput, size);
+        const auto first = analyzePiece(projection, 0);
+        const auto second = analyzePiece(projection, 1);
+        check(!first.allowanceFailed && !second.allowanceFailed && first.allowance.size() > baseline
+              && first.notchAnchors.size() == 1 && second.notchAnchors.size() == 1,
+              "Round the linked curves at both ends while retaining markings and unequal allowances");
+    }
+    corners.firstSpan.insert({}, {0.1, 0.9});
+    check(!withStableOutput.editSeamLink(0, corners, &error) && withStableOutput.seamLinks()[0].firstSpan.isEmpty(),
+          "Reject a paired rounding operation with partial sections");
+    roundTripAndExport(withStableOutput, "L");
+    check(withStableOutput.changeModelingHistory(1, HistoryChange::Duplicate, &error), error);
+    PatternDocument inserted;
+    check(inserted.insertConstruction(withStableOutput, &error)
+          && namedEdge(inserted, "@4:seam-A") >= 0
+          && inserted.entities()[namedEdge(inserted, "@4:seam-A")].shape == Shape::Curve
+          && inserted.seamLinks()[0].roundPairedEnds,
+          "Remap a relocated producer, its shape override and linked corners during library insertion: " + error);
+    roundTripAndExport(inserted, "L");
+
+
     check(pattern.appendContour(0, ContourOperation::Cut, {guide}, 0, &error), error);
+    const auto intactHistory = pattern.modelingHistory();
+    check(!pattern.changeModelingHistory(1, HistoryChange::Duplicate, &error)
+          && pattern.modelingHistory() == intactHistory, "Reject duplication that would reuse a contour output");
     QTemporaryDir sequenceDirectory;
     const auto sequenceFile = sequenceDirectory.filePath("sequence.sofit");
     check(pattern.save(sequenceFile, &error), error);
@@ -481,6 +668,9 @@ void checkRotationHistory() {
           && pattern.modelingHistory() == original
           && pattern.entities()[namedEdge(pattern, stableName)].a == seam.a,
           "An invalid downstream cut rolls back the edited angle, contour and generated references");
+    check(!pattern.editModelingStep(0, newPivot, &error)
+          && pattern.modelingHistory() == original,
+          "Reject a changed pivot when the downstream cut no longer intersects");
     auto incompatibleSizes = pattern.production();
     incompatibleSizes.sizes[0].measurements.insert("pivot_offset", 5);
     check(!pattern.validateParametricSizes(incompatibleSizes, &error) && error.contains("Size 'L'")
@@ -1961,6 +2151,43 @@ void checkTransportedPleatsAndDerivedContour() {
     auto assigned = source.entities()[namedEdge(source, "second")];
     assigned.piece = 0;
     source.replace(namedEdge(source, "second"), assigned);
+    auto replay = source;
+    check(replay.insertConstruction(source, &error), error);
+    check(replay.appendDrapeFormulas(0, {"first", "second"}, {"12", "width/8"},
+          {ContourOperation::Pleat, ContourOperation::Gather}, &error), error);
+    const auto firstCopy = namedEdge(replay, "first_2");
+    const auto secondCopy = namedEdge(replay, "second_2");
+    check(firstCopy >= 0 && secondCopy >= 0
+          && replay.repeatContourStep(0, 1, {firstCopy, secondCopy}, &error)
+          && replay.modelingHistory().last().followingGuides == QVector<QString>{QStringLiteral("second_2")}
+          && analyzePiece(gradedPattern(replay, "L"), 1).error == ContourError::None,
+          "Repeat a pleat and transport the replacement guide on the destination piece: " + error);
+    roundTripAndExport(replay, "L");
+
+    auto distributed = source;
+    auto weightedDraft = distributed.parametricDraft();
+    weightedDraft.measurements.append(Measurement{"x_global_ratio", 0.2});
+    weightedDraft.parameters.append(DraftParameter{"x_front_ratio", "x_global_ratio"});
+    weightedDraft.parameters.append(DraftParameter{"z_spread", "width*x_front_ratio"});
+    distributed.production().sizes[0].measurements.insert("x_global_ratio", 0.25);
+    check(distributed.setParametricDraft(weightedDraft, &error)
+          && distributed.appendDistributedDrape(0, {"first", "second"}, "z_spread", {1, 3},
+              {ContourOperation::Pleat, ContourOperation::Gather}, &error), error);
+    for (const auto& [name, expected] : {std::pair{QString{}, 20.}, {QStringLiteral("L"), 30.}}) {
+        const auto total = distributed.evaluateSizeFormula(name, "z_spread", &error);
+        const auto& history = distributed.modelingHistory();
+        const auto first = distributed.evaluateSizeFormula(name, history[0].spreadFormula, &error);
+        const auto second = distributed.evaluateSizeFormula(name, history[1].spreadFormula, &error);
+        check(total && first && second && near(*total, expected)
+              && near(*first, expected / 4) && near(*second, 3 * expected / 4)
+              && analyzePiece(gradedPattern(distributed, name), 0).error == ContourError::None,
+              "Grade the measured input, shared alias and dependent width across both slash directions");
+    }
+    roundTripAndExport(distributed, "L");
+    check(!distributed.appendDistributedDrape(0, {"first", "second"}, "z_spread", {0, 3},
+              {ContourOperation::Pleat, ContourOperation::Gather}, &error)
+          && distributed.modelingHistory().size() == 2, "Reject invalid distribution without altering the result");
+
     auto pattern = source;
     check(pattern.appendDrapeFormulas(0, {"first", "second"}, {"12", "width * 0.15"},
         {ContourOperation::Pleat, ContourOperation::Pleat}, &error), error);
@@ -2429,6 +2656,44 @@ void checkGarmentProduction(const QString& name, std::optional<PatternDocument> 
     data.directionalFabric = true;
     QString error;
     check(draft->validateParametricSizes(data, &error), name + ": validate size and height changes: " + error);
+    auto marked = *draft;
+    auto definitions = marked.parametricDraft();
+    const auto anchor = definitions.points.front().name;
+    definitions.measurements.append(Measurement{"local__validation__X1", 10});
+    definitions.parameters.append(DraftParameter{"local__validation__span", "2*X1"});
+    definitions.points += QVector<DraftPoint>{
+        {"ValidationMarkA", anchor + ".x", anchor + ".y"},
+        {"local__validation__MarkB", "ValidationMarkA.x+span", "ValidationMarkA.y"},
+    };
+    definitions.edges.append({"validation_mark", "ValidationMarkA", "local__validation__MarkB", {}});
+    marked.production().sizes[1].measurements.insert("local__validation__X1", 15);
+    check(marked.setParametricDraft(definitions, &error), name + ": install size-dependent construction mark: " + error);
+    const auto markIndex = namedEdge(marked, "validation_mark");
+    auto mark = marked.entities()[markIndex];
+    mark.layer = Layer::Construction;
+    mark.piece = 0;
+    marked.replace(markIndex, mark);
+    check(setDraftEdgeRise(marked, markIndex, 2, error)
+          && marked.appendRotation({markIndex}, namedEdge(marked, "ValidationMarkA"), 30, &error)
+          && marked.changeModelingHistory(0, HistoryChange::Duplicate, &error),
+          name + ": convert, rotate and repeat the named mark: " + error);
+    for (const auto& [size, length] : {std::pair{larger.name, 20.}, {taller.name, 30.}}) {
+        const auto graded = gradedPattern(marked, size, nullptr, GradeEdgeNames::Preserve);
+        const auto index = namedEdge(graded, "validation_mark");
+        check(index >= 0 && graded.entities()[index].shape == Shape::Curve
+              && near(QLineF(graded.entities()[index].a, graded.entities()[index].b).length(), length)
+              && analyzePiece(graded, 0).error == ContourError::None,
+              name + "/" + size + ": grade the edited mark without damaging the garment contour");
+    }
+    marked.pieces()[0].allowanceMm = 2;
+    marked.pieces()[0].roundAllowanceCorners = true;
+    for (const auto& size : {QString{}, larger.name, taller.name}) {
+        const auto projection = gradedPattern(marked, size);
+        const auto cut = analyzePiece(projection, 0);
+        check(cut.error == ContourError::None && !cut.allowanceFailed && !cut.allowance.isEmpty(),
+              name + "/" + size + ": validate rounding of the garment cutting outline");
+    }
+    roundTripAndExport(marked, taller.name);
     checkApparelExchange(name, gradedPattern(*draft, larger.name), larger.name, true);
     checkApparelExchange(name, gradedPattern(*draft, taller.name), taller.name, false);
     checkRulExchange(name, *draft);
@@ -2722,8 +2987,313 @@ void checkPatchPocket() {
 
 } // namespace
 
+void checkRoundedAllowances() {
+    ParametricDraft draft;
+    draft.measurements = {{"width", 180}};
+    draft.points = {{"A", "0", "0"}, {"B", "width", "0"}, {"C", "width+30", "65"},
+        {"D", "width*0.7", "63"}, {"E", "width*0.7", "115"}, {"F", "30", "115"}};
+    draft.edges = {{"ab", "A", "B", {}}, {"bc", "B", "C", {}}, {"cd", "C", "D", {}},
+        {"de", "D", "E", {}}, {"ef", "E", "F", {}}, {"fa", "F", "A", {}}};
+    auto document = formulaPanel(draft, {});
+    document.pieces()[0].allowanceMm = 8;
+    document.pieces()[0].roundAllowanceCorners = true;
+    document.production().sizes.append({"L", {{"width", 220}}});
+    const auto index = namedEdge(document, "ab");
+    auto edge = document.entities()[index];
+    edge.seamAllowanceMm = 14;
+    edge.seamNotches = {0.4};
+    edge.seamSymbols = {{PieceSymbol::Cross, 0.6, 4, 8, true}};
+    document.replace(index, edge);
+    for (const auto& size : {QString{}, QStringLiteral("L")}) {
+        auto graded = gradedPattern(document, size, nullptr, GradeEdgeNames::Preserve);
+        const auto corner = document.evaluateSizeFormula(size,
+            QStringLiteral("angledeg(B.x-A.x,B.y-A.y,C.x-B.x,C.y-B.y)"));
+        check(corner && near(*corner, 65.224859), "Calculate the signed angle of named seam directions in every size");
+        const auto rounded = analyzePiece(graded, 0);
+        check(rounded.error == ContourError::None && !rounded.allowanceFailed
+              && rounded.allowance.size() > 20 && rounded.notchAnchors.size() == 1,
+              "Round acute and obtuse outer corners with unequal widths and retain the inward intersection");
+        const auto marks = buildPieceMarkings(graded.pieces()[0], rounded, true);
+        check(marks.notches.elementCount() == 2 && near(marks.notches.elementAt(0).y, -12.5)
+              && marks.anchoredSymbols.size() == 1,
+              QStringLiteral("Retain cutting-edge notch and symbol anchors: glyphs %1, elements %2, y %3")
+                  .arg(marks.anchoredSymbols.size()).arg(marks.notches.elementCount())
+                  .arg(marks.notches.isEmpty() ? 0 : marks.notches.elementAt(0).y));
+        auto override = graded.entities()[namedEdge(graded, "ab")];
+        override.bevelAtEnd = true;
+        graded.replace(namedEdge(graded, "ab"), override);
+        const auto beveled = analyzePiece(graded, 0);
+        check(!beveled.allowanceFailed && beveled.allowance.size() < rounded.allowance.size(),
+              "A named endpoint can override the piece rounding mode");
+    }
+    const auto reversed = document.evaluateSizeFormula("L", "angledeg(0,1,1,0)");
+    check(reversed && near(*reversed, -90) && !document.evaluateSizeFormula("L", "angledeg(0,0,1,0)"),
+          "Report the signed direction and reject a zero-length input");
+    roundTripAndExport(document, "L");
+}
+
+void checkDesignerTools() {
+    QString error;
+    QTemporaryDir directory;
+    for (const auto style : {PatchPocketStyle::Square, PatchPocketStyle::Pointed}) {
+        auto pocket = draftPatchPocket({150, 170, 22, 25}, &error, style);
+        check(pocket.has_value(), error);
+        pocket->production().sizes.append(PatternSize{"L", {{"pocket_width", 180}, {"pocket_height", 205}}});
+        const auto cutting = analyzePiece(gradedPattern(*pocket, "L"), 0);
+        check(cutting.error == ContourError::None && !cutting.allowance.isEmpty()
+              && near(cutting.bounds.width(), 180) && near(cutting.bounds.height(), 230),
+              "Draft square and pointed patch pockets with grade and allowance");
+    }
+
+    auto angledPocket = draftPatchPocket({150, 170, 22, 25}, &error, PatchPocketStyle::SlantedEntry);
+    check(angledPocket.has_value(), error);
+    angledPocket->production().sizes.append(PatternSize{"L", {{"pocket_width", 185}, {"pocket_radius", 35}}});
+    for (const auto& [size, drop] : {std::pair{QString{}, 22.}, {QStringLiteral("L"), 35.}}) {
+        const auto graded = gradedPattern(*angledPocket, size, nullptr, GradeEdgeNames::Preserve);
+        const auto fold = graded.entities()[namedEdge(graded, "pocket_fold")];
+        const auto top = graded.entities()[namedEdge(graded, "pocket_top")];
+        const auto distance = std::abs((fold.b.x() - fold.a.x()) * (top.a.y() - fold.a.y()))
+            / QLineF(fold.a, fold.b).length();
+        check(fold.layer == Layer::Construction && near(fold.b.y() - fold.a.y(), drop)
+              && near(distance, 25) && !analyzePiece(graded, 0).allowanceFailed,
+              "Grade the slanted opening while holding perpendicular turnback depth");
+    }
+    roundTripAndExport(*angledPocket, "L");
+
+    auto flapped = draftPatchPocket({150, 170, 22, 25, 45}, &error, PatchPocketStyle::Rounded);
+    check(flapped.has_value() && flapped->pieces().size() == 2, "Draft a separate two-cut flap: " + error);
+    flapped->production().sizes.append(PatternSize{"L", {{"pocket_width", 180}, {"pocket_flap_depth", 50}}});
+    const auto flapProject = directory.filePath("flap.sofit");
+    PatternDocument savedFlap;
+    check(flapped->save(flapProject, &error) && savedFlap.load(flapProject, &error), error);
+    const auto largeFlap = gradedPattern(savedFlap, "L");
+    const auto pocket = analyzePiece(largeFlap, 0);
+    const auto flap = analyzePiece(largeFlap, 1);
+    check(pocket.error == ContourError::None && flap.error == ContourError::None
+          && near(pocket.bounds.width(), flap.bounds.width()) && near(flap.bounds.height(), 62.5)
+          && !flap.allowance.isEmpty(), "Reopened flap follows graded pocket width and independent depth");
+
+    const BodiceMeasurements collarMeasurements{920, 740, 420, 210, 68, 75, 22, 116, 38, 60, 40,
+        115, 300, 50, 220, 570, 87};
+    for (const auto finish : {NeckFinish::Shawl, NeckFinish::Notched}) {
+        auto tailoring = draftBodiceAndSleeve(collarMeasurements, BodiceOptions{finish}, &error);
+        check(tailoring.has_value(), error);
+        tailoring->production().sizes.append(PatternSize{"L", {{"front_neck_depth", 80}, {"neck_width", 74}}});
+        for (const auto& size : {QString{}, QStringLiteral("L")}) {
+            const auto pattern = gradedPattern(*tailoring, size, nullptr, GradeEdgeNames::Preserve);
+            const auto collar = analyzePiece(pattern, pattern.pieces().size() - 1);
+            const auto front = seamLength(pattern.entities()[namedEdge(pattern, "front_neck")]);
+            const auto attached = seamLength(pattern.entities()[namedEdge(pattern, "finish_collar_front_neck")]);
+            const auto& roll = pattern.entities()[namedEdge(pattern, "front_guide_lapel_roll")];
+            const auto& neck = pattern.entities()[namedEdge(pattern, "front_neck")];
+            check(roll.layer == Layer::Construction && roll.piece == 0
+                  && near(roll.b.x(), (neck.a.x() + neck.b.x()) / 2)
+                  && near(roll.b.y(), (neck.a.y() + neck.b.y()) / 2),
+                  "Keep the lapel roll guide bound to the graded front neckline");
+            check(front && attached && near(*front, *attached) && !collar.allowanceFailed
+                  && !collar.allowance.isEmpty(), "Grade the collar outline and fit the front neckline");
+        }
+        roundTripAndExport(*tailoring, "L");
+    }
+
+    BodiceOptions coat{NeckFinish::Hood};
+    coat.sleeveStyle = SleeveStyle::TwoPiece;
+    auto hooded = draftBodiceAndSleeve(collarMeasurements, coat, &error);
+    check(hooded && hooded->pieces().size() == 5, error);
+    hooded->production().sizes.append(PatternSize{"L", {{"front_neck_depth", 80}, {"neck_width", 74}}});
+    const auto hoodedL = gradedPattern(*hooded, "L", nullptr, GradeEdgeNames::Preserve);
+    for (const auto& links : {std::pair{"front_neck", "finish_hood_front_neck"},
+                              std::pair{"back_neck", "finish_hood_back_neck"}}) {
+        const auto original = seamLength(hoodedL.entities()[namedEdge(hoodedL, links.first)]);
+        const auto hoodSeam = seamLength(hoodedL.entities()[namedEdge(hoodedL, links.second)]);
+        check(original && hoodSeam && near(*original, *hoodSeam), "Fit both hood sections to the graded jacket");
+    }
+    roundTripAndExport(*hooded, "L");
+
+    BodiceOptions shirt{NeckFinish::CurvedStand};
+    shirt.dartless = true;
+    auto straightShirt = draftBodiceAndSleeve(collarMeasurements, shirt, &error);
+    check(straightShirt.has_value(), error);
+    straightShirt->production().sizes.append(PatternSize{"L", {{"waist", 980}, {"neck_width", 74}, {"finish_depth", 40}}});
+    for (const auto& size : {QString{}, QStringLiteral("L")}) {
+        const auto projection = gradedPattern(*straightShirt, size, nullptr, GradeEdgeNames::Preserve);
+        const auto& attach = projection.entities()[namedEdge(projection, "finish_collar_front_neck")];
+        const auto neckline = seamLength(projection.entities()[namedEdge(projection, "front_neck")]);
+        const auto collarLength = seamLength(attach);
+        check(attach.shape == Shape::Curve && neckline && collarLength && near(*neckline, *collarLength)
+              && std::ranges::find(projection.entities(), QStringLiteral("front_dart_left"), &Entity::draftName) == projection.entities().end() && analyzePiece(projection, 0).error == ContourError::None,
+              "Grade the dartless foundation and retain the curved stand sewing length");
+    }
+    roundTripAndExport(*straightShirt, "L");
+
+    BodiceOptions vest{NeckFinish::Facing};
+    vest.waistcoat = true;
+    auto waistcoat = draftBodiceAndSleeve(collarMeasurements, vest, &error);
+    check(waistcoat && waistcoat->pieces().size() == 4 && waistcoat->pieces()[0].cutCount == 2, error);
+    waistcoat->production().sizes.append(PatternSize{"L", {{"front_neck_depth", 95}, {"neck_width", 74}}});
+    const auto fittedVest = gradedPattern(*waistcoat, "L", nullptr, GradeEdgeNames::Preserve);
+    const auto frontNeck = seamLength(fittedVest.entities()[namedEdge(fittedVest, "front_neck")]);
+    const auto facingNeck = seamLength(fittedVest.entities()[namedEdge(fittedVest, "finish_front_neck")]);
+    check(frontNeck && facingNeck && near(*frontNeck, *facingNeck) && fittedVest.pieces()[2].cutCount == 2,
+          "Grade the V-neck front and paired facing with the same sewing length");
+    roundTripAndExport(*waistcoat, "L");
+
+    BodiceOptions sleeveless{NeckFinish::FoldedNeckBand};
+    sleeveless.sleeveStyle = SleeveStyle::Sleeveless;
+    auto banded = draftBodiceAndSleeve(collarMeasurements, sleeveless, &error);
+    check(banded && banded->pieces().size() == 3, error);
+    banded->production().sizes.append(PatternSize{"L", {{"neck_width", 74}, {"finish_depth", 40}}});
+    const auto band = gradedPattern(*banded, "L", nullptr, GradeEdgeNames::Preserve);
+    check(near(analyzePiece(band, 2).bounds.height(), 80)
+          && band.entities()[namedEdge(band, "finish_collar_guide_fold")].layer == Layer::Construction,
+          "Grade the sleeveless foundation and the double-depth band with its fold guide");
+    roundTripAndExport(*banded, "L");
+
+    auto collar = draftBodiceAndSleeve(collarMeasurements, BodiceOptions{NeckFinish::RoundedCollar}, &error);
+    check(collar.has_value(), error);
+    collar->production().sizes.append(PatternSize{"L", {{"neck_width", 74}, {"back_neck_depth", 24}}});
+    const auto gradedCollar = gradedPattern(*collar, "L", nullptr, GradeEdgeNames::Preserve);
+    check(analyzePiece(gradedCollar, gradedCollar.pieces().size() - 1).error == ContourError::None
+          && std::ranges::any_of(gradedCollar.entities(), [](const auto& item) {
+              return item.draftName == QStringLiteral("finish_collar_front_end") && item.shape == Shape::Curve;
+          }), "Preserve the rounded collar tip and closed graded contour");
+
+    auto hood = draftTwoPieceHood(460, 350, 295, &error);
+    check(hood.has_value(), error);
+    hood->production().sizes.append(PatternSize{"L", {{"hood_neckline", 520}, {"hood_height", 370}}});
+    const auto gradedHood = gradedPattern(*hood, "L", nullptr, GradeEdgeNames::Preserve);
+    const auto hoodCut = analyzePiece(gradedHood, 0);
+    const auto hoodNeck = std::ranges::find(gradedHood.entities(), QStringLiteral("hood_neck"), &Entity::draftName);
+    check(hoodCut.error == ContourError::None && !hoodCut.allowance.isEmpty()
+          && hoodNeck != gradedHood.entities().end() && near(QLineF(hoodNeck->a, hoodNeck->b).length(), 260),
+          "Draft a two-panel hood to half the graded neckline sewing length");
+
+    BodiceOptions bellOptions;
+    bellOptions.sleeveStyle = SleeveStyle::Bell;
+    bellOptions.sleeveHemDrop = 12;
+    auto bell = draftBodiceAndSleeve(collarMeasurements, bellOptions, &error);
+    check(bell.has_value(), error);
+    bell->production().sizes.append(PatternSize{"L", {{"upper_arm", 320}, {"sleeve_extra_width", 120}}});
+    const auto gradedBell = gradedPattern(*bell, "L", nullptr, GradeEdgeNames::Preserve);
+    const auto bellHem = std::ranges::find(gradedBell.entities(), QStringLiteral("sleeve_hem"), &Entity::draftName);
+    const auto bellSide = std::ranges::find(gradedBell.entities(), QStringLiteral("sleeve_front_seam"), &Entity::draftName);
+    check(bellHem != gradedBell.entities().end() && bellHem->shape == Shape::Curve
+          && near(bellHem->control.y() - (bellHem->a.y() + bellHem->b.y()) / 2, 24),
+          "Keep the specified curved hem drop in the graded sleeve");
+    check(analyzePiece(gradedBell, 2).error == ContourError::None && bellHem != gradedBell.entities().end()
+          && near(QLineF(bellHem->a, bellHem->b).length(), 490)
+          && bellSide != gradedBell.entities().end() && bellSide->shape == Shape::Curve,
+          "Grade the bell sleeve hem and curved side seams");
+
+    auto source = draftPatchPocket({150, 170, 22, 25}, &error, PatchPocketStyle::Square);
+    check(source.has_value(), error);
+    const auto indexOf = [](const PatternDocument& doc, const QString& name) -> qsizetype {
+        const auto it = std::ranges::find(doc.entities(), name, &Entity::draftName);
+        return it == doc.entities().end() ? -1 : it - doc.entities().begin();
+    };
+    source->production().sizes.append(PatternSize{"L", {{"pocket_width", 180}}});
+    const auto selected = indexOf(*source, QStringLiteral("pocket_top"));
+    check(selected >= 0, "Find the pocket formula edge");
+    check(setDraftEdgeRise(*source, selected, -10, error, 0.3), error);
+    const auto large = gradedPattern(*source, "L", nullptr, GradeEdgeNames::Preserve);
+    const auto edge = large.entities()[indexOf(large, QStringLiteral("pocket_top"))];
+    check(edge.shape == Shape::Curve && near(edge.a.x(), -90) && near(edge.b.x(), 90)
+          && near(edge.control.y(), edge.a.y() - 20), "Recalculate named curve rise on the larger size");
+    const auto native = directory.filePath("curve.sofit");
+    PatternDocument restored;
+    check(source->save(native, &error) && restored.load(native, &error), error);
+    const auto& reopenedEdge = restored.entities()[indexOf(restored, QStringLiteral("pocket_top"))];
+    const auto chord = reopenedEdge.b - reopenedEdge.a;
+    check(near(QPointF::dotProduct(reopenedEdge.control - reopenedEdge.a, chord)
+               / QPointF::dotProduct(chord, chord), 0.3), "Restore the asymmetrical tangent control");
+    check(setDraftEdgeRise(restored, indexOf(restored, QStringLiteral("pocket_top")), 0, error) &&
+          restored.entities()[indexOf(restored, QStringLiteral("pocket_top"))].shape == Shape::Line,
+          "Restore a straight edge through the same formula name after reopening");
+
+    PatternDocument manual;
+    Entity manualLine{Shape::Line, {0, 0}, {100, 0}};
+    manualLine.seamNotches = {0.2, 0.8};
+    manualLine.seamAllowanceMm = 12;
+    manual.insert(0, manualLine);
+    check(setDraftEdgeRise(manual, 0, 10, error, 0.4)
+          && manual.entities()[0].shape == Shape::Curve
+          && manual.entities()[0].control == QPointF(40, 20)
+          && manual.entities()[0].seamNotches == manualLine.seamNotches
+          && manual.entities()[0].seamAllowanceMm == manualLine.seamAllowanceMm
+          && setDraftEdgeRise(manual, 0, 0, error)
+          && manual.entities()[0].shape == Shape::Line, "Convert manual edge in place without losing technological data");
+
+    PatternDocument closure;
+    closure.pieces() = {{"Left"}, {"Right"}};
+    ParametricDraft draft{{{"measure", 160}}, {}, {{"A", "0", "0"}, {"B", "measure", "0"},
+        {"C", "0", "100"}, {"D", "measure", "100"}}, {{"first", "A", "B", {}}, {"second", "C", "D", {}}}};
+    check(closure.setParametricDraft(draft, &error), error);
+    const auto first = indexOf(closure, QStringLiteral("first"));
+    const auto second = indexOf(closure, QStringLiteral("second"));
+    auto other = closure.entities()[second];
+    other.piece = 1;
+    closure.replace(second, other);
+    auto one = closure.entities()[first];
+    one.piece = 0;
+    closure.replace(first, one);
+    closure.production().sizes.append(PatternSize{"M", {{"measure", 190}}});
+    check(addCoordinatedFasteners(closure, first, second, 2, 45, 12, true, error), error);
+    check(!addCoordinatedFasteners(closure, indexOf(closure, QStringLiteral("first")),
+          indexOf(closure, QStringLiteral("second")), 4, 50, 12, false, error),
+          "Reject strip groups that cannot fit all sizes");
+    auto& information = closure.productInformation();
+    QImage photo(20, 10, QImage::Format_RGB32);
+    photo.fill(Qt::red);
+    QBuffer png;
+    check(png.open(QIODevice::WriteOnly) && photo.save(&png, "PNG"), "Encode sample photo");
+    information.photoPng = png.data();
+    information.sketchPng = png.data();
+    information.landscapeReport = true;
+    information.mediaAfterNotes = true;
+    const auto path = directory.filePath("fasteners.sofit");
+    check(closure.save(path, &error) && restored.load(path, &error)
+          && restored.productInformation() == information, "Save and reopen embedded photo, sketch and report settings: " + error);
+    const auto grade = gradedPattern(restored, "M");
+    int counts[2]{};
+    for (const auto& line : grade.entities()) {
+        if (line.dxfLayer != QStringLiteral("SOFIT_SYMBOL"))
+            continue;
+        check(line.piece >= 0 && line.piece <= 1 && (near(QLineF(line.a, line.b).length(), 45)
+              || near(QLineF(line.a, line.b).length(), 12)), "Paired fasteners use shared lengths in the graded size");
+        ++counts[line.piece];
+    }
+    check(counts[0] == 8 && counts[1] == 8, "Each panel receives two closed strips after reopening");
+    const auto pdf = directory.filePath("product.pdf");
+    check(exportProductInformationPdf(pdf, restored, error) && readFile(pdf).contains("/Subtype /Image"),
+          "Export the embedded artwork in the tech pack");
+
+    const QVector<Entity> lines{{Shape::Line, {0, 0}, {100, 0}}, {Shape::Line, {130, 0}, {60, 0}},
+                               {Shape::Line, {100, 0}, {100, 10}}, {Shape::Line, {40, 2}, {70, 2}}};
+    const auto overlaps = overlappingLineSpans(lines, {true, true, true, true});
+    check(overlaps.size() == 1 && overlaps.front() == QLineF(60, 0, 100, 0),
+          "Report the overlap only, skipping point contacts and parallel lines");
+    check(overlappingLineSpans(lines, {true, false, true, true}).isEmpty(), "Ignore a hidden overlapping edge");
+    // Two independently trimmed versions of a sleeve-like curve, with the second reversed.
+    const auto trim = [](double a, double b, double offset = 0.) -> Entity {
+        const auto point = [offset](double t) { return QPointF(100 * t, 80 * t * (1 - t) + offset); };
+        const auto start = point(a);
+        return {Shape::Curve, start, point(b),
+                start + ((b - a) / 2) * QPointF(100, 80 * (1 - 2 * a))};
+    };
+    const QVector<Entity> curves{trim(0, .7), trim(1, .3), trim(0, .6, 2), trim(0, .3)};
+    const auto overlap = overlappingCurveSpans(curves, {true, true, true, false});
+    check(overlap.elementCount() == 4 && near(overlap.elementAt(0).x, 30)
+          && near(overlap.currentPosition().x(), 70) && near(overlap.boundingRect().bottom(), 20),
+          "Highlight the shared quadratic arc with reversed traversal, ignoring crossing and hidden curves");
+    check(overlappingCurveSpans({curves[1], curves[3]}, {true, true}).isEmpty(),
+          "A shared endpoint alone is not a shared curve span");
+
+}
+
 int main(int argc, char** argv) {
     QGuiApplication app(argc, argv);
+    checkRoundedAllowances();
+    checkDesignerTools();
     checkModeling();
     checkContourHistory();
     checkCurvedReliefAndHandles();

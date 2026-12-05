@@ -14,6 +14,8 @@
 namespace opc { enum class ContourOperation; }
 
 class PatternView;
+class QComboBox;
+class QGraphicsView;
 class QTreeWidget;
 class QDockWidget;
 class QLabel;
@@ -61,15 +63,21 @@ private:
     void splitSelectedEdge();
     void joinSelectedEdges();
     void alignSelectedCurve();
-    void shapeSilhouette();
-    void rotateConstruction();
+    void shapeSilhouette(bool repeat = false, const opc::ModelingStep* step = nullptr);
+    std::optional<opc::PanelSilhouette> lastSilhouette_;
+    void rotateConstruction(bool repeat = false, const opc::ModelingStep* step = nullptr);
+    void repeatModelingStep(qsizetype index);
+    void editDraftCurvature();
+    void addFastenerStrips();
     void showModelingHistory();
     void editSeamLink(qsizetype index);
     void editModelingStep(qsizetype index);
     void refreshModelingHistory();
+    void refreshConstructionPreview();
     void setModelingError(const QString& error);
     void diagnoseGradedPieces(const QVector<QAction*>& productionActions = {});
     void drapePiece();
+    void automaticDrape();
     void modelPiece(opc::ContourOperation operation, const QString& title);
     bool canModelEdge(const opc::Entity& edge);
     void refreshObjects();
@@ -79,6 +87,8 @@ private:
     void moveEntity(qsizetype index, const QPointF& offset);
     void exportSvg();
     void exportPdf();
+    void exportPlot(bool queued = false);
+    void showPlotQueue();
     void importDxf();
     enum class DxfExport { Standard, Astm, Aama };
     void exportDxf(DxfExport format = DxfExport::Standard);
@@ -106,6 +116,8 @@ private:
     QTreeWidget* objects_;
     QLabel* selectionProperties_;
     QDockWidget* modelingDock_ = nullptr;
+    QComboBox* modelingSize_ = nullptr;
+    QGraphicsView* modelingPreview_ = nullptr;
     QTreeWidget* modelingTree_ = nullptr;
     QLabel* modelingError_ = nullptr;
     QPushButton* removeModelingStep_ = nullptr;
@@ -120,4 +132,5 @@ private:
     std::array<QAction*, 3> layerActions_{};
     QVector<opc::PieceGeometry> pieces_;
     QSet<QString> overlaySizes_;
+    bool overlayLocked_ = false;
 };

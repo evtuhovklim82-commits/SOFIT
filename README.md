@@ -1,10 +1,11 @@
-# SOFIT 6.0.0 development preview
+# SOFIT 7.0.0 development preview
 
 Free/open-source clothing-pattern editor targeting Windows 10/11 x64. The native Linux build remains available. Choose **Settings → Interface Language** for English or Russian. **Help → About SOFIT** displays the installed version.
+[SOFIT 7.0 audit and new workflows](docs/SOFIT-7-GRAFIS-audit.md).
 
 ## GRAFIS 26 file exchange
 
-**File → Import DXF** previews ordinary text DXF and supported apparel blocks. Select one size and the layers to import. **File → Export AAMA DXF** and **Export ASTM DXF** write the selected size. **File → Import DXF + RUL** opens the whole size range as editable point offsets. **File → Export DXF + RUL** writes compatible geometry projections and their DELTA rules. **File → Inspect RUL Grade Rules** previews a standalone table and can save a metric copy. The preview installer uses a separate directory and registration from SOFIT 5.0.0. For the supported fields, limitations, and the GRAFIS 26 verification procedure, see [File exchange](docs/GRAFIS-26-file-exchange.md).
+**File → Import DXF** previews ordinary text DXF and supported apparel blocks. Select one size and the layers to import. **File → Export AAMA DXF** and **Export ASTM DXF** write the selected size. **File → Import DXF + RUL** opens the whole size range as editable point offsets. **File → Export DXF + RUL** writes compatible geometry projections and their DELTA rules. **File → Inspect RUL Grade Rules** previews a standalone table and can save a metric copy. The preview installer uses a separate directory and registration from SOFIT 5.0.0 and 6.0.0. For the supported fields, limitations, and the GRAFIS 26 verification procedure, see [File exchange](docs/GRAFIS-26-file-exchange.md).
 
 ## Professional workflows
 

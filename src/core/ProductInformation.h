@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QString>
+#include <QByteArray>
 #include <QVector>
 #include <optional>
 
@@ -25,6 +26,13 @@ struct ProductInformation {
     bool includeCuttingQuantities = true;
     bool includeSizeMeasurements = false;
     QVector<FinishedMeasurement> finishedMeasurements;
+    QByteArray photoPng, sketchPng;
+    bool landscapeReport = false;
+    bool mediaAfterNotes = false;
+
+    bool usesProductMediaOptions() const {
+        return !photoPng.isEmpty() || !sketchPng.isEmpty() || landscapeReport || mediaAfterNotes;
+    }
 
     bool usesTechPackOptions() const {
         return !reportTitle.isEmpty() || !billOfMaterials.isEmpty() || !assemblyInstructions.isEmpty()
@@ -35,6 +43,8 @@ struct ProductInformation {
 };
 
 std::optional<double> finishedMeasurementMm(const PatternDocument& graded, const FinishedMeasurement& measurement);
+QByteArray loadProductImage(const QString& path, QString& error);
+bool validProductImage(const QByteArray& png);
 bool exportProductInformationPdf(const QString& path, const PatternDocument& document, QString& error);
 
 }

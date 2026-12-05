@@ -113,6 +113,8 @@ private:
                 return numericFunction(name, depth + 1);
             if (isTangentFunction(name) && take(u'('))
                 return tangentControl(name, depth + 1);
+            if (name == u"angledeg" && take(u'('))
+                return vectorAngle(depth + 1);
             if (name == u"quadlen" && take(u'('))
                 return quadraticLength(depth + 1);
             if (name == u"archheight" && take(u'('))
@@ -217,6 +219,27 @@ private:
             return std::atan2(a, b) * (180 / std::numbers::pi);
         }
         return finite(std::hypot(a, b));
+    }
+
+    double vectorAngle(int depth) {
+        std::array<double, 4> components;
+        for (std::size_t i = 0; i < components.size(); ++i) {
+            if (i != 0 && !take(u','))
+                fail(QCoreApplication::translate("ParametricDraft", "Expected ',' between function arguments"));
+            components[i] = expression(depth);
+        }
+        if (!take(u')'))
+            fail(QCoreApplication::translate("ParametricDraft", "Expected ')'"));
+        const auto [ax, ay, bx, by] = components;
+        const double a = std::hypot(ax, ay);
+        const double b = std::hypot(bx, by);
+        if (!evaluating_)
+            return 0;
+        if (a <= 1e-9 || b <= 1e-9)
+            fail(QCoreApplication::translate("ParametricDraft", "A zero vector has no direction"));
+        const QPointF first(ax / a, ay / a), second(bx / b, by / b);
+        return std::atan2(first.x() * second.y() - first.y() * second.x(), QPointF::dotProduct(first, second))
+            * (180 / std::numbers::pi);
     }
 
     double tangentControl(QStringView name, int depth) {
@@ -419,6 +442,12 @@ private:
     bool evaluating_ = true;
 };
 
+QString parameterScope(const QString& name) {
+    const auto marker = name.indexOf(QStringLiteral("local__"));
+    const auto delimiter = marker < 0 ? -1 : name.indexOf(QStringLiteral("__"), marker + 7);
+    return delimiter < 0 ? QString{} : name.left(delimiter + 2);
+}
+
 class DraftEvaluation {
 public:
     explicit DraftEvaluation(const ParametricDraft& draft) {
@@ -504,7 +533,14 @@ private:
             throw EvaluationError{QCoreApplication::translate("ParametricDraft", "Dependency chain is too deep at '%1'").arg(name)};
 
         active_.insert(name);
-        const std::function<double(const QString&, int)> resolveReference = [this](const QString& reference, int nextDepth) {
+        // A local namespace can also be nested under the prefix of a library instance.
+        const auto scope = parameterScope(name);
+        const std::function<double(const QString&, int)> resolveReference = [this, &scope](const QString& reference, int nextDepth) {
+            if (!scope.isEmpty() && !reference.contains(QStringLiteral("local__"))) {
+                const auto local = scope + reference;
+                if (values_.contains(local) || formulas_.contains(local))
+                    return resolve(local, nextDepth);
+            }
             return resolve(reference, nextDepth);
         };
         double result;
@@ -841,7 +877,8 @@ bool PatternDocument::deriveParametricPiece(qsizetype source, const QString& nam
 
 namespace {
 template<typename NameMap>
-QString rewriteFormula(const QString& formula, const NameMap& scalarNames, const NameMap& objectNames) {
+QString rewriteFormula(const QString& formula, const NameMap& scalarNames, const NameMap& objectNames, const QString& origin = {}) {
+    const auto scope = parameterScope(origin);
     static const QRegularExpression tokens(QStringLiteral(
         R"regex((?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?|([A-Za-z_][A-Za-z_0-9]*)(\.(?:len|[xy]))?)regex"));
     QString result;
@@ -854,15 +891,17 @@ QString rewriteFormula(const QString& formula, const NameMap& scalarNames, const
         const auto name = match.captured(1);
         const auto coordinate = match.captured(2);
         const bool function = coordinate.isEmpty()
-            && (isNumericFunction(name) || isTangentFunction(name) || name == u"iflt" || name == u"quadlen"
+            && (isNumericFunction(name) || isTangentFunction(name) || name == u"iflt" || name == u"quadlen" || name == u"angledeg"
                 || name == u"positive" || name == u"archheight" || name == u"capcontrol" || name == u"capwidth" || name == u"standarct")
             && QStringView(formula).sliced(end).trimmed().startsWith(u'(');
         if (name.isEmpty() || function)
             result += match.captured();
-        else if (coordinate.isEmpty())
-            result += scalarNames.value(name, name);
-        else
-            result += objectNames.value(name, name) + coordinate;
+        else {
+            const auto& names = coordinate.isEmpty() ? scalarNames : objectNames;
+            const auto qualified = scope + name;
+            const auto key = !scope.isEmpty() && names.contains(qualified) ? qualified : name;
+            result += names.value(key, name) + coordinate;
+        }
     }
     return result + formula.mid(end);
 }
@@ -1150,21 +1189,41 @@ bool PatternDocument::insertConstruction(const PatternDocument& source, QString*
         objectNames.insert(edge.name, reserveLibraryName(edge.name, objects));
 
     for (const auto& parameter : source.draft_.parameters)
-        draft.parameters.append({scalarNames.value(parameter.name), rewriteFormula(parameter.formula, scalarNames, objectNames)});
+        draft.parameters.append({scalarNames.value(parameter.name), rewriteFormula(parameter.formula, scalarNames, objectNames, parameter.name)});
     for (const auto& point : source.draft_.points)
-        draft.points.append({objectNames.value(point.name), rewriteFormula(point.x, scalarNames, objectNames), rewriteFormula(point.y, scalarNames, objectNames)});
+        draft.points.append({objectNames.value(point.name), rewriteFormula(point.x, scalarNames, objectNames, point.name), rewriteFormula(point.y, scalarNames, objectNames, point.name)});
     for (const auto& edge : source.draft_.edges)
         draft.edges.append({objectNames.value(edge.name), objectNames.value(edge.start),
                             objectNames.value(edge.end), objectNames.value(edge.control)});
 
     const auto pieceOffset = pieces_.size();
     const auto stepOffset = history_.size();
+    QSet<qsizetype> usedOutputIds;
+    for (qsizetype i = 0; i < history_.size(); ++i) {
+        if (history_[i].contour)
+            usedOutputIds.insert(history_[i].outputIdentity(i));
+    }
+    QHash<qsizetype, qsizetype> importedOutputIds;
+    auto spare = stepOffset + source.history_.size() + 1;
+    for (qsizetype i = 0; i < source.history_.size(); ++i) {
+        const auto& step = source.history_[i];
+        if (!step.contour)
+            continue;
+        auto id = stepOffset + i + 1;
+        if (usedOutputIds.contains(id)) {
+            while (usedOutputIds.contains(spare))
+                ++spare;
+            id = spare++;
+        }
+        usedOutputIds.insert(id);
+        importedOutputIds.insert(step.outputIdentity(i), id);
+    }
     const auto mapPiece = [pieceOffset](qsizetype piece) { return piece < 0 ? piece : piece + pieceOffset; };
     const auto mapObject = [&](const QString& name) {
         if (!name.startsWith(u'@'))
             return objectNames.value(name, name);
         const auto colon = name.indexOf(u':');
-        return QStringLiteral("@%1").arg(name.mid(1, colon - 1).toLongLong() + stepOffset)
+        return QStringLiteral("@%1").arg(importedOutputIds.value(name.mid(1, colon - 1).toLongLong()))
             + name.mid(colon);
     };
     const auto mapObjects = [&](QVector<QString>& names) {
@@ -1182,7 +1241,16 @@ bool PatternDocument::insertConstruction(const PatternDocument& source, QString*
         binding.piece = mapPiece(binding.piece);
         candidate.hiddenSources_.append(std::move(binding));
     }
-    for (auto step : source.history_) {
+    for (qsizetype i = 0; i < source.history_.size(); ++i) {
+        auto step = source.history_[i];
+        if (step.contour) {
+            const auto outputId = importedOutputIds.value(step.outputIdentity(i));
+            step.identity = outputId == stepOffset + i + 1 ? 0 : int(outputId);
+            QMap<QString, QPointF> shapes;
+            for (auto shape = step.edgeShapes.cbegin(); shape != step.edgeShapes.cend(); ++shape)
+                shapes.insert(mapObject(shape.key()), shape.value());
+            step.edgeShapes = std::move(shapes);
+        }
         mapObjects(step.objects);
         mapObjects(step.guides);
         if (step.followingGuides)
@@ -2193,12 +2261,12 @@ bool PatternDocument::updateLibraryConstruction(qsizetype index, const PatternDo
             return fail(QCoreApplication::translate("ParametricDraft", "A modeling formula refers to only part of the merged sewing chain."));
     for (const auto& parameter : source.draft_.parameters) {
         auto mapped = std::ranges::find(draft.parameters, instance.parameters.value(parameter.name), &DraftParameter::name);
-        mapped->formula = rewriteFormula(parameter.formula, scalarNames, objectNames);
+        mapped->formula = rewriteFormula(parameter.formula, scalarNames, objectNames, parameter.name);
     }
     for (const auto& point : source.draft_.points) {
         auto mapped = std::ranges::find(draft.points, instance.points.value(point.name), &DraftPoint::name);
-        mapped->x = rewriteFormula(point.x, scalarNames, objectNames);
-        mapped->y = rewriteFormula(point.y, scalarNames, objectNames);
+        mapped->x = rewriteFormula(point.x, scalarNames, objectNames, point.name);
+        mapped->y = rewriteFormula(point.y, scalarNames, objectNames, point.name);
     }
     if (!candidate.setParametricDraft(std::move(draft), error))
         return false;

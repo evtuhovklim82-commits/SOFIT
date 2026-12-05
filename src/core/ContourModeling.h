@@ -14,7 +14,8 @@ inline bool redistributesDarts(ContourOperation operation) {
 
 inline bool usesSpreadWidth(ContourOperation operation) {
     return operation == ContourOperation::Spread || operation == ContourOperation::Pleat
-        || operation == ContourOperation::Gather || operation == ContourOperation::PleatWithTabs;
+        || operation == ContourOperation::Gather || operation == ContourOperation::PleatWithTabs
+        || operation == ContourOperation::SpreadAtCrossing;
 }
 
 inline bool supportsCurvedBoundary(ContourOperation operation) {

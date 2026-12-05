@@ -12,6 +12,7 @@
 #include <QWheelEvent>
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace {
 constexpr qreal gridStep = 10.0;
@@ -59,11 +60,31 @@ PatternView::PatternView(QGraphicsScene* scene, QWidget* parent)
     : QGraphicsView(scene, parent),
       selectionBand_(new QRubberBand(QRubberBand::Rectangle, viewport())) {
     setRenderHint(QPainter::Antialiasing);
-    setBackgroundBrush(QColor("#141a22"));
+    setBackgroundBrush(palette().base());
     setMouseTracking(true);
     setTransformationAnchor(QGraphicsView::NoAnchor);
     setResizeAnchor(QGraphicsView::AnchorViewCenter);
     setSceneRect(initialBounds);
+}
+
+void PatternView::changeEvent(QEvent* event) {
+    QGraphicsView::changeEvent(event);
+    if (event->type() == QEvent::PaletteChange || event->type() == QEvent::ApplicationPaletteChange)
+        applyCanvasPalette();
+}
+
+void PatternView::applyCanvasPalette() {
+    setBackgroundBrush(QApplication::palette().base());
+    for (qsizetype i = 0; i < items_.size(); ++i)
+        updateEntityStyle(i);
+    for (auto* item : allowances_) {
+        auto pen = item->pen();
+        if (pen.style() == Qt::DashLine) {
+            pen.setColor(QApplication::palette().base().color().lightness() > 130 ? QColor("#944800") : allowanceColor);
+            item->setPen(pen);
+        }
+    }
+    viewport()->update();
 }
 
 void PatternView::drawBackground(QPainter* painter, const QRectF& rect) {
@@ -77,12 +98,12 @@ void PatternView::drawBackground(QPainter* painter, const QRectF& rect) {
 
     painter->save();
     painter->setRenderHint(QPainter::Antialiasing, false);
-    painter->setPen(QPen(QColor("#263340"), 0));
+    painter->setPen(QPen(QApplication::palette().base().color().lightness() > 130 ? QColor("#d1d8df") : QColor("#637284").darker(190), 0));
     for (qreal x = std::ceil(rect.left() / step) * step; x <= rect.right() && x + step > x; x += step)
         painter->drawLine(QLineF(x, rect.top(), x, rect.bottom()));
     for (qreal y = std::ceil(rect.top() / step) * step; y <= rect.bottom() && y + step > y; y += step)
         painter->drawLine(QLineF(rect.left(), y, rect.right(), y));
-    painter->setPen(QPen(QColor("#536478"), 0));
+    painter->setPen(QPen(QApplication::palette().base().color().lightness() > 130 ? QColor("#788699") : QColor("#8795a7"), 0));
     painter->drawLine(QLineF(0, rect.top(), 0, rect.bottom()));
     painter->drawLine(QLineF(rect.left(), 0, rect.right(), 0));
     painter->restore();
@@ -330,6 +351,7 @@ void PatternView::setEntities(const QVector<opc::Entity>& entities) {
     entityVisibility_.clear();
     allowances_.clear();
     sizeOverlays_.clear();
+    coincidenceHighlight_ = nullptr;
     scene()->clear();
     for (const auto& entity : entities)
         insertEntity(items_.size(), entity);
@@ -391,7 +413,10 @@ void PatternView::updateEntityStyle(qsizetype index) {
     const auto& entity = entities_[index];
     const bool construction = entity.layer == opc::Layer::Construction;
     const bool handle = entity.shape == opc::Shape::Point && !entity.draftName.isEmpty();
-    const auto color = handle ? QColor("#ffcc80") : construction ? constructionColor : drawingColor;
+    const bool light = QApplication::palette().base().color().lightness() > 130;
+    const auto color = handle ? QColor(light ? "#7a4000" : "#ffcc80")
+        : construction ? (light ? QColor("#474c6c") : constructionColor)
+        : (light ? QColor("#005970") : drawingColor);
     items_[index]->setToolTip(handle ? tr("Drag draft point %1").arg(entity.draftName) : QString());
     items_[index]->setPen(QPen(color, 0, construction ? Qt::DashLine : Qt::SolidLine));
     const bool point = entity.shape == opc::Shape::Point;
@@ -422,9 +447,35 @@ void PatternView::applyLayers(const opc::PatternDocument& document, const QVecto
         QPainterPath path;
         path.addPolygon(polygon);
         path.closeSubpath();
-        auto* item = scene()->addPath(path, QPen(allowanceColor, 0, Qt::DashLine));
+        auto* item = scene()->addPath(path, QPen(QApplication::palette().base().color().lightness() > 130 ? QColor("#944800") : allowanceColor, 0, Qt::DashLine));
         item->setZValue(-1);
         allowances_.append(item);
+    }
+}
+
+void PatternView::highlightCoincident(bool enabled) {
+    delete std::exchange(coincidenceHighlight_, nullptr);
+    if (!enabled)
+        return;
+    QVector<bool> visible;
+    for (auto* item : items_)
+        visible.append(item->isVisible());
+    QPainterPath highlighted;
+    for (const auto i : opc::coincidentObjects(entities_, visible)) {
+        if (entities_[i].shape != opc::Shape::Line)
+            highlighted.addPath(opc::entityPath(entities_[i]));
+    }
+    for (const auto& overlap : opc::overlappingLineSpans(entities_, visible)) {
+        highlighted.moveTo(overlap.p1());
+        highlighted.lineTo(overlap.p2());
+    }
+    highlighted.addPath(opc::overlappingCurveSpans(entities_, visible));
+    if (!highlighted.isEmpty()) {
+        QPen pen(QColor(QStringLiteral("#e6398b")), 2);
+        pen.setCosmetic(true);
+        coincidenceHighlight_ = scene()->addPath(highlighted, pen);
+        coincidenceHighlight_->setZValue(3);
+        coincidenceHighlight_->setAcceptedMouseButtons(Qt::NoButton);
     }
 }
 

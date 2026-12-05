@@ -366,7 +366,23 @@
             <source>Shaping would invalidate the contour or seam allowance for size %1.</source>
             <translation>Изменение силуэта нарушит контур или припуск размера %1.</translation>
         </message>
-    </context>
+        <message>
+        <source>Use two straight guides crossing inside the piece and a positive spread.</source>
+        <translation>Задайте положительное разведение и две прямые направляющие, пересекающиеся внутри детали.</translation>
+    </message>
+    <message>
+        <source>Split curves at the guide axes before asymmetric spreading.</source>
+        <translation>Перед несимметричным разведением разделите кривые по направляющим.</translation>
+    </message>
+    <message>
+        <source>A marked edge crosses a guide axis.</source>
+        <translation>Кромка с разметкой пересекает направляющую.</translation>
+    </message>
+    <message>
+        <source>Cannot unambiguously redistribute edge marks or the allowance profile at a guide axis.</source>
+        <translation>Не удалось однозначно перенести обозначения или профиль припуска на оси направляющей.</translation>
+    </message>
+</context>
     <context>
         <name>DxfImport</name>
         <message>
@@ -2238,6 +2254,10 @@ Notches require closed pieces with valid cut outlines.</source>
             <source>Beveled outer corners</source>
             <translation>Скошенные внешние углы</translation>
         </message>
+    <message>
+        <source>Rounded outer corners</source>
+        <translation>Скруглённые внешние углы</translation>
+    </message>
         <message>
             <source>Allowance corners</source>
             <translation>Углы припуска</translation>
@@ -3170,7 +3190,351 @@ Notches require closed pieces with valid cut outlines.</source>
             <source>DXF and RUL exported</source>
             <translation>DXF и RUL экспортированы</translation>
         </message>
-    </context>
+        <message>
+            <source>Lock Displayed Sizes</source>
+            <translation>Зафиксировать отображаемые размеры</translation>
+        </message>
+        <message>
+            <source>Interface Brightness</source>
+            <translation>Яркость интерфейса</translation>
+        </message>
+        <message>
+            <source>Light</source>
+            <translation>Светлая</translation>
+        </message>
+        <message>
+            <source>Pale Gray</source>
+            <translation>Светло-серая</translation>
+        </message>
+        <message>
+            <source>Slate</source>
+            <translation>Серая</translation>
+        </message>
+        <message>
+            <source>Dark</source>
+            <translation>Тёмная</translation>
+        </message>
+        <message>
+            <source>Black</source>
+            <translation>Чёрная</translation>
+        </message>
+        <message>
+            <source>Save Workspace…</source>
+            <translation>Сохранить рабочее пространство…</translation>
+        </message>
+        <message>
+            <source>Save Workspace</source>
+            <translation>Сохранить рабочее пространство</translation>
+        </message>
+        <message>
+            <source>Workspace name</source>
+            <translation>Имя рабочего пространства</translation>
+        </message>
+        <message>
+            <source>Replace workspace %1?</source>
+            <translation>Заменить рабочее пространство %1?</translation>
+        </message>
+        <message>
+            <source>Load Workspace…</source>
+            <translation>Загрузить рабочее пространство…</translation>
+        </message>
+        <message>
+            <source>Load Workspace</source>
+            <translation>Загрузить рабочее пространство</translation>
+        </message>
+        <message>
+            <source>No saved workspaces.</source>
+            <translation>Нет сохранённых рабочих пространств.</translation>
+        </message>
+        <message>
+            <source>Export HP-GL Plot…</source>
+            <translation>Экспорт чертежа HP-GL…</translation>
+        </message>
+        <message>
+            <source>Export HP-GL Plot</source>
+            <translation>Экспорт чертежа HP-GL</translation>
+        </message>
+        <message>
+            <source>HP-GL plot (*.plt)</source>
+            <translation>Чертёж HP-GL (*.plt)</translation>
+        </message>
+        <message>
+            <source>Plot file exported</source>
+            <translation>Файл для плоттера экспортирован</translation>
+        </message>
+        <message>
+            <source>Highlight Coincident Objects</source>
+            <translation>Подсветить совпадающие объекты</translation>
+        </message>
+        <message>
+            <source>Repeat Construction Rotation…</source>
+            <translation>Повторить поворот построения…</translation>
+        </message>
+        <message>
+            <source>Set Formula Edge Curvature…</source>
+            <translation>Задать кривизну формульной кромки…</translation>
+        </message>
+        <message>
+            <source>Set Edge Curvature</source>
+        <translation>Настроить кривизну кромки</translation>
+        </message>
+        <message>
+            <source>Select one line or quadratic curve.</source>
+        <translation>Выберите одну прямую или квадратичную кривую.</translation>
+        </message>
+        <message>
+            <source>Signed rise at midpoint (mm). Zero makes a straight line.</source>
+            <translation>Стрела прогиба в середине, со знаком (мм). Ноль выпрямляет кромку.</translation>
+        </message>
+    <message>
+        <source>Tangent control along chord</source>
+        <translation>Положение контрольной точки вдоль хорды</translation>
+    </message>
+        <message>
+            <source>Add Coordinated Fastener Strips…</source>
+            <translation>Добавить парные полосы застёжки…</translation>
+        </message>
+        <message>
+            <source>Add Coordinated Fastener Strips</source>
+            <translation>Парные полосы застёжки</translation>
+        </message>
+        <message>
+            <source>Select two straight formula edges on different pieces.</source>
+            <translation>Выберите две прямые формульные кромки на разных деталях.</translation>
+        </message>
+        <message>
+            <source>The paired strips are centered on their edges. Use original edges before contour or rotation steps.</source>
+            <translation>Парные полосы располагаются по центру своих кромок. Используйте исходные кромки до разрезов и поворотов.</translation>
+        </message>
+        <message>
+            <source>Reverse second edge direction</source>
+            <translation>Развернуть направление второй кромки</translation>
+        </message>
+        <message>
+            <source>Number of matched strips</source>
+            <translation>Число парных полос</translation>
+        </message>
+        <message>
+            <source>Strip length</source>
+            <translation>Длина полосы</translation>
+        </message>
+        <message>
+            <source>Strip width</source>
+            <translation>Ширина полосы</translation>
+        </message>
+        <message>
+            <source>The project has no previous construction rotation.</source>
+            <translation>В проекте ещё нет поворота построения.</translation>
+        </message>
+        <message>
+            <source>Choose image…</source>
+            <translation>Выбрать изображение…</translation>
+        </message>
+        <message>
+            <source>Remove image</source>
+            <translation>Удалить изображение</translation>
+        </message>
+        <message>
+            <source>Images (*.png *.jpg *.jpeg)</source>
+            <translation>Изображения (*.png *.jpg *.jpeg)</translation>
+        </message>
+        <message>
+            <source>Product photo</source>
+            <translation>Фотография изделия</translation>
+        </message>
+        <message>
+            <source>Technical sketch</source>
+            <translation>Технический эскиз</translation>
+        </message>
+        <message>
+            <source>Landscape report</source>
+            <translation>Альбомная ориентация отчёта</translation>
+        </message>
+        <message>
+            <source>Place images after product details</source>
+            <translation>Разместить изображения после сведений об изделии</translation>
+        </message>
+        <message>
+            <source>Construction preview size</source>
+            <translation>Размер для просмотра построения</translation>
+        </message>
+        <message>
+        <source>Queue HP-GL Plot…</source>
+        <translation>Добавить задание HP-GL…</translation>
+    </message>
+    <message>
+        <source>Plot Queue…</source>
+        <translation>Очередь плоттера…</translation>
+    </message>
+    <message>
+        <source>Plot queued</source>
+        <translation>Задание добавлено в очередь</translation>
+    </message>
+    <message>
+        <source>Save Plot Copy…</source>
+        <translation>Сохранить копию задания…</translation>
+    </message>
+    <message>
+        <source>Remove Job</source>
+        <translation>Удалить задание</translation>
+    </message>
+    <message>
+        <source>Remove the selected plot job?</source>
+        <translation>Удалить выбранное задание плоттера?</translation>
+    </message>
+    <message>
+        <source>Repeat Silhouette Shaping…</source>
+        <translation>Повторить изменение силуэта…</translation>
+    </message>
+    <message>
+        <source>Shape a silhouette before repeating it.</source>
+        <translation>Сначала выполните изменение силуэта.</translation>
+    </message>
+    <message>
+        <source>Select an operation in the tree.</source>
+        <translation>Выберите операцию в дереве.</translation>
+    </message>
+    <message>
+        <source>Change Construction History</source>
+        <translation>Изменить историю построения</translation>
+    </message>
+    <message>
+        <source>Duplicate Step</source>
+        <translation>Дублировать шаг</translation>
+    </message>
+    <message>
+        <source>Delete Step</source>
+        <translation>Удалить шаг</translation>
+    </message>
+    <message>
+        <source>Move Earlier</source>
+        <translation>Переместить выше</translation>
+    </message>
+    <message>
+        <source>Move Later</source>
+        <translation>Переместить ниже</translation>
+    </message>
+    <message>
+        <source>Total width formula (optional)</source>
+        <translation>Формула общего раствора (необязательно)</translation>
+    </message>
+    <message>
+        <source>Slash %1 weight</source>
+        <translation>Вес разреза %1</translation>
+    </message>
+    <message>
+        <source>Preview size</source>
+        <translation>Размер предпросмотра</translation>
+    </message>
+    <message>
+        <source>Spread Between Edges…</source>
+        <translation>Раздвинуть между кромками…</translation>
+    </message>
+    <message>
+        <source>Select two formula boundary edges on one piece.</source>
+        <translation>Выберите две формульные кромки одной детали.</translation>
+    </message>
+    <message>
+        <source>Reverse the second edge</source>
+        <translation>Развернуть вторую кромку</translation>
+    </message>
+    <message>
+        <source>Slash count</source>
+        <translation>Число разрезов</translation>
+    </message>
+    <message>
+        <source>Total width formula</source>
+        <translation>Формула общего раствора</translation>
+    </message>
+    <message>
+        <source>Select the same number of guides. A step that transports later guides must be rebuilt.</source>
+        <translation>Выберите столько же направляющих. Шаг с переносом следующих направляющих нужно построить заново.</translation>
+    </message>
+    <message>
+        <source>Repeat on Selection…</source>
+        <translation>Повторить на выделении…</translation>
+    </message>
+    <message>
+        <source>Round linked corners</source>
+        <translation>Скруглить связанные углы</translation>
+    </message>
+    <message>
+        <source>Correct crossed guide orientation</source>
+        <translation>Исправить порядок концов пересекающихся направляющих</translation>
+    </message>
+    <message>
+        <source>Choose a different replacement for each guide.</source>
+        <translation>Выберите отдельную замену для каждой направляющей.</translation>
+    </message>
+    <message>
+        <source>Replace guide %1</source>
+        <translation>Заменить направляющую %1</translation>
+    </message>
+    <message>
+        <source>Select replacements for the cut guides and all transported guides.</source>
+        <translation>Выберите замены для направляющих разреза и всех переносимых направляющих.</translation>
+    </message>
+    <message>
+        <source>Transport guide %1</source>
+        <translation>Перенести направляющую %1</translation>
+    </message>
+    <message>
+        <source>Add T Allowance Corner…</source>
+        <translation>Построить Т-угол припуска…</translation>
+    </message>
+    <message>
+        <source>Select the sewing edge and a named cross-cut guide.</source>
+        <translation>Выберите шовную кромку и именованную поперечную направляющую.</translation>
+    </message>
+    <message>
+        <source>Both ends</source>
+        <translation>Оба конца</translation>
+    </message>
+    <message>
+        <source>Sewing start</source>
+        <translation>Начало шва</translation>
+    </message>
+    <message>
+        <source>Sewing end</source>
+        <translation>Конец шва</translation>
+    </message>
+    <message>
+        <source>Corner position</source>
+        <translation>Расположение угла</translation>
+    </message>
+    <message>
+        <source>Spread Around Guide Crossing…</source>
+        <translation>Развести относительно пересечения…</translation>
+    </message>
+    <message>
+        <source>Spread Around Guide Crossing</source>
+        <translation>Разведение относительно пересечения</translation>
+    </message>
+    <message>
+        <source>Select two intersecting named guides.</source>
+        <translation>Выберите две пересекающиеся именованные направляющие.</translation>
+    </message>
+    <message>
+        <source>Set individual guide-ray weights</source>
+        <translation>Задать веса отдельных лучей</translation>
+    </message>
+    <message>
+        <source>First guide · start</source>
+        <translation>Первая направляющая · начало</translation>
+    </message>
+    <message>
+        <source>First guide · end</source>
+        <translation>Первая направляющая · конец</translation>
+    </message>
+    <message>
+        <source>Second guide · start</source>
+        <translation>Вторая направляющая · начало</translation>
+    </message>
+    <message>
+        <source>Second guide · end</source>
+        <translation>Вторая направляющая · конец</translation>
+    </message>
+</context>
     <context>
         <name>ModelingHistory</name>
         <message>
@@ -3357,7 +3721,39 @@ Notches require closed pieces with valid cut outlines.</source>
             <source>The resulting contour or seam allowance is invalid.</source>
             <translation>Результирующий контур или припуск некорректен.</translation>
         </message>
-    </context>
+        <message>
+        <source>This edit would change the identity of a contour operation.</source>
+        <translation>Правка изменила бы идентификаторы результатов контурной операции.</translation>
+    </message>
+    <message>
+        <source>The step cannot move past this boundary.</source>
+        <translation>Шаг нельзя переместить через эту границу.</translation>
+    </message>
+    <message>
+        <source>Enter a total width formula and a positive weight for each slash.</source>
+        <translation>Введите формулу общего раствора и положительный вес для каждого разреза.</translation>
+    </message>
+    <message>
+        <source>Invalid contour modeling step.</source>
+        <translation>Недопустимый шаг моделирования контура.</translation>
+    </message>
+    <message>
+        <source>A reshaped procedural edge is missing.</source>
+        <translation>Изменённая процедурная кромка отсутствует.</translation>
+    </message>
+    <message>
+        <source>Invalid procedural edge shape.</source>
+        <translation>Недопустимая форма процедурной кромки.</translation>
+    </message>
+    <message>
+        <source>The procedural edge has no editable producer.</source>
+        <translation>У процедурной кромки нет редактируемой исходной операции.</translation>
+    </message>
+    <message>
+        <source>Choose distinct named replacements for all guides.</source>
+        <translation>Выберите разные именованные замены для всех направляющих.</translation>
+    </message>
+</context>
     <context>
         <name>NeckFinish</name>
         <message>
@@ -3479,7 +3875,23 @@ Notches require closed pieces with valid cut outlines.</source>
             <source>All measurements, formulas and point references are valid.</source>
             <translation>Все мерки, формулы и ссылки на точки корректны.</translation>
         </message>
-    </context>
+        <message>
+        <source>Base size</source>
+        <translation>Базовый размер</translation>
+    </message>
+    <message>
+        <source>Calculated value</source>
+        <translation>Расчётное значение</translation>
+    </message>
+    <message>
+        <source>Values by size</source>
+        <translation>Значения по размерам</translation>
+    </message>
+    <message>
+        <source>Use angledeg(ax, ay, bx, by) for the signed angle between two directions.</source>
+        <translation>Функция angledeg(ax, ay, bx, by) вычисляет знаковый угол между двумя направлениями.</translation>
+    </message>
+</context>
     <context>
         <name>ParametricDraft</name>
         <message>
@@ -4321,6 +4733,10 @@ Notches require closed pieces with valid cut outlines.</source>
             <source>The variable cut history is missing panel identifiers</source>
             <translation>В истории разрезов по размерам отсутствуют идентификаторы деталей</translation>
         </message>
+        <message>
+            <source>Invalid product images or report layout</source>
+            <translation>Некорректные изображения изделия или макет отчёта</translation>
+        </message>
     </context>
     <context>
         <name>PatternDxf</name>
@@ -4387,6 +4803,10 @@ Notches require closed pieces with valid cut outlines.</source>
         <message>
             <source>Could not publish the DXF file.</source>
             <translation>Не удалось сохранить файл DXF.</translation>
+        </message>
+        <message>
+            <source>Use unique layer names of 1–31 ASCII letters, digits, hyphens or underscores. The cut layer is required.</source>
+            <translation>Укажите уникальные имена слоёв из 1–31 латинских букв, цифр, дефисов или подчёркиваний. Слой раскроя обязателен.</translation>
         </message>
     </context>
     <context>
@@ -4502,7 +4922,15 @@ Notches require closed pieces with valid cut outlines.</source>
             <source>The pocket bag does not match the opening in size '%1'.</source>
             <translation>Мешковина не сопрягается со входом в карман в размере «%1».</translation>
         </message>
-    </context>
+        <message>
+            <source>These measurements do not produce a usable hood contour.</source>
+            <translation>По этим меркам не удалось построить пригодный контур капюшона.</translation>
+        </message>
+        <message>
+        <source>A pointed flap requires a level pocket opening.</source>
+        <translation>Для заострённого клапана нужен горизонтальный вход в карман.</translation>
+    </message>
+</context>
     <context>
         <name>PatternView</name>
         <message>
@@ -4635,6 +5063,18 @@ Notches require closed pieces with valid cut outlines.</source>
         <message>
             <source>Could not write the product information PDF</source>
             <translation>Не удалось записать паспорт изделия в PDF</translation>
+        </message>
+        <message>
+            <source>Choose a PNG or JPEG image up to 24 MiB and 25 megapixels.</source>
+            <translation>Выберите изображение PNG или JPEG размером до 24 МиБ и 25 мегапикселей.</translation>
+        </message>
+        <message>
+            <source>Product photo</source>
+            <translation>Фотография изделия</translation>
+        </message>
+        <message>
+            <source>Technical sketch</source>
+            <translation>Технический эскиз</translation>
         </message>
     </context>
     <context>
@@ -5868,6 +6308,34 @@ Layout geometry, copy counts and handed pairs pass the checks.
             <source>Файл заказа повреждён или имеет неизвестный формат.</source>
             <translation>Файл заказа повреждён или имеет неизвестный формат.</translation>
         </message>
+        <message>
+            <source>Export configured Cut DXF…</source>
+            <translation>Экспорт настроенного DXF для раскроя…</translation>
+        </message>
+        <message>
+            <source>Cut DXF Layers</source>
+            <translation>Слои DXF для раскроя</translation>
+        </message>
+        <message>
+            <source>Enter output layer names. Leave an optional layer empty to omit its objects.</source>
+            <translation>Задайте имена слоёв экспорта. Пустое имя исключает объекты необязательного слоя.</translation>
+        </message>
+        <message>
+            <source>Replace the existing DXF file?</source>
+            <translation>Заменить существующий файл DXF?</translation>
+        </message>
+        <message>
+            <source>Toggle selected measurement favorite</source>
+            <translation>Изменить отметку избранной мерки</translation>
+        </message>
+        <message>
+            <source>Show favorites only</source>
+            <translation>Только избранные мерки</translation>
+        </message>
+        <message>
+            <source>Extended layout search</source>
+            <translation>Расширенный поиск раскладки</translation>
+        </message>
     </context>
     <context>
         <name>ProjectRecovery</name>
@@ -5961,7 +6429,11 @@ Layout geometry, copy counts and handed pairs pass the checks.
             <source>Choose an existing seam link and unique valid settings.</source>
             <translation>Выберите существующую шовную связь и задайте уникальные корректные параметры.</translation>
         </message>
-    </context>
+        <message>
+        <source>Paired corners require complete seam sections.</source>
+        <translation>Для согласования углов требуются полные шовные участки.</translation>
+    </message>
+</context>
     <context>
         <name>SizeCutHistory</name>
         <message>
@@ -6413,7 +6885,107 @@ Open this fitting block?</source>
             <source>Could not measure both sleeve cap sections and armholes.</source>
             <translation>Не удалось измерить оба участка оката и обе проймы.</translation>
         </message>
-    </context>
+        <message>
+            <source>Rounded pocket bottom</source>
+            <translation>Скруглённый низ кармана</translation>
+        </message>
+        <message>
+            <source>Square pocket bottom</source>
+            <translation>Прямоугольный низ кармана</translation>
+        </message>
+        <message>
+            <source>Pointed pocket bottom</source>
+            <translation>Заострённый низ кармана</translation>
+        </message>
+        <message>
+            <source>Pocket bottom shape</source>
+            <translation>Форма низа кармана</translation>
+        </message>
+        <message>
+            <source>Corner radius or point depth</source>
+            <translation>Радиус скругления или глубина острия</translation>
+        </message>
+        <message>
+            <source>Rounded-front collar</source>
+            <translation>Воротник с закруглёнными концами</translation>
+        </message>
+        <message>
+            <source>Two-piece hood from measurements</source>
+            <translation>Двухдетальный капюшон по меркам</translation>
+        </message>
+        <message>
+            <source>Measured neckline sewing length</source>
+            <translation>Измеренная длина шва горловины</translation>
+        </message>
+        <message>
+            <source>Hood height</source>
+            <translation>Высота капюшона</translation>
+        </message>
+        <message>
+            <source>Hood depth</source>
+            <translation>Глубина капюшона</translation>
+        </message>
+        <message>
+            <source>Cut two mirrored panels. Each lower sewing edge is half the measured neckline. Check hood fit before cutting.</source>
+            <translation>Выкроите две зеркальные детали. Длина нижнего среза каждой детали по линии шва равна половине измеренной горловины. Проверьте посадку на макете.</translation>
+        </message>
+        <message>
+            <source>Bell sleeve with curved sides</source>
+            <translation>Рукав-колокол с криволинейными боковыми срезами</translation>
+        </message>
+        <message>
+        <source>Flap depth (0 = none)</source>
+        <translation>Глубина клапана (0 — без клапана)</translation>
+    </message>
+    <message>
+        <source>Slanted pocket entry</source>
+        <translation>Карман с косым входом</translation>
+    </message>
+    <message>
+        <source>Pocket shape</source>
+        <translation>Форма кармана</translation>
+    </message>
+    <message>
+        <source>Corner radius, point depth or entry drop</source>
+        <translation>Радиус угла, глубина мысика или скос входа</translation>
+    </message>
+    <message>
+        <source>Curved sleeve hem drop (0 = straight)</source>
+        <translation>Прогиб низа рукава (0 — прямая кромка)</translation>
+    </message>
+    <message>
+        <source>Fold-over neckline band</source>
+        <translation>Двойная планка горловины</translation>
+    </message>
+    <message>
+        <source>Sleeveless fitting block</source>
+        <translation>Прилегающая основа без рукавов</translation>
+    </message>
+    <message>
+        <source>Curved front stand</source>
+        <translation>Стойка с подъёмом спереди</translation>
+    </message>
+    <message>
+        <source>Develop without waist darts</source>
+        <translation>Построить без талиевых вытачек</translation>
+    </message>
+    <message>
+        <source>V-neck waistcoat with facings</source>
+        <translation>Жилет с V-образным вырезом и обтачками</translation>
+    </message>
+    <message>
+        <source>Shawl collar</source>
+        <translation>Шалевый воротник</translation>
+    </message>
+    <message>
+        <source>Notched collar</source>
+        <translation>Воротник с уступом</translation>
+    </message>
+    <message>
+        <source>Linked two-panel hood</source>
+        <translation>Двухпанельный капюшон по горловине</translation>
+    </message>
+</context>
     <context>
         <name>Workflow</name>
         <message>
@@ -6524,4 +7096,42 @@ Open this fitting block?</source>
             <translation>Некорректная таблица, недопустимые названия размеров или ненулевые приращения для базового размера.</translation>
         </message>
     </context>
+    <context>
+        <name>PatternPlot</name>
+        <message>
+            <source>No plottable paths or plot coordinates out of range.</source>
+            <translation>Нет контуров для вывода или координаты выходят за допустимые пределы.</translation>
+        </message>
+        <message>
+        <source>The queued plot is unavailable.</source>
+        <translation>Задание плоттера недоступно.</translation>
+    </message>
+    <message>
+        <source>Cannot create the plot queue directory.</source>
+        <translation>Не удалось создать каталог очереди плоттера.</translation>
+    </message>
+    <message>
+        <source>Choose a destination outside the plot queue.</source>
+        <translation>Выберите путь вне каталога очереди плоттера.</translation>
+    </message>
+</context>
+    <context>
+        <name>DraftTools</name>
+        <message>
+            <source>Choose a line or quadratic curve whose new shape is valid in all sizes.</source>
+        <translation>Выберите прямую или квадратичную кривую, новая форма которой допустима во всех размерах.</translation>
+        </message>
+        <message>
+            <source>Choose two original straight formula edges on different pieces. The strips must fit in every size.</source>
+            <translation>Выберите исходные прямые формульные кромки разных деталей. Полосы должны помещаться во всех размерах.</translation>
+        </message>
+        <message>
+        <source>Choose two distinct formula edges of the same piece and two to twelve slashes.</source>
+        <translation>Выберите две разные формульные кромки одной детали и от двух до двенадцати разрезов.</translation>
+    </message>
+    <message>
+        <source>Choose a sewing edge with a positive allowance and one named cross-cut guide.</source>
+        <translation>Выберите шовную кромку с припуском и одну именованную поперечную направляющую.</translation>
+    </message>
+</context>
 </TS>

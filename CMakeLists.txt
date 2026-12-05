@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(SOFIT VERSION 6.0.0 LANGUAGES CXX)
+project(SOFIT VERSION 7.0.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
@@ -18,12 +18,14 @@ add_library(sofit_core STATIC
     src/core/Modeling.cpp
     src/core/ModelingHistory.cpp
     src/core/PatternPdf.cpp
+    src/core/PatternPlot.cpp
     src/core/ProductInformation.cpp
     src/core/Production.cpp
     src/core/SeamLinks.cpp
     src/core/PieceMarkings.cpp
     src/core/PatternDxf.cpp
     src/core/DxfImport.cpp
+    src/core/DraftTools.cpp
     src/core/GradeRuleExchange.cpp
     src/core/ParametricDraft.cpp
     src/core/PatternTemplates.cpp
@@ -41,6 +43,7 @@ add_library(sofit_widgets STATIC
     src/ui/TemplateWizard.cpp
     src/ui/Workflow.cpp
     src/ui/Language.cpp
+    src/ui/InterfacePalette.cpp
     src/ui/DialogLayout.cpp
     src/ui/MainWindow.cpp
     src/ui/DxfImportDialog.cpp
@@ -93,7 +96,7 @@ set_target_properties(sofit PROPERTIES WIN32_EXECUTABLE TRUE MACOSX_BUNDLE TRUE
 install(TARGETS sofit BUNDLE DESTINATION . RUNTIME DESTINATION bin)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     install(FILES LICENSE-NOTICE.txt README.md DESTINATION share/doc/sofit)
-    install(FILES docs/SOFIT-format.md docs/GRAFIS-26-audit.md docs/GRAFIS-26-file-exchange.md DESTINATION share/doc/sofit/docs)
+    install(FILES docs/SOFIT-format.md docs/GRAFIS-26-audit.md docs/GRAFIS-26-file-exchange.md docs/SOFIT-7-GRAFIS-audit.md DESTINATION share/doc/sofit/docs)
     install(DIRECTORY examples DESTINATION share/doc/sofit)
     set(CPACK_GENERATOR TGZ)
     set(CPACK_PACKAGE_CHECKSUM SHA256)

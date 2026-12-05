@@ -118,7 +118,7 @@ jobs:
           Copy-Item README.md, LICENSE-NOTICE.txt dist/SOFIT
           Copy-Item -Recurse examples dist/SOFIT/examples
           New-Item -ItemType Directory -Force dist/SOFIT/docs | Out-Null
-          Copy-Item docs/SOFIT-format.md, docs/GRAFIS-26-audit.md, docs/GRAFIS-26-file-exchange.md dist/SOFIT/docs
+          Copy-Item docs/SOFIT-format.md, docs/GRAFIS-26-audit.md, docs/GRAFIS-26-file-exchange.md, docs/SOFIT-7-GRAFIS-audit.md dist/SOFIT/docs
           Compress-Archive -Path dist/SOFIT -DestinationPath SOFIT-Windows-x64.zip
       - name: Launch the extracted portable package
         shell: pwsh
@@ -176,13 +176,13 @@ jobs:
             $log = Join-Path $env:RUNNER_TEMP "sofit-setup-$language.log"
             try {
               Run-Checked $setup @("/LANG=$language", '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=`"$app`"", "/LOG=`"$log`"", '/TASKS=associate,desktopicon')
-              $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'SOFIT 6 Preview.lnk'
-              $desktop = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'SOFIT 6 Preview.lnk'
+              $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'SOFIT 7 Preview.lnk'
+              $desktop = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'SOFIT 7 Preview.lnk'
               foreach ($link in @($shortcut, $desktop)) {
                 if (!(Test-Path $link)) { throw "Missing shortcut $link" }
               }
-              $key = 'HKCU:/Software/Classes/SOFIT.6Preview.Pattern/shell/open/command'
-              $association = 'HKCU:/Software/Classes/SOFIT.6Preview.Pattern'
+              $key = 'HKCU:/Software/Classes/SOFIT.7Preview.Pattern/shell/open/command'
+              $association = 'HKCU:/Software/Classes/SOFIT.7Preview.Pattern'
               $expectedType = if ($language -eq 'russian') { 'Лекала SOFIT' } else { 'SOFIT pattern' }
               $actualType = (Get-Item $association).GetValue('')
               if ($actualType -ne $expectedType) { throw "Expected file type '$expectedType', found '$actualType'" }

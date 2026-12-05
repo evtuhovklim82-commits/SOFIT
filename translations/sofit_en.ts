@@ -366,7 +366,23 @@
             <source>Shaping would invalidate the contour or seam allowance for size %1.</source>
             <translation>Shaping would invalidate the contour or seam allowance for size %1.</translation>
         </message>
-    </context>
+        <message>
+        <source>Use two straight guides crossing inside the piece and a positive spread.</source>
+        <translation>Use two straight guides crossing inside the piece and a positive spread.</translation>
+    </message>
+    <message>
+        <source>Split curves at the guide axes before asymmetric spreading.</source>
+        <translation>Split curves at the guide axes before asymmetric spreading.</translation>
+    </message>
+    <message>
+        <source>A marked edge crosses a guide axis.</source>
+        <translation>A marked edge crosses a guide axis.</translation>
+    </message>
+    <message>
+        <source>Cannot unambiguously redistribute edge marks or the allowance profile at a guide axis.</source>
+        <translation>Cannot unambiguously redistribute edge marks or the allowance profile at a guide axis.</translation>
+    </message>
+</context>
     <context>
         <name>DxfImport</name>
         <message>
@@ -2238,6 +2254,10 @@ Notches require closed pieces with valid cut outlines.</translation>
             <source>Beveled outer corners</source>
             <translation>Beveled outer corners</translation>
         </message>
+    <message>
+        <source>Rounded outer corners</source>
+        <translation>Rounded outer corners</translation>
+    </message>
         <message>
             <source>Allowance corners</source>
             <translation>Allowance corners</translation>
@@ -3170,7 +3190,351 @@ Notches require closed pieces with valid cut outlines.</translation>
             <source>DXF and RUL exported</source>
             <translation>DXF and RUL exported</translation>
         </message>
-    </context>
+        <message>
+            <source>Lock Displayed Sizes</source>
+            <translation>Lock Displayed Sizes</translation>
+        </message>
+        <message>
+            <source>Interface Brightness</source>
+            <translation>Interface Brightness</translation>
+        </message>
+        <message>
+            <source>Light</source>
+            <translation>Light</translation>
+        </message>
+        <message>
+            <source>Pale Gray</source>
+            <translation>Pale Gray</translation>
+        </message>
+        <message>
+            <source>Slate</source>
+            <translation>Slate</translation>
+        </message>
+        <message>
+            <source>Dark</source>
+            <translation>Dark</translation>
+        </message>
+        <message>
+            <source>Black</source>
+            <translation>Black</translation>
+        </message>
+        <message>
+            <source>Save Workspace…</source>
+            <translation>Save Workspace…</translation>
+        </message>
+        <message>
+            <source>Save Workspace</source>
+            <translation>Save Workspace</translation>
+        </message>
+        <message>
+            <source>Workspace name</source>
+            <translation>Workspace name</translation>
+        </message>
+        <message>
+            <source>Replace workspace %1?</source>
+            <translation>Replace workspace %1?</translation>
+        </message>
+        <message>
+            <source>Load Workspace…</source>
+            <translation>Load Workspace…</translation>
+        </message>
+        <message>
+            <source>Load Workspace</source>
+            <translation>Load Workspace</translation>
+        </message>
+        <message>
+            <source>No saved workspaces.</source>
+            <translation>No saved workspaces.</translation>
+        </message>
+        <message>
+            <source>Export HP-GL Plot…</source>
+            <translation>Export HP-GL Plot…</translation>
+        </message>
+        <message>
+            <source>Export HP-GL Plot</source>
+            <translation>Export HP-GL Plot</translation>
+        </message>
+        <message>
+            <source>HP-GL plot (*.plt)</source>
+            <translation>HP-GL plot (*.plt)</translation>
+        </message>
+        <message>
+            <source>Plot file exported</source>
+            <translation>Plot file exported</translation>
+        </message>
+        <message>
+            <source>Highlight Coincident Objects</source>
+            <translation>Highlight Coincident Objects</translation>
+        </message>
+        <message>
+            <source>Repeat Construction Rotation…</source>
+            <translation>Repeat Construction Rotation…</translation>
+        </message>
+        <message>
+            <source>Set Formula Edge Curvature…</source>
+            <translation>Set Formula Edge Curvature…</translation>
+        </message>
+        <message>
+            <source>Set Edge Curvature</source>
+        <translation>Set Edge Curvature</translation>
+        </message>
+        <message>
+            <source>Select one line or quadratic curve.</source>
+        <translation>Select one line or quadratic curve.</translation>
+        </message>
+        <message>
+            <source>Signed rise at midpoint (mm). Zero makes a straight line.</source>
+            <translation>Signed rise at midpoint (mm). Zero makes a straight line.</translation>
+        </message>
+    <message>
+        <source>Tangent control along chord</source>
+        <translation>Tangent control along chord</translation>
+    </message>
+        <message>
+            <source>Add Coordinated Fastener Strips…</source>
+            <translation>Add Coordinated Fastener Strips…</translation>
+        </message>
+        <message>
+            <source>Add Coordinated Fastener Strips</source>
+            <translation>Add Coordinated Fastener Strips</translation>
+        </message>
+        <message>
+            <source>Select two straight formula edges on different pieces.</source>
+            <translation>Select two straight formula edges on different pieces.</translation>
+        </message>
+        <message>
+            <source>The paired strips are centered on their edges. Use original edges before contour or rotation steps.</source>
+            <translation>The paired strips are centered on their edges. Use original edges before contour or rotation steps.</translation>
+        </message>
+        <message>
+            <source>Reverse second edge direction</source>
+            <translation>Reverse second edge direction</translation>
+        </message>
+        <message>
+            <source>Number of matched strips</source>
+            <translation>Number of matched strips</translation>
+        </message>
+        <message>
+            <source>Strip length</source>
+            <translation>Strip length</translation>
+        </message>
+        <message>
+            <source>Strip width</source>
+            <translation>Strip width</translation>
+        </message>
+        <message>
+            <source>The project has no previous construction rotation.</source>
+            <translation>The project has no previous construction rotation.</translation>
+        </message>
+        <message>
+            <source>Choose image…</source>
+            <translation>Choose image…</translation>
+        </message>
+        <message>
+            <source>Remove image</source>
+            <translation>Remove image</translation>
+        </message>
+        <message>
+            <source>Images (*.png *.jpg *.jpeg)</source>
+            <translation>Images (*.png *.jpg *.jpeg)</translation>
+        </message>
+        <message>
+            <source>Product photo</source>
+            <translation>Product photo</translation>
+        </message>
+        <message>
+            <source>Technical sketch</source>
+            <translation>Technical sketch</translation>
+        </message>
+        <message>
+            <source>Landscape report</source>
+            <translation>Landscape report</translation>
+        </message>
+        <message>
+            <source>Place images after product details</source>
+            <translation>Place images after product details</translation>
+        </message>
+        <message>
+            <source>Construction preview size</source>
+            <translation>Construction preview size</translation>
+        </message>
+        <message>
+        <source>Queue HP-GL Plot…</source>
+        <translation>Queue HP-GL Plot…</translation>
+    </message>
+    <message>
+        <source>Plot Queue…</source>
+        <translation>Plot Queue…</translation>
+    </message>
+    <message>
+        <source>Plot queued</source>
+        <translation>Plot queued</translation>
+    </message>
+    <message>
+        <source>Save Plot Copy…</source>
+        <translation>Save Plot Copy…</translation>
+    </message>
+    <message>
+        <source>Remove Job</source>
+        <translation>Remove Job</translation>
+    </message>
+    <message>
+        <source>Remove the selected plot job?</source>
+        <translation>Remove the selected plot job?</translation>
+    </message>
+    <message>
+        <source>Repeat Silhouette Shaping…</source>
+        <translation>Repeat Silhouette Shaping…</translation>
+    </message>
+    <message>
+        <source>Shape a silhouette before repeating it.</source>
+        <translation>Shape a silhouette before repeating it.</translation>
+    </message>
+    <message>
+        <source>Select an operation in the tree.</source>
+        <translation>Select an operation in the tree.</translation>
+    </message>
+    <message>
+        <source>Change Construction History</source>
+        <translation>Change Construction History</translation>
+    </message>
+    <message>
+        <source>Duplicate Step</source>
+        <translation>Duplicate Step</translation>
+    </message>
+    <message>
+        <source>Delete Step</source>
+        <translation>Delete Step</translation>
+    </message>
+    <message>
+        <source>Move Earlier</source>
+        <translation>Move Earlier</translation>
+    </message>
+    <message>
+        <source>Move Later</source>
+        <translation>Move Later</translation>
+    </message>
+    <message>
+        <source>Total width formula (optional)</source>
+        <translation>Total width formula (optional)</translation>
+    </message>
+    <message>
+        <source>Slash %1 weight</source>
+        <translation>Slash %1 weight</translation>
+    </message>
+    <message>
+        <source>Preview size</source>
+        <translation>Preview size</translation>
+    </message>
+    <message>
+        <source>Spread Between Edges…</source>
+        <translation>Spread Between Edges…</translation>
+    </message>
+    <message>
+        <source>Select two formula boundary edges on one piece.</source>
+        <translation>Select two formula boundary edges on one piece.</translation>
+    </message>
+    <message>
+        <source>Reverse the second edge</source>
+        <translation>Reverse the second edge</translation>
+    </message>
+    <message>
+        <source>Slash count</source>
+        <translation>Slash count</translation>
+    </message>
+    <message>
+        <source>Total width formula</source>
+        <translation>Total width formula</translation>
+    </message>
+    <message>
+        <source>Select the same number of guides. A step that transports later guides must be rebuilt.</source>
+        <translation>Select the same number of guides. A step that transports later guides must be rebuilt.</translation>
+    </message>
+    <message>
+        <source>Repeat on Selection…</source>
+        <translation>Repeat on Selection…</translation>
+    </message>
+    <message>
+        <source>Round linked corners</source>
+        <translation>Round linked corners</translation>
+    </message>
+    <message>
+        <source>Correct crossed guide orientation</source>
+        <translation>Correct crossed guide orientation</translation>
+    </message>
+    <message>
+        <source>Choose a different replacement for each guide.</source>
+        <translation>Choose a different replacement for each guide.</translation>
+    </message>
+    <message>
+        <source>Replace guide %1</source>
+        <translation>Replace guide %1</translation>
+    </message>
+    <message>
+        <source>Select replacements for the cut guides and all transported guides.</source>
+        <translation>Select replacements for the cut guides and all transported guides.</translation>
+    </message>
+    <message>
+        <source>Transport guide %1</source>
+        <translation>Transport guide %1</translation>
+    </message>
+    <message>
+        <source>Add T Allowance Corner…</source>
+        <translation>Add T Allowance Corner…</translation>
+    </message>
+    <message>
+        <source>Select the sewing edge and a named cross-cut guide.</source>
+        <translation>Select the sewing edge and a named cross-cut guide.</translation>
+    </message>
+    <message>
+        <source>Both ends</source>
+        <translation>Both ends</translation>
+    </message>
+    <message>
+        <source>Sewing start</source>
+        <translation>Sewing start</translation>
+    </message>
+    <message>
+        <source>Sewing end</source>
+        <translation>Sewing end</translation>
+    </message>
+    <message>
+        <source>Corner position</source>
+        <translation>Corner position</translation>
+    </message>
+    <message>
+        <source>Spread Around Guide Crossing…</source>
+        <translation>Spread Around Guide Crossing…</translation>
+    </message>
+    <message>
+        <source>Spread Around Guide Crossing</source>
+        <translation>Spread Around Guide Crossing</translation>
+    </message>
+    <message>
+        <source>Select two intersecting named guides.</source>
+        <translation>Select two intersecting named guides.</translation>
+    </message>
+    <message>
+        <source>Set individual guide-ray weights</source>
+        <translation>Set individual guide-ray weights</translation>
+    </message>
+    <message>
+        <source>First guide · start</source>
+        <translation>First guide · start</translation>
+    </message>
+    <message>
+        <source>First guide · end</source>
+        <translation>First guide · end</translation>
+    </message>
+    <message>
+        <source>Second guide · start</source>
+        <translation>Second guide · start</translation>
+    </message>
+    <message>
+        <source>Second guide · end</source>
+        <translation>Second guide · end</translation>
+    </message>
+</context>
     <context>
         <name>ModelingHistory</name>
         <message>
@@ -3357,7 +3721,39 @@ Notches require closed pieces with valid cut outlines.</translation>
             <source>The resulting contour or seam allowance is invalid.</source>
             <translation>The resulting contour or seam allowance is invalid.</translation>
         </message>
-    </context>
+        <message>
+        <source>This edit would change the identity of a contour operation.</source>
+        <translation>This edit would change the identity of a contour operation.</translation>
+    </message>
+    <message>
+        <source>The step cannot move past this boundary.</source>
+        <translation>The step cannot move past this boundary.</translation>
+    </message>
+    <message>
+        <source>Enter a total width formula and a positive weight for each slash.</source>
+        <translation>Enter a total width formula and a positive weight for each slash.</translation>
+    </message>
+    <message>
+        <source>Invalid contour modeling step.</source>
+        <translation>Invalid contour modeling step.</translation>
+    </message>
+    <message>
+        <source>A reshaped procedural edge is missing.</source>
+        <translation>A reshaped procedural edge is missing.</translation>
+    </message>
+    <message>
+        <source>Invalid procedural edge shape.</source>
+        <translation>Invalid procedural edge shape.</translation>
+    </message>
+    <message>
+        <source>The procedural edge has no editable producer.</source>
+        <translation>The procedural edge has no editable producer.</translation>
+    </message>
+    <message>
+        <source>Choose distinct named replacements for all guides.</source>
+        <translation>Choose distinct named replacements for all guides.</translation>
+    </message>
+</context>
     <context>
         <name>NeckFinish</name>
         <message>
@@ -3479,7 +3875,23 @@ Notches require closed pieces with valid cut outlines.</translation>
             <source>All measurements, formulas and point references are valid.</source>
             <translation>All measurements, formulas and point references are valid.</translation>
         </message>
-    </context>
+        <message>
+        <source>Base size</source>
+        <translation>Base size</translation>
+    </message>
+    <message>
+        <source>Calculated value</source>
+        <translation>Calculated value</translation>
+    </message>
+    <message>
+        <source>Values by size</source>
+        <translation>Values by size</translation>
+    </message>
+    <message>
+        <source>Use angledeg(ax, ay, bx, by) for the signed angle between two directions.</source>
+        <translation>Use angledeg(ax, ay, bx, by) for the signed angle between two directions.</translation>
+    </message>
+</context>
     <context>
         <name>ParametricDraft</name>
         <message>
@@ -4321,6 +4733,10 @@ Notches require closed pieces with valid cut outlines.</translation>
             <source>The variable cut history is missing panel identifiers</source>
             <translation>The variable cut history is missing panel identifiers</translation>
         </message>
+        <message>
+            <source>Invalid product images or report layout</source>
+            <translation>Invalid product images or report layout</translation>
+        </message>
     </context>
     <context>
         <name>PatternDxf</name>
@@ -4387,6 +4803,10 @@ Notches require closed pieces with valid cut outlines.</translation>
         <message>
             <source>Could not publish the DXF file.</source>
             <translation>Could not publish the DXF file.</translation>
+        </message>
+        <message>
+            <source>Use unique layer names of 1–31 ASCII letters, digits, hyphens or underscores. The cut layer is required.</source>
+            <translation>Use unique layer names of 1–31 ASCII letters, digits, hyphens or underscores. The cut layer is required.</translation>
         </message>
     </context>
     <context>
@@ -4502,7 +4922,15 @@ Notches require closed pieces with valid cut outlines.</translation>
             <source>The pocket bag does not match the opening in size '%1'.</source>
             <translation>The pocket bag does not match the opening in size '%1'.</translation>
         </message>
-    </context>
+        <message>
+            <source>These measurements do not produce a usable hood contour.</source>
+            <translation>These measurements do not produce a usable hood contour.</translation>
+        </message>
+        <message>
+        <source>A pointed flap requires a level pocket opening.</source>
+        <translation>A pointed flap requires a level pocket opening.</translation>
+    </message>
+</context>
     <context>
         <name>PatternView</name>
         <message>
@@ -4635,6 +5063,18 @@ Notches require closed pieces with valid cut outlines.</translation>
         <message>
             <source>Could not write the product information PDF</source>
             <translation>Could not write the product information PDF</translation>
+        </message>
+        <message>
+            <source>Choose a PNG or JPEG image up to 24 MiB and 25 megapixels.</source>
+            <translation>Choose a PNG or JPEG image up to 24 MiB and 25 megapixels.</translation>
+        </message>
+        <message>
+            <source>Product photo</source>
+            <translation>Product photo</translation>
+        </message>
+        <message>
+            <source>Technical sketch</source>
+            <translation>Technical sketch</translation>
         </message>
     </context>
     <context>
@@ -5868,6 +6308,34 @@ Layout geometry, copy counts and handed pairs pass the checks.
             <source>Файл заказа повреждён или имеет неизвестный формат.</source>
             <translation>The order file is damaged or has an unknown format.</translation>
         </message>
+        <message>
+            <source>Export configured Cut DXF…</source>
+            <translation>Export configured Cut DXF…</translation>
+        </message>
+        <message>
+            <source>Cut DXF Layers</source>
+            <translation>Cut DXF Layers</translation>
+        </message>
+        <message>
+            <source>Enter output layer names. Leave an optional layer empty to omit its objects.</source>
+            <translation>Enter output layer names. Leave an optional layer empty to omit its objects.</translation>
+        </message>
+        <message>
+            <source>Replace the existing DXF file?</source>
+            <translation>Replace the existing DXF file?</translation>
+        </message>
+        <message>
+            <source>Toggle selected measurement favorite</source>
+            <translation>Toggle selected measurement favorite</translation>
+        </message>
+        <message>
+            <source>Show favorites only</source>
+            <translation>Show favorites only</translation>
+        </message>
+        <message>
+            <source>Extended layout search</source>
+            <translation>Extended layout search</translation>
+        </message>
     </context>
     <context>
         <name>ProjectRecovery</name>
@@ -5961,7 +6429,11 @@ Layout geometry, copy counts and handed pairs pass the checks.
             <source>Choose an existing seam link and unique valid settings.</source>
             <translation>Choose an existing seam link and unique valid settings.</translation>
         </message>
-    </context>
+        <message>
+        <source>Paired corners require complete seam sections.</source>
+        <translation>Paired corners require complete seam sections.</translation>
+    </message>
+</context>
     <context>
         <name>SizeCutHistory</name>
         <message>
@@ -6413,7 +6885,107 @@ Open this fitting block?</translation>
             <source>Could not measure both sleeve cap sections and armholes.</source>
             <translation>Could not measure both sleeve cap sections and armholes.</translation>
         </message>
-    </context>
+        <message>
+            <source>Rounded pocket bottom</source>
+            <translation>Rounded pocket bottom</translation>
+        </message>
+        <message>
+            <source>Square pocket bottom</source>
+            <translation>Square pocket bottom</translation>
+        </message>
+        <message>
+            <source>Pointed pocket bottom</source>
+            <translation>Pointed pocket bottom</translation>
+        </message>
+        <message>
+            <source>Pocket bottom shape</source>
+            <translation>Pocket bottom shape</translation>
+        </message>
+        <message>
+            <source>Corner radius or point depth</source>
+            <translation>Corner radius or point depth</translation>
+        </message>
+        <message>
+            <source>Rounded-front collar</source>
+            <translation>Rounded-front collar</translation>
+        </message>
+        <message>
+            <source>Two-piece hood from measurements</source>
+            <translation>Two-piece hood from measurements</translation>
+        </message>
+        <message>
+            <source>Measured neckline sewing length</source>
+            <translation>Measured neckline sewing length</translation>
+        </message>
+        <message>
+            <source>Hood height</source>
+            <translation>Hood height</translation>
+        </message>
+        <message>
+            <source>Hood depth</source>
+            <translation>Hood depth</translation>
+        </message>
+        <message>
+            <source>Cut two mirrored panels. Each lower sewing edge is half the measured neckline. Check hood fit before cutting.</source>
+            <translation>Cut two mirrored panels. Each lower sewing edge is half the measured neckline. Check hood fit before cutting.</translation>
+        </message>
+        <message>
+            <source>Bell sleeve with curved sides</source>
+            <translation>Bell sleeve with curved sides</translation>
+        </message>
+        <message>
+        <source>Flap depth (0 = none)</source>
+        <translation>Flap depth (0 = none)</translation>
+    </message>
+    <message>
+        <source>Slanted pocket entry</source>
+        <translation>Slanted pocket entry</translation>
+    </message>
+    <message>
+        <source>Pocket shape</source>
+        <translation>Pocket shape</translation>
+    </message>
+    <message>
+        <source>Corner radius, point depth or entry drop</source>
+        <translation>Corner radius, point depth or entry drop</translation>
+    </message>
+    <message>
+        <source>Curved sleeve hem drop (0 = straight)</source>
+        <translation>Curved sleeve hem drop (0 = straight)</translation>
+    </message>
+    <message>
+        <source>Fold-over neckline band</source>
+        <translation>Fold-over neckline band</translation>
+    </message>
+    <message>
+        <source>Sleeveless fitting block</source>
+        <translation>Sleeveless fitting block</translation>
+    </message>
+    <message>
+        <source>Curved front stand</source>
+        <translation>Curved front stand</translation>
+    </message>
+    <message>
+        <source>Develop without waist darts</source>
+        <translation>Develop without waist darts</translation>
+    </message>
+    <message>
+        <source>V-neck waistcoat with facings</source>
+        <translation>V-neck waistcoat with facings</translation>
+    </message>
+    <message>
+        <source>Shawl collar</source>
+        <translation>Shawl collar</translation>
+    </message>
+    <message>
+        <source>Notched collar</source>
+        <translation>Notched collar</translation>
+    </message>
+    <message>
+        <source>Linked two-panel hood</source>
+        <translation>Linked two-panel hood</translation>
+    </message>
+</context>
     <context>
         <name>Workflow</name>
         <message>
@@ -6524,4 +7096,42 @@ Open this fitting block?</translation>
             <translation>Invalid grade table, size names, or nonzero offsets for the sample size.</translation>
         </message>
     </context>
+    <context>
+        <name>PatternPlot</name>
+        <message>
+            <source>No plottable paths or plot coordinates out of range.</source>
+            <translation>No plottable paths or plot coordinates out of range.</translation>
+        </message>
+        <message>
+        <source>The queued plot is unavailable.</source>
+        <translation>The queued plot is unavailable.</translation>
+    </message>
+    <message>
+        <source>Cannot create the plot queue directory.</source>
+        <translation>Cannot create the plot queue directory.</translation>
+    </message>
+    <message>
+        <source>Choose a destination outside the plot queue.</source>
+        <translation>Choose a destination outside the plot queue.</translation>
+    </message>
+</context>
+    <context>
+        <name>DraftTools</name>
+        <message>
+            <source>Choose a line or quadratic curve whose new shape is valid in all sizes.</source>
+        <translation>Choose a line or quadratic curve whose new shape is valid in all sizes.</translation>
+        </message>
+        <message>
+            <source>Choose two original straight formula edges on different pieces. The strips must fit in every size.</source>
+            <translation>Choose two original straight formula edges on different pieces. The strips must fit in every size.</translation>
+        </message>
+        <message>
+        <source>Choose two distinct formula edges of the same piece and two to twelve slashes.</source>
+        <translation>Choose two distinct formula edges of the same piece and two to twelve slashes.</translation>
+    </message>
+    <message>
+        <source>Choose a sewing edge with a positive allowance and one named cross-cut guide.</source>
+        <translation>Choose a sewing edge with a positive allowance and one named cross-cut guide.</translation>
+    </message>
+</context>
 </TS>

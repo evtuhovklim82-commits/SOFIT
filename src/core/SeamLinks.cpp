@@ -13,6 +13,9 @@
 namespace opc {
 namespace {
 bool validLink(const SeamLink& link) {
+    if (link.pairedCornerEnd < 0 || link.pairedCornerEnd > 2 || (link.pairedCornerEnd && !link.roundPairedEnds))
+        return false;
+
     if (link.first.isEmpty() || link.second.isEmpty()
         || !std::isfinite(link.targetEaseMm) || !std::isfinite(link.toleranceMm)
         || (link.allowanceMm && (!std::isfinite(*link.allowanceMm) || *link.allowanceMm < 0))
@@ -169,6 +172,13 @@ SeamLinkReport PatternDocument::inspectSeamLinks() const {
         }
         const auto a = selected(link.firstIntervals, link.firstSpan);
         const auto b = selected(link.secondIntervals, link.secondSpan);
+        const auto complete = [](const Intervals& intervals) {
+            return intervals.size() == 1 && intervals.front().first == 0 && intervals.front().second == 1;
+        };
+        if (link.roundPairedEnds && (!complete(a) || !complete(b))) {
+            check.error = QCoreApplication::translate("SeamLinks", "Paired corners require complete seam sections.");
+            continue;
+        }
         const auto aLength = covered(a), bLength = covered(b);
         check.firstMm = first->lengthMm * aLength;
         check.secondMm = second->lengthMm * bLength;
@@ -205,6 +215,19 @@ SeamLinkReport PatternDocument::inspectSeamLinks() const {
         };
         collect(*first, a);
         collect(*second, b);
+        if (link.roundPairedEnds) {
+            const auto collectCorners = [&](const SeamSection& section) {
+                const auto& start = section.edges.front();
+                const auto& end = section.edges.back();
+                if (link.pairedCornerEnd != 2)
+                    (start.reversed ? report.roundedEnds : report.roundedStarts).insert(start.index);
+                if (link.pairedCornerEnd != 1)
+                    (end.reversed ? report.roundedStarts : report.roundedEnds).insert(end.index);
+            };
+            collectCorners(*first);
+            collectCorners(*second);
+        }
+
         for (const auto& [index, fraction] : positions) {
             auto& notches = report.notches[index];
             if (std::ranges::none_of(notches, [fraction](double existing) {

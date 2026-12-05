@@ -1,3 +1,6 @@
+#include "DraftTools.h"
+#include "PatternPlot.h"
+#include "InterfacePalette.h"
 #include "MainWindow.h"
 #include "DialogLayout.h"
 #include "Language.h"
@@ -48,6 +51,7 @@
 #include <QDoubleSpinBox>
 #include <QFileDialog>
 #include <QFormLayout>
+#include <QGridLayout>
 #include <QWizard>
 
 #include <functional>
@@ -61,6 +65,7 @@
 #include <QSettings>
 #include <QFileInfo>
 #include <QDir>
+#include <QListWidget>
 #include <QStandardPaths>
 #include <QStatusBar>
 #include <QToolBar>
@@ -72,6 +77,10 @@
 #include <utility>
 
 namespace {
+QString plotQueueDirectory() {
+    return QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)).filePath(QStringLiteral("plot-queue"));
+}
+
 QString recoveryDirectory() {
     return QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation))
         .filePath(QStringLiteral("recovery"));
@@ -134,6 +143,7 @@ QString modelingStepName(const opc::ModelingStep& step) {
     case C::Relief: return text("Relief Seam");
     case C::Yoke: return text("Yoke");
     case C::Spread: return text("Slash and Spread");
+    case C::SpreadAtCrossing: return text("Spread Around Guide Crossing");
     case C::Pleat: return text("Box Pleat");
     case C::PleatWithTabs: return text("Pleat with Cut Extensions");
     case C::Gather: return text("Gathering Fullness");
@@ -419,6 +429,9 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
     file->addAction(tr("Import DXF + RUL…"), this, &MainWindow::importDxfWithRules);
     file->addAction(tr("Export DXF + RUL…"), this, &MainWindow::exportDxfWithRules);
     file->addAction(tr("Inspect RUL Grade Rules…"), this, &MainWindow::inspectGradeRules);
+    file->addAction(tr("Export HP-GL Plot…"), this, [this] { exportPlot(); });
+    file->addAction(tr("Queue HP-GL Plot…"), this, [this] { exportPlot(true); });
+    file->addAction(tr("Plot Queue…"), this, &MainWindow::showPlotQueue);
     file->addAction(tr("Export &PDF for Printing…"), this, &MainWindow::exportPdf);
 
     auto* product = menuBar()->addMenu(tr("P&roduct"));
@@ -436,13 +449,51 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
         form.addRow(tr("Revision"), &revision);
         form.addRow(tr("Material"), &material);
         form.addRow(tr("Notes"), &notes);
+        auto info = current;
+        const auto imageEditor = [&](const QString& label, QByteArray& data) {
+            auto* controls = new QWidget(&dialog);
+            auto* layout = new QHBoxLayout(controls);
+            layout->setContentsMargins(0, 0, 0, 0);
+            auto* image = new QLabel(controls);
+            auto* choose = new QPushButton(tr("Choose image…"), controls);
+            auto* remove = new QPushButton(tr("Remove image"), controls);
+            layout->addWidget(image);
+            layout->addWidget(choose);
+            layout->addWidget(remove);
+            const auto update = [image, remove, &data] {
+                const auto pixmap = QPixmap::fromImage(QImage::fromData(data, "PNG"));
+                image->setPixmap(pixmap.isNull() ? pixmap : pixmap.scaled(100, 65, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+                image->setVisible(!pixmap.isNull());
+                remove->setEnabled(!data.isEmpty());
+            };
+            connect(choose, &QPushButton::clicked, &dialog, [&, label, update] {
+                const auto path = QFileDialog::getOpenFileName(&dialog, label, {}, tr("Images (*.png *.jpg *.jpeg)"));
+                if (path.isEmpty())
+                    return;
+                QString error;
+                auto selected = opc::loadProductImage(path, error);
+                if (selected.isEmpty())
+                    QMessageBox::warning(&dialog, label, error);
+                else {
+                    data = std::move(selected);
+                    update();
+                }
+            });
+            connect(remove, &QPushButton::clicked, &dialog, [&data, update] {
+                data.clear();
+                update();
+            });
+            update();
+            form.addRow(label, controls);
+        };
+        imageEditor(tr("Product photo"), info.photoPng);
+        imageEditor(tr("Technical sketch"), info.sketchPng);
         QDialogButtonBox buttons(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
         form.addRow(&buttons);
         connect(&buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
         connect(&buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
         if (execFittedDialog(dialog) != QDialog::Accepted)
             return;
-        auto info = current;
         info.styleCode = code.text();
         info.title = title.text();
         info.revision = revision.text();
@@ -471,6 +522,11 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
         form.addRow(tr("Assembly instructions"), &assembly);
         form.addRow(&quantities);
         form.addRow(&measurements);
+        QCheckBox landscape(tr("Landscape report")), afterNotes(tr("Place images after product details"));
+        landscape.setChecked(info.landscapeReport);
+        afterNotes.setChecked(info.mediaAfterNotes);
+        form.addRow(&landscape);
+        form.addRow(&afterNotes);
         QDialogButtonBox buttons(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
         form.addRow(&buttons);
         connect(&buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
@@ -482,6 +538,8 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
         info.assemblyInstructions = assembly.toPlainText();
         info.includeCuttingQuantities = quantities.isChecked();
         info.includeSizeMeasurements = measurements.isChecked();
+        info.landscapeReport = landscape.isChecked();
+        info.mediaAfterNotes = afterNotes.isChecked();
         if (info != doc_.productInformation())
             undo_.push(new PatternCommand(doc_, std::move(updated), tr("Edit Tech Pack Options"), nullptr));
     });
@@ -668,8 +726,11 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
         copyCurve->setEnabled(selected.size() == 1 && doc_.entities()[selected.front()].shape == opc::Shape::Curve);
     });
 
-    auto* rotate = modeling->addAction(tr("Rotate Construction…"), this, &MainWindow::rotateConstruction);
+    auto* rotate = modeling->addAction(tr("Rotate Construction…"), this, [this] { rotateConstruction(); });
     rotate->setToolTip(tr("Select formula points, lines or curves on the Construction layer. Choose a pivot and angle."));
+    modeling->addAction(tr("Repeat Construction Rotation…"), this, [this] { rotateConstruction(true); });
+    modeling->addAction(tr("Set Edge Curvature…"), this, &MainWindow::editDraftCurvature);
+    modeling->addAction(tr("Add Coordinated Fastener Strips…"), this, &MainWindow::addFastenerStrips);
     modeling->setToolTipsVisible(true);
     modeling->addSeparator();
     modeling->addAction(tr("Cut Piece…"), this, [this] {
@@ -730,6 +791,68 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
     auto* spreadAction = modeling->addAction(tr("Slash and Spread…"), this, [this] {
         modelPiece(opc::ContourOperation::Spread, tr("Slash and Spread"));
     });
+    modeling->addAction(tr("Add T Allowance Corner…"), this, [this] {
+        const auto title = tr("Add T Allowance Corner…");
+        auto selection = selectedObjects();
+        if (selection.size() != 2) {
+            QMessageBox::information(this, title, tr("Select the sewing edge and a named cross-cut guide."));
+            return;
+        }
+        if (doc_.entities()[selection.front()].layer == opc::Layer::Construction)
+            std::swap(selection[0], selection[1]);
+        auto candidate = doc_;
+        QString error;
+        if (opc::addTAllowanceCorner(candidate, selection[0], selection[1], error))
+            applyPatternEdit(std::move(candidate), title, true);
+        else
+            QMessageBox::warning(this, title, error);
+    });
+    modeling->addAction(tr("Spread Around Guide Crossing…"), this, [this] {
+        const auto title = tr("Spread Around Guide Crossing");
+        const auto guides = selectedObjects();
+        if (guides.size() != 2) {
+            QMessageBox::information(this, title, tr("Select two intersecting named guides."));
+            return;
+        }
+        const auto piece = choosePiece(title);
+        if (piece < 0)
+            return;
+        QDialog dialog(this);
+        dialog.setWindowTitle(title);
+        QFormLayout form(&dialog);
+        QLineEdit width(QStringLiteral("20"));
+        form.addRow(tr("Added width (mm or formula)"), &width);
+        QCheckBox independent(tr("Set individual guide-ray weights"));
+        form.addRow(&independent);
+        QDoubleSpinBox fields[4];
+        const QString labels[]{tr("First guide · start"), tr("First guide · end"),
+                               tr("Second guide · start"), tr("Second guide · end")};
+        for (int i = 0; i < 4; ++i) {
+            fields[i].setRange(0, 10);
+            fields[i].setValue(1);
+            fields[i].setEnabled(false);
+            connect(&independent, &QCheckBox::toggled, &fields[i], &QWidget::setEnabled);
+            form.addRow(labels[i], &fields[i]);
+        }
+        QDialogButtonBox buttons(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+        form.addRow(&buttons);
+        connect(&buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+        connect(&buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        if (execFittedDialog(dialog) != QDialog::Accepted || width.text().trimmed().isEmpty())
+            return;
+        QVector<double> weights;
+        if (independent.isChecked()) {
+            for (const auto& field : fields)
+                weights.append(field.value());
+        }
+        auto candidate = doc_;
+        QString error;
+        if (candidate.appendContour(piece, opc::ContourOperation::SpreadAtCrossing, guides, 0, &error, width.text(), {}, weights))
+            applyPatternEdit(std::move(candidate), title, true);
+        else
+            QMessageBox::warning(this, title, error);
+    });
+    modeling->addAction(tr("Spread Between Edges…"), this, &MainWindow::automaticDrape);
     modeling->addAction(QCoreApplication::translate("MainWindow", "Раздвижка по нескольким направляющим…"), this, &MainWindow::drapePiece);
     modeling->addAction(tr("Close and Transfer Dart…"), this, [this] {
         modelPiece(opc::ContourOperation::TransferDartToOutlet, tr("Close and Transfer Dart"));
@@ -952,7 +1075,8 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
         });
         execFittedDialog(dialog);
     });
-    modeling->addAction(tr("Shape Silhouette…"), this, &MainWindow::shapeSilhouette);
+    modeling->addAction(tr("Shape Silhouette…"), this, [this] { shapeSilhouette(); });
+    modeling->addAction(tr("Repeat Silhouette Shaping…"), this, [this] { shapeSilhouette(true); });
     auto* constructionTreeAction = modeling->addAction(tr("Construction Tree…"), this, &MainWindow::showModelingHistory);
     constructionTreeAction->setShortcut(QKeySequence(Qt::Key_F12));
     modeling->addAction(tr("Add Box Pleat…"), this, [this] {
@@ -1447,6 +1571,21 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
         editEdgeAllowance(selectedObjects(), this);
     });
     seams->addAction(tr("Clear Automatic Notches on Selected Edges"), this, &MainWindow::clearEdgeNotches);
+    const QSettings displaySettings;
+    overlayLocked_ = displaySettings.value(QStringLiteral("grading/overlayLocked"), false).toBool();
+    const auto lockedSizes = displaySettings.value(QStringLiteral("grading/lockedSizes")).toStringList();
+    if (overlayLocked_)
+        overlaySizes_ = QSet<QString>(lockedSizes.cbegin(), lockedSizes.cend());
+    auto* lockOverlays = grading->addAction(tr("Lock Displayed Sizes"));
+    lockOverlays->setObjectName(QStringLiteral("lockDisplayedSizes"));
+    lockOverlays->setCheckable(true);
+    lockOverlays->setChecked(overlayLocked_);
+    connect(lockOverlays, &QAction::toggled, this, [this](bool locked) {
+        overlayLocked_ = locked;
+        QSettings settings;
+        settings.setValue(QStringLiteral("grading/overlayLocked"), locked);
+        settings.setValue(QStringLiteral("grading/lockedSizes"), QStringList(overlaySizes_.values()));
+    });
     auto* overlay = grading->addMenu(tr("Size Overlays"));
     connect(overlay, &QMenu::aboutToShow, this, [this, overlay] {
         overlay->clear();
@@ -1460,6 +1599,7 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
             auto* action = overlay->addAction(QIcon(swatch), name);
             action->setCheckable(true);
             action->setChecked(overlaySizes_.contains(name));
+            action->setEnabled(!overlayLocked_);
             connect(action, &QAction::toggled, this, [this, name](bool visible) {
                 if (visible)
                     overlaySizes_.insert(name);
@@ -1477,6 +1617,10 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
 
     auto* viewMenu = menuBar()->addMenu(tr("&View"));
     viewMenu->addAction(dock->toggleViewAction());
+    auto* coincidences = viewMenu->addAction(tr("Highlight Coincident Objects"));
+    coincidences->setObjectName(QStringLiteral("highlightCoincidentObjects"));
+    coincidences->setCheckable(true);
+    connect(coincidences, &QAction::toggled, view_, &PatternView::highlightCoincident);
     auto* layers = viewMenu->addMenu(tr("Layers"));
     const std::array layerNames{tr("Main Lines"), tr("Construction Lines"), tr("Seam Allowances")};
     for (int index = 0; index < static_cast<int>(layerNames.size()); ++index) {
@@ -1583,6 +1727,59 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
         action->setChecked(language::current() == QString::fromLatin1(code));
         connect(action, &QAction::triggered, this, [code] { language::select(QString::fromLatin1(code)); });
     }
+    auto* brightness = settingsMenu->addMenu(tr("Interface Brightness"));
+    auto* brightnessLevels = new QActionGroup(this);
+    const QStringList tones{tr("Light"), tr("Pale Gray"), tr("Slate"), tr("Dark"), tr("Black")};
+    for (int level = 0; level < tones.size(); ++level) {
+        auto* action = brightness->addAction(tones[level]);
+        action->setObjectName(QStringLiteral("brightness-%1").arg(level));
+        action->setCheckable(true);
+        brightnessLevels->addAction(action);
+        action->setChecked(interfaceBrightness() == level);
+        connect(action, &QAction::triggered, this, [this, level] {
+            QSettings().setValue(QStringLiteral("interface/brightness"), level);
+            applyInterfaceBrightness(level);
+            view_->applyCanvasPalette();
+        });
+    }
+    viewMenu->addAction(tr("Save Workspace…"), this, [this] {
+        bool ok = false;
+        const auto title = tr("Save Workspace");
+        const auto name = QInputDialog::getText(this, title, tr("Workspace name"), QLineEdit::Normal, {}, &ok).trimmed();
+        if (!ok || name.isEmpty())
+            return;
+        QSettings settings;
+        auto profiles = settings.value(QStringLiteral("workspace/profiles")).toMap();
+        if (profiles.contains(name) && QMessageBox::question(this, title, tr("Replace workspace %1?").arg(name))
+            != QMessageBox::Yes)
+            return;
+        const QVariantMap layout{{QStringLiteral("geometry"), saveGeometry()},
+                                 {QStringLiteral("state"), saveState(1)},
+                                 {QStringLiteral("tree"), modelingDock_ && !modelingDock_->isHidden()}};
+        profiles.insert(name, layout);
+        settings.setValue(QStringLiteral("workspace/profiles"), profiles);
+    });
+    viewMenu->addAction(tr("Load Workspace…"), this, [this] {
+        const auto profiles = QSettings().value(QStringLiteral("workspace/profiles")).toMap();
+        const auto title = tr("Load Workspace");
+        if (profiles.isEmpty()) {
+            QMessageBox::information(this, title, tr("No saved workspaces."));
+            return;
+        }
+        bool ok = false;
+        const auto name = QInputDialog::getItem(this, title, tr("Workspace name"), profiles.keys(), 0, false, &ok);
+        if (!ok)
+            return;
+        const auto layout = profiles.value(name).toMap();
+        if (layout.value(QStringLiteral("tree")).toBool() && !modelingDock_)
+            showModelingHistory();
+        restoreGeometry(layout.value(QStringLiteral("geometry")).toByteArray());
+        restoreState(layout.value(QStringLiteral("state")).toByteArray(), 1);
+        if (modelingDock_)
+            modelingDock_->setVisible(layout.value(QStringLiteral("tree")).toBool());
+        if (const auto* display = screen())
+            resize(size().boundedTo(display->availableGeometry().size() - QSize(16, 48)));
+    });
     const auto defaultWorkspace = saveState(1);
     viewMenu->addAction(tr("Reset Panel Layout"), this, [this, defaultWorkspace] {
         restoreState(defaultWorkspace, 1);
@@ -1692,8 +1889,17 @@ void MainWindow::retranslateInterface() {
     objects_->setHeaderLabels({tr("Object"), tr("Visible"), tr("Piece"), tr("Layer")});
     if (modelingDock_) {
         modelingDock_->setWindowTitle(tr("Construction Tree"));
+        modelingSize_->setAccessibleName(tr("Construction preview size"));
         modelingTree_->setHeaderLabels({tr("Construction"), tr("Result")});
         removeModelingStep_->setText(tr("Remove Last Step"));
+        if (auto* button = modelingDock_->findChild<QPushButton*>(QStringLiteral("constructionRepeat")))
+            button->setText(tr("Repeat on Selection…"));
+        const QString labels[]{tr("Duplicate Step"), tr("Delete Step"), tr("Move Earlier"), tr("Move Later")};
+        for (int i = 0; i < 4; ++i) {
+            if (auto* button = modelingDock_->findChild<QPushButton*>(QStringLiteral("constructionChange%1").arg(i)))
+                button->setText(labels[i]);
+        }
+
     }
     for (const auto& code : {QStringLiteral("ru"), QStringLiteral("en")}) {
         if (auto* action = findChild<QAction*>(QStringLiteral("language-") + code))
@@ -1740,6 +1946,8 @@ void MainWindow::refreshPieceDisplay() {
         }
     }
     view_->applyLayers(doc_, allowances, markings);
+    if (const auto* action = findChild<QAction*>(QStringLiteral("highlightCoincidentObjects")))
+        view_->highlightCoincident(action->isChecked());
 
     QVector<QPair<QPainterPath, QColor>> overlays;
     const auto addOverlay = [&](const QString& size, QColor color, bool cutPiecesOnly) {
@@ -2639,8 +2847,8 @@ bool MainWindow::preparePieceForCutting(qsizetype piece, QWidget* parent) {
     const double displayedWidth = width->value();
     allowanceForm->addRow(tr("Default width"), width);
     auto* corners = new QComboBox(allowancePage);
-    corners->addItems({tr("Mitered"), tr("Beveled outer corners")});
-    corners->setCurrentIndex(original.bevelAllowanceCorners ? 1 : 0);
+    corners->addItems({tr("Mitered"), tr("Beveled outer corners"), tr("Rounded outer corners")});
+    corners->setCurrentIndex(original.roundAllowanceCorners ? 2 : original.bevelAllowanceCorners ? 1 : 0);
     allowanceForm->addRow(tr("Allowance corners"), corners);
     struct CornerEndpoint {
         qsizetype index;
@@ -2753,6 +2961,7 @@ bool MainWindow::preparePieceForCutting(qsizetype piece, QWidget* parent) {
         candidate.pieces()[piece].allowanceMm = width->value() == displayedWidth
             ? original.allowanceMm : width->value();
         candidate.pieces()[piece].bevelAllowanceCorners = corners->currentIndex() == 1;
+        candidate.pieces()[piece].roundAllowanceCorners = corners->currentIndex() == 2;
         for (const auto& setting : cornerSettings) {
             const auto choice = setting.choice->currentIndex();
             for (qsizetype i = 0; i < setting.endpoints.size(); ++i) {
@@ -2874,8 +3083,8 @@ void MainWindow::managePieceAt(qsizetype piece, QWidget* parent) {
     width->setValue(original.allowanceMm);
     form->addRow(tr("Seam allowance"), width);
     auto* corners = new QComboBox(&dialog);
-    corners->addItems({tr("Mitered"), tr("Beveled outer corners")});
-    corners->setCurrentIndex(original.bevelAllowanceCorners ? 1 : 0);
+    corners->addItems({tr("Mitered"), tr("Beveled outer corners"), tr("Rounded outer corners")});
+    corners->setCurrentIndex(original.roundAllowanceCorners ? 2 : original.bevelAllowanceCorners ? 1 : 0);
     form->addRow(tr("Allowance corners"), corners);
     auto* label = new QCheckBox(tr("Show on piece"), &dialog);
     label->setChecked(original.showLabel);
@@ -2974,9 +3183,11 @@ void MainWindow::managePieceAt(qsizetype piece, QWidget* parent) {
         edited.grainAngle = grain->isChecked() ? std::optional<double>(angle->value()) : std::nullopt;
         edited.notches = std::move(values);
         edited.bevelAllowanceCorners = corners->currentIndex() == 1;
+        edited.roundAllowanceCorners = corners->currentIndex() == 2;
         edited.fabricShrinkageOverride = usePieceCompensation->isChecked()
             ? std::optional(QPointF(weft->value(), warp->value())) : std::nullopt;
-        if (edited.bevelAllowanceCorners != original.bevelAllowanceCorners) {
+        if (edited.bevelAllowanceCorners != original.bevelAllowanceCorners
+            || edited.roundAllowanceCorners != original.roundAllowanceCorners) {
             auto candidate = doc_;
             candidate.pieces()[piece] = edited;
             QStringList names{QString{}};
@@ -3210,8 +3421,12 @@ void MainWindow::alignSelectedCurve() {
     applyPatternEdit(std::move(*updated), title, true);
 }
 
-void MainWindow::shapeSilhouette() {
+void MainWindow::shapeSilhouette(bool repeat, const opc::ModelingStep* step) {
     const auto title = tr("Shape Silhouette");
+    if (repeat && !step && !lastSilhouette_) {
+        QMessageBox::information(this, title, tr("Shape a silhouette before repeating it."));
+        return;
+    }
     const auto piece = choosePiece(title);
     if (piece < 0)
         return;
@@ -3220,38 +3435,45 @@ void MainWindow::shapeSilhouette() {
         QMessageBox::warning(this, title, tr("The piece needs one closed, simple contour."));
         return;
     }
-    QDialog dialog(this);
-    dialog.setWindowTitle(title);
-    auto* form = new QFormLayout(&dialog);
-    auto* axis = new QComboBox(&dialog);
-    axis->addItems({tr("Center of piece"), tr("Left edge of bounds"), tr("Right edge of bounds")});
-    form->addRow(tr("Vertical axis"), axis);
-    const auto width = [&](const QString& label, double value) {
-        auto* input = new QDoubleSpinBox(&dialog);
-        input->setRange(20, 500);
-        input->setSuffix(tr(" %"));
-        input->setValue(value);
-        form->addRow(label, input);
-        return input;
-    };
-    const auto* top = width(tr("Top width"), 100);
-    const auto* bottom = width(tr("Bottom width"), 125);
-    const auto* length = width(tr("Length from top of piece"), 100);
-    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
-    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    form->addRow(buttons);
-    if (execFittedDialog(dialog) != QDialog::Accepted)
-        return;
-    if (doc_.isSizeCutPiece(piece)) {
+    opc::PanelSilhouette settings;
+    if (repeat) {
+        settings = step ? opc::PanelSilhouette{step->axisFraction, step->topScale, step->bottomScale, step->lengthScale}
+                        : *lastSilhouette_;
+    } else {
+        QDialog dialog(this);
+        dialog.setWindowTitle(title);
+        auto* form = new QFormLayout(&dialog);
+        auto* axis = new QComboBox(&dialog);
+        axis->addItems({tr("Center of piece"), tr("Left edge of bounds"), tr("Right edge of bounds")});
+        form->addRow(tr("Vertical axis"), axis);
+        const auto width = [&](const QString& label, double value) {
+            auto* input = new QDoubleSpinBox(&dialog);
+            input->setRange(20, 500);
+            input->setSuffix(tr(" %"));
+            input->setValue(value);
+            form->addRow(label, input);
+            return input;
+        };
+        const auto* top = width(tr("Top width"), 100);
+        const auto* bottom = width(tr("Bottom width"), 125);
+        const auto* length = width(tr("Length from top of piece"), 100);
+        auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+        connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+        connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        form->addRow(buttons);
+        if (execFittedDialog(dialog) != QDialog::Accepted)
+            return;
         const double fractions[]{0.5, 0, 1};
+        settings = {fractions[axis->currentIndex()], top->value() / 100, bottom->value() / 100, length->value() / 100};
+    }
+    if (doc_.isSizeCutPiece(piece)) {
         auto updated = doc_;
         QString error;
-        if (!updated.appendPanelSilhouette(piece, {fractions[axis->currentIndex()], top->value() / 100,
-                                                   bottom->value() / 100, length->value() / 100}, &error)) {
+        if (!updated.appendPanelSilhouette(piece, settings, &error)) {
             QMessageBox::warning(this, title, error);
             return;
         }
+        lastSilhouette_ = settings;
         applyPatternEdit(std::move(updated), title, true);
         return;
     }
@@ -3259,26 +3481,26 @@ void MainWindow::shapeSilhouette() {
         return entity.piece == piece && !entity.draftName.isEmpty();
     });
     if (formulaPiece) {
-        const double fractions[]{0.5, 0, 1};
         auto updated = doc_;
         QString error;
-        if (!updated.appendSilhouette(piece, fractions[axis->currentIndex()], top->value() / 100,
-                                      bottom->value() / 100, &error, length->value() / 100)) {
+        if (!updated.appendSilhouette(piece, settings.axisFraction, settings.topScale,
+                                      settings.bottomScale, &error, settings.lengthScale)) {
             setModelingError(error);
             QMessageBox::warning(this, title, error);
             return;
         }
+        lastSilhouette_ = settings;
         view_->cancelDrawing();
         undo_.push(new PatternCommand(doc_, std::move(updated), title, view_));
         return;
     }
-    const double axes[]{geometry.bounds.center().x(), geometry.bounds.left(), geometry.bounds.right()};
-    auto result = opc::shapeSilhouette(doc_, piece, axes[axis->currentIndex()], top->value() / 100,
-                                       bottom->value() / 100, length->value() / 100);
+    const double axisX = geometry.bounds.left() + settings.axisFraction * geometry.bounds.width();
+    auto result = opc::shapeSilhouette(doc_, piece, axisX, settings.topScale, settings.bottomScale, settings.lengthScale);
     if (!result.edit) {
         QMessageBox::warning(this, title, result.error);
         return;
     }
+    lastSilhouette_ = settings;
     undo_.push(new PatternCommand(doc_, std::move(*result.edit), title, *view_));
 }
 
@@ -3288,6 +3510,16 @@ void MainWindow::showModelingHistory() {
         modelingDock_->setObjectName(QStringLiteral("constructionTree"));
         auto* panel = new QWidget(modelingDock_);
         auto* layout = new QVBoxLayout(panel);
+        modelingSize_ = new QComboBox(panel);
+        modelingSize_->setObjectName(QStringLiteral("constructionPreviewSize"));
+        modelingSize_->setAccessibleName(tr("Construction preview size"));
+        modelingPreview_ = new QGraphicsView(panel);
+        modelingPreview_->setObjectName(QStringLiteral("constructionSizePreview"));
+        modelingPreview_->setScene(new QGraphicsScene(modelingPreview_));
+        modelingPreview_->setMaximumHeight(160);
+        layout->addWidget(modelingSize_);
+        layout->addWidget(modelingPreview_);
+        connect(modelingSize_, &QComboBox::currentIndexChanged, this, &MainWindow::refreshConstructionPreview);
         modelingTree_ = new QTreeWidget(panel);
         modelingTree_->setHeaderLabels({tr("Construction"), tr("Result")});
         modelingError_ = new QLabel(panel);
@@ -3299,6 +3531,43 @@ void MainWindow::showModelingHistory() {
         layout->addWidget(modelingTree_);
         layout->addWidget(modelingError_);
         layout->addWidget(removeModelingStep_);
+        auto* changes = new QGridLayout;
+        layout->addLayout(changes);
+        const auto addChange = [&](const QString& label, opc::HistoryChange change) {
+            auto* button = new QPushButton(label, panel);
+            const int position = static_cast<int>(change);
+            button->setObjectName(QStringLiteral("constructionChange%1").arg(position));
+            changes->addWidget(button, position / 2, position % 2);
+            connect(button, &QPushButton::clicked, this, [this, change] {
+                const auto* item = modelingTree_->currentItem();
+                const auto step = item ? item->data(0, Qt::UserRole + 1) : QVariant{};
+                if (!step.isValid()) {
+                    QMessageBox::information(this, tr("Construction Tree"), tr("Select an operation in the tree."));
+                    return;
+                }
+                auto updated = doc_;
+                QString error;
+                if (updated.changeModelingHistory(step.toLongLong(), change, &error))
+                    applyPatternEdit(std::move(updated), tr("Change Construction History"), true);
+                else
+                    QMessageBox::warning(this, tr("Construction Tree"), error);
+            });
+        };
+        addChange(tr("Duplicate Step"), opc::HistoryChange::Duplicate);
+        addChange(tr("Delete Step"), opc::HistoryChange::Delete);
+        addChange(tr("Move Earlier"), opc::HistoryChange::MoveEarlier);
+        addChange(tr("Move Later"), opc::HistoryChange::MoveLater);
+        auto* repeat = new QPushButton(tr("Repeat on Selection…"), panel);
+        repeat->setObjectName(QStringLiteral("constructionRepeat"));
+        layout->addWidget(repeat);
+        connect(repeat, &QPushButton::clicked, this, [this] {
+            const auto* item = modelingTree_->currentItem();
+            const auto step = item ? item->data(0, Qt::UserRole + 4) : QVariant{};
+            if (step.isValid())
+                repeatModelingStep(step.toLongLong());
+            else
+                QMessageBox::information(this, tr("Construction Tree"), tr("Select an operation in the tree."));
+        });
         modelingDock_->setWidget(panel);
         if (!restoreDockWidget(modelingDock_))
             addDockWidget(Qt::RightDockWidgetArea, modelingDock_);
@@ -3368,6 +3637,17 @@ void MainWindow::editSeamLink(qsizetype index) {
     form.addRow(tr("Tolerance (±)"), &tolerance);
     form.addRow(tr("Notch pairs"), &count);
     form.addRow(&share, &width);
+    QCheckBox roundEnds(tr("Round linked corners"));
+    roundEnds.setChecked(original.roundPairedEnds);
+    form.addRow(&roundEnds);
+    QComboBox cornerEnd;
+    cornerEnd.addItems({tr("Both ends"), tr("Sewing start"), tr("Sewing end")});
+    cornerEnd.setCurrentIndex(original.pairedCornerEnd);
+    cornerEnd.setEnabled(roundEnds.isChecked());
+    connect(&roundEnds, &QCheckBox::toggled, &cornerEnd, &QWidget::setEnabled);
+    form.addRow(tr("Corner position"), &cornerEnd);
+
+
     QLineEdit firstIntervals, secondIntervals;
     const auto describeIntervals = [](QLineEdit& input, const auto& intervals, const auto& span) {
         QStringList values;
@@ -3395,6 +3675,8 @@ void MainWindow::editSeamLink(qsizetype index) {
     });
     connect(&buttons, &QDialogButtonBox::accepted, &dialog, [&] {
         auto revised = original;
+        revised.roundPairedEnds = roundEnds.isChecked();
+        revised.pairedCornerEnd = roundEnds.isChecked() ? cornerEnd.currentIndex() : 0;
         revised.targetEaseMm = target.value();
         revised.toleranceMm = tolerance.value();
         revised.notchPairs = count.value();
@@ -3442,7 +3724,113 @@ void MainWindow::editSeamLink(qsizetype index) {
     execFittedDialog(dialog);
 }
 
-void MainWindow::rotateConstruction() {
+void MainWindow::editDraftCurvature() {
+    const auto title = tr("Set Edge Curvature");
+    const auto selected = selectedObjects();
+    if (selected.size() != 1) {
+        QMessageBox::information(this, title, tr("Select one line or quadratic curve."));
+        return;
+    }
+    const auto index = selected.front();
+    const auto& edge = doc_.entities()[index];
+    if (edge.shape != opc::Shape::Line && edge.shape != opc::Shape::Curve) {
+        QMessageBox::information(this, title, tr("Select one line or quadratic curve."));
+        return;
+    }
+    const auto direction = edge.b - edge.a;
+    const auto distance = QLineF(edge.a, edge.b).length();
+    if (distance <= 0)
+        return;
+    const auto normal = QPointF(-direction.y(), direction.x()) / distance;
+    const auto midpoint = (edge.a + edge.b) / 2;
+    QDialog dialog(this);
+    dialog.setWindowTitle(title);
+    QFormLayout form(&dialog);
+    QDoubleSpinBox rise, tangent;
+    rise.setRange(-10000, 10000);
+    rise.setDecimals(3);
+    const double originalRise = edge.shape == opc::Shape::Curve
+        ? QPointF::dotProduct(edge.control - midpoint, normal) / 2 : 0.;
+    rise.setValue(originalRise);
+    tangent.setRange(-200, 300);
+    tangent.setDecimals(3);
+    tangent.setSuffix(QStringLiteral(" %"));
+    const double originalTangent = edge.shape == opc::Shape::Curve
+        ? 100 * QPointF::dotProduct((edge.control - edge.a) / distance, direction / distance) : 50.;
+    tangent.setValue(originalTangent);
+    form.addRow(tr("Signed rise at midpoint (mm). Zero makes a straight line."), &rise);
+    form.addRow(tr("Tangent control along chord"), &tangent);
+    QDialogButtonBox buttons(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    form.addRow(&buttons);
+    connect(&buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(&buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    const auto previewCurve = [&] {
+        auto preview = edge;
+        preview.shape = rise.value() == 0 ? opc::Shape::Line : opc::Shape::Curve;
+        preview.control = edge.a + (tangent.value() / 100) * direction + 2 * rise.value() * normal;
+        auto entities = doc_.entities();
+        entities[index] = preview;
+        view_->previewDraftDrag(entities);
+    };
+    connect(&rise, &QDoubleSpinBox::valueChanged, &dialog, previewCurve);
+    connect(&tangent, &QDoubleSpinBox::valueChanged, &dialog, previewCurve);
+    const auto initialRise = rise.value();
+    const auto initialTangent = tangent.value();
+    const auto result = execFittedDialog(dialog);
+    view_->previewDraftDrag({});
+    if (result != QDialog::Accepted || (rise.value() == initialRise && tangent.value() == initialTangent))
+        return;
+    auto revised = doc_;
+    QString error;
+    if (opc::setDraftEdgeRise(revised, index, rise.value(), error, tangent.value() / 100))
+        applyPatternEdit(std::move(revised), title);
+    else
+        QMessageBox::warning(this, title, error);
+}
+
+void MainWindow::addFastenerStrips() {
+    const auto title = tr("Add Coordinated Fastener Strips");
+    const auto selected = selectedObjects();
+    if (selected.size() != 2) {
+        QMessageBox::information(this, title, tr("Select two straight formula edges on different pieces."));
+        return;
+    }
+    QDialog dialog(this);
+    dialog.setWindowTitle(title);
+    QFormLayout form(&dialog);
+    QLabel description(tr("The paired strips are centered on their edges. Use original edges before contour or rotation steps."));
+    description.setWordWrap(true);
+    form.addRow(&description);
+    QSpinBox count;
+    count.setRange(1, 15);
+    QDoubleSpinBox length, width;
+    for (auto* field : {&length, &width}) {
+        field->setRange(0.1, 10000);
+        field->setSuffix(tr(" mm"));
+    }
+    length.setValue(30);
+    width.setValue(10);
+    QCheckBox reverse(tr("Reverse second edge direction"));
+    form.addRow(tr("Number of matched strips"), &count);
+    form.addRow(tr("Strip length"), &length);
+    form.addRow(tr("Strip width"), &width);
+    form.addRow(&reverse);
+    QDialogButtonBox buttons(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    form.addRow(&buttons);
+    connect(&buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(&buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    if (execFittedDialog(dialog) != QDialog::Accepted)
+        return;
+    auto revised = doc_;
+    QString error;
+    if (opc::addCoordinatedFasteners(revised, selected[0], selected[1], count.value(),
+                                    length.value(), width.value(), reverse.isChecked(), error))
+        applyPatternEdit(std::move(revised), title);
+    else
+        QMessageBox::warning(this, title, error);
+}
+
+void MainWindow::rotateConstruction(bool repeat, const opc::ModelingStep* step) {
     const auto title = tr("Rotate Construction");
     const auto selection = selectedObjects();
     const auto& entities = doc_.entities();
@@ -3480,6 +3868,38 @@ void MainWindow::rotateConstruction() {
     angle.setRange(-360, 360);
     angle.setSuffix(tr("°"));
     angle.setValue(15);
+    if (repeat) {
+        const auto& history = doc_.modelingHistory();
+        const auto last = std::find_if(history.crbegin(), history.crend(),
+            [](const auto& step) { return !step.rotationPivot.isEmpty(); });
+        const auto* previous = step ? step : last != history.crend() ? &*last : nullptr;
+        if (!previous) {
+            QMessageBox::information(this, title, tr("The project has no previous construction rotation."));
+            return;
+        }
+        angle.setValue(previous->rotationDegrees);
+        const int known = pivots.findText(previous->rotationPivot);
+        if (known >= 0)
+            pivots.setCurrentIndex(known);
+    }
+    const auto previewRotation = [&] {
+        const QPointF center = entities[pivots.currentData().toLongLong()].a;
+        QTransform rotation;
+        rotation.translate(center.x(), center.y());
+        rotation.rotate(angle.value());
+        rotation.translate(-center.x(), -center.y());
+        auto preview = entities;
+        for (const auto index : selection) {
+            auto& entity = preview[index];
+            entity.a = rotation.map(entity.a);
+            entity.b = rotation.map(entity.b);
+            entity.control = rotation.map(entity.control);
+        }
+        view_->previewDraftDrag(preview);
+    };
+    connect(&angle, &QDoubleSpinBox::valueChanged, &dialog, previewRotation);
+    connect(&pivots, &QComboBox::currentIndexChanged, &dialog, previewRotation);
+    previewRotation();
     form.addRow(tr("Pivot point"), &pivots);
     form.addRow(tr("Angle (positive clockwise)"), &angle);
     QDialogButtonBox buttons(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
@@ -3496,8 +3916,73 @@ void MainWindow::rotateConstruction() {
         undo_.push(new PatternCommand(doc_, std::move(updated), title, view_));
         dialog.accept();
     });
-    if (execFittedDialog(dialog) == QDialog::Accepted)
+    const auto result = execFittedDialog(dialog);
+    view_->previewDraftDrag({});
+    if (result == QDialog::Accepted)
         showModelingHistory();
+}
+
+void MainWindow::repeatModelingStep(qsizetype index) {
+    if (index < 0 || index >= doc_.modelingHistory().size())
+        return;
+    const auto step = doc_.modelingHistory()[index];
+    if (!step.rotationPivot.isEmpty()) {
+        rotateConstruction(true, &step);
+        return;
+    }
+    if (!step.contour) {
+        shapeSilhouette(true, &step);
+        return;
+    }
+    const auto title = tr("Repeat on Selection…");
+    auto guides = selectedObjects();
+    const auto transported = step.followingGuides.value_or(QVector<QString>{});
+    if (guides.size() != step.guides.size() + transported.size()) {
+        QMessageBox::information(this, title, tr("Select replacements for the cut guides and all transported guides."));
+        return;
+    }
+    if (guides.size() > 1) {
+        QDialog order(this);
+        order.setWindowTitle(title);
+        QFormLayout form(&order);
+        QVector<QComboBox*> sequence;
+        for (qsizetype i = 0; i < guides.size(); ++i) {
+            auto* choices = new QComboBox(&order);
+            for (const auto guide : std::as_const(guides))
+                choices->addItem(doc_.entities()[guide].draftName, QVariant::fromValue(guide));
+            choices->setCurrentIndex(int(i));
+            const auto label = i < step.guides.size()
+                ? tr("Replace guide %1").arg(step.guides[i])
+                : tr("Transport guide %1").arg(transported[i - step.guides.size()]);
+            form.addRow(label, choices);
+            sequence.append(choices);
+        }
+        QDialogButtonBox buttons(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+        form.addRow(&buttons);
+        connect(&buttons, &QDialogButtonBox::rejected, &order, &QDialog::reject);
+        connect(&buttons, &QDialogButtonBox::accepted, &order, [&] {
+            QVector<qsizetype> chosen;
+            for (const auto* row : sequence)
+                chosen.append(row->currentData().toLongLong());
+            if (QSet<qsizetype>(chosen.begin(), chosen.end()).size() != chosen.size()) {
+                QMessageBox::information(&order, title, tr("Choose a different replacement for each guide."));
+                return;
+            }
+            guides = std::move(chosen);
+            order.accept();
+        });
+        if (execFittedDialog(order) != QDialog::Accepted)
+            return;
+    }
+    const auto piece = choosePiece(title);
+    if (piece < 0)
+        return;
+    auto candidate = doc_;
+    QString error;
+    if (candidate.repeatContourStep(index, piece, guides, &error))
+        applyPatternEdit(std::move(candidate), title, true);
+    else
+        QMessageBox::warning(this, title, error);
 }
 
 void MainWindow::editModelingStep(qsizetype index) {
@@ -3522,9 +4007,15 @@ void MainWindow::editModelingStep(qsizetype index) {
     QLineEdit* dartWeights = nullptr;
     QLineEdit* spreadFormula = nullptr;
     QDoubleSpinBox* angle = nullptr;
+    QComboBox* pivot = nullptr;
     if (!settings.rotationPivot.isEmpty()) {
-        auto* pivot = new QLabel(settings.rotationPivot, &dialog);
-        pivot->setTextFormat(Qt::PlainText);
+        pivot = new QComboBox(&dialog);
+        pivot->addItem(settings.rotationPivot);
+        for (const auto& entity : doc_.entities()) {
+            if (entity.shape == opc::Shape::Point && !entity.draftName.isEmpty()
+                && entity.draftName != settings.rotationPivot && !settings.objects.contains(entity.draftName))
+                pivot->addItem(entity.draftName);
+        }
         form.addRow(tr("Pivot point"), pivot);
         angle = number(tr("Angle (positive clockwise)"), settings.rotationDegrees, -360, 360, tr("°"));
     } else if (settings.contour == opc::ContourOperation::SplitDart) {
@@ -3556,6 +4047,7 @@ void MainWindow::editModelingStep(qsizetype index) {
         auto revised = settings;
         if (angle) {
             revised.rotationDegrees = read(angle, settings.rotationDegrees, 1);
+            revised.rotationPivot = pivot->currentText();
         } else if (spreadFormula) {
             const auto expression = spreadFormula->text().trimmed();
             if (expression.isEmpty()) {
@@ -3601,9 +4093,39 @@ void MainWindow::setModelingError(const QString& error) {
     }
 }
 
+void MainWindow::refreshConstructionPreview() {
+    if (!modelingPreview_ || modelingSize_->currentIndex() < 0)
+        return;
+    auto* scene = modelingPreview_->scene();
+    scene->clear();
+    const auto pattern = opc::gradedPattern(doc_, modelingSize_->currentData().toString());
+    QPainterPath outline, guides;
+    for (const auto& entity : pattern.entities()) {
+        if (entity.piece < 0 || entity.shape == opc::Shape::Point)
+            continue;
+        (entity.layer == opc::Layer::Main ? outline : guides).addPath(opc::entityPath(entity));
+    }
+    const QPen main(modelingPreview_->palette().text().color(), 0);
+    const QPen auxiliary(modelingPreview_->palette().text().color(), 0, Qt::DashLine);
+    scene->addPath(outline, main);
+    scene->addPath(guides, auxiliary);
+    scene->setSceneRect(scene->itemsBoundingRect().adjusted(-10, -10, 10, 10));
+    modelingPreview_->fitInView(scene->sceneRect(), Qt::KeepAspectRatio);
+}
+
 void MainWindow::refreshModelingHistory() {
     if (!modelingTree_ || modelingDock_->isHidden())
         return;
+    {
+        const QSignalBlocker block(modelingSize_);
+        const auto current = modelingSize_->currentData();
+        modelingSize_->clear();
+        modelingSize_->addItem(tr("Base pattern"), QString{});
+        for (const auto& row : doc_.production().sizes)
+            modelingSize_->addItem(row.name, row.name);
+        modelingSize_->setCurrentIndex(qMax(0, modelingSize_->findData(current)));
+    }
+    refreshConstructionPreview();
     modelingTree_->clear();
     auto* root = new QTreeWidgetItem(modelingTree_, {tr("Parametric draft")});
     const auto& draft = doc_.parametricDraft();
@@ -3671,6 +4193,7 @@ void MainWindow::refreshModelingHistory() {
     for (qsizetype i = 0; i < history.size(); ++i) {
         const auto& step = history[i];
         auto* item = new QTreeWidgetItem(root, {tr("%1. %2").arg(i + 1).arg(modelingStepName(step))});
+        item->setData(0, Qt::UserRole + 4, QVariant::fromValue(i));
         if (!step.contour || opc::usesSpreadWidth(*step.contour)
             || *step.contour == opc::ContourOperation::SplitDart) {
             item->setData(0, Qt::UserRole + 1, QVariant::fromValue(i));
@@ -3700,7 +4223,7 @@ void MainWindow::refreshModelingHistory() {
                 new QTreeWidgetItem(guides, {name});
         }
         if (step.secondPiece >= 0) {
-            const auto prefix = QStringLiteral("@%1:seam-").arg(i + 1);
+            const auto prefix = QStringLiteral("@%1:seam-").arg(step.outputIdentity(i));
             const auto& entities = doc_.entities();
             const auto a = std::ranges::find(entities, prefix + u'A', &opc::Entity::draftName);
             const auto b = std::ranges::find(entities, prefix + u'B', &opc::Entity::draftName);
@@ -3742,6 +4265,44 @@ void MainWindow::refreshModelingHistory() {
     root->setExpanded(true);
     modelingTree_->resizeColumnToContents(0);
     removeModelingStep_->setEnabled(!history.isEmpty());
+}
+
+void MainWindow::automaticDrape() {
+    const auto title = tr("Spread Between Edges…");
+    const auto selected = selectedObjects();
+    if (selected.size() != 2) {
+        QMessageBox::information(this, title, tr("Select two formula boundary edges on one piece."));
+        return;
+    }
+    QDialog dialog(this);
+    dialog.setWindowTitle(title);
+    QFormLayout form(&dialog);
+    QSpinBox count;
+    count.setRange(2, 12);
+    QLineEdit total(QStringLiteral("40"));
+    QCheckBox reverse(tr("Reverse the second edge"));
+    reverse.setChecked(true);
+    form.addRow(tr("Slash count"), &count);
+    form.addRow(tr("Total width formula"), &total);
+    form.addRow(&reverse);
+    QCheckBox correct(tr("Correct crossed guide orientation"));
+    correct.setChecked(true);
+    form.addRow(&correct);
+    QDialogButtonBox buttons(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    form.addRow(&buttons);
+    connect(&buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    connect(&buttons, &QDialogButtonBox::accepted, &dialog, [&] {
+        auto candidate = doc_;
+        QString error;
+        if (!opc::addAutomaticDrape(candidate, selected[0], selected[1],
+                                    count.value(), total.text(), reverse.isChecked(), error, correct.isChecked())) {
+            QMessageBox::warning(&dialog, title, error);
+            return;
+        }
+        applyPatternEdit(std::move(candidate), title, true);
+        dialog.accept();
+    });
+    execFittedDialog(dialog);
 }
 
 void MainWindow::drapePiece() {
@@ -3793,6 +4354,26 @@ void MainWindow::drapePiece() {
         form.addRow(QCoreApplication::translate("MainWindow", "Разметка"), marking);
         markings.append(marking);
     }
+    QLineEdit total;
+    form.addRow(tr("Total width formula (optional)"), &total);
+    QVector<QDoubleSpinBox*> weights;
+    for (qsizetype i = 0; i < guides.size(); ++i) {
+        auto* weight = new QDoubleSpinBox(&dialog);
+        weight->setRange(0.01, 1000);
+        weight->setValue(1);
+        weight->setEnabled(false);
+        form.addRow(tr("Slash %1 weight").arg(i + 1), weight);
+        weights.append(weight);
+    }
+    connect(&total, &QLineEdit::textChanged, &dialog, [&](const QString& value) {
+        for (auto* width : widths)
+            width->setEnabled(value.trimmed().isEmpty());
+        for (auto* weight : weights)
+            weight->setEnabled(!value.trimmed().isEmpty());
+    });
+    QComboBox size;
+    fillExportSizes(size, doc_);
+    form.addRow(tr("Preview size"), &size);
     QGraphicsScene previewScene;
     QGraphicsView drawing(&previewScene);
     drawing.setMinimumSize(320, 180);
@@ -3819,14 +4400,22 @@ void MainWindow::drapePiece() {
         previewScene.clear();
         auto candidate = doc_;
         QString error;
-        if (!candidate.appendDrapeFormulas(piece, names, expressions, operations, &error)) {
+        QVector<double> shares;
+        for (const auto* weight : weights)
+            shares.append(weight->value());
+        const bool valid = total.text().trimmed().isEmpty()
+            ? candidate.appendDrapeFormulas(piece, names, expressions, operations, &error)
+            : candidate.appendDistributedDrape(piece, names, total.text(), shares, operations, &error);
+        if (!valid) {
             updated.reset();
             result.setText(error);
             return;
         }
-        const auto geometry = opc::analyzePiece(candidate, piece);
+        const auto previewPattern = size.currentIndex() > 0
+            ? opc::gradedPattern(candidate, candidate.production().sizes[size.currentIndex() - 1].name) : candidate;
+        const auto geometry = opc::analyzePiece(previewPattern, piece);
         previewScene.addPolygon(geometry.contour, QPen(Qt::darkBlue, 0));
-        for (const auto& entity : candidate.entities()) {
+        for (const auto& entity : previewPattern.entities()) {
             if (entity.piece == piece && entity.layer == opc::Layer::Construction) {
                 QPainterPath path(entity.a);
                 if (entity.shape == opc::Shape::Curve)
@@ -4207,7 +4796,8 @@ void MainWindow::replaceDocument(opc::PatternDocument document, const QString& p
     clearRecovery();
     recovered_ = false;
     autosavePending_ = false;
-    overlaySizes_.clear();
+    if (!overlayLocked_)
+        overlaySizes_.clear();
     undo_.clear();
     setWindowModified(false);
     doc_ = std::move(document);
@@ -4585,6 +5175,124 @@ void MainWindow::exportDxf(DxfExport format) {
         QMessageBox::warning(this, tr("Export failed"), error);
     else
         statusBar()->showMessage(tr("DXF exported"), 3000);
+}
+
+void MainWindow::exportPlot(bool queued) {
+    const auto title = queued ? tr("Queue HP-GL Plot…") : tr("Export HP-GL Plot");
+    QString size;
+    if (!doc_.production().sizes.isEmpty()) {
+        QStringList labels{tr("Base pattern")};
+        for (const auto& row : doc_.production().sizes)
+            labels.append(row.name);
+        QInputDialog picker(this);
+        picker.setWindowTitle(title);
+        picker.setLabelText(tr("Size"));
+        picker.setComboBoxItems(labels);
+        if (execFittedDialog(picker) != QDialog::Accepted)
+            return;
+        const auto* combo = picker.findChild<QComboBox*>();
+        const int chosen = combo ? combo->currentIndex() : labels.indexOf(picker.textValue());
+        if (chosen > 0)
+            size = doc_.production().sizes[chosen - 1].name;
+    }
+    QString path;
+    if (!queued) {
+        path = QFileDialog::getSaveFileName(this, title, {}, tr("HP-GL plot (*.plt)"));
+        if (path.isEmpty())
+            return;
+        if (!path.endsWith(QStringLiteral(".plt"), Qt::CaseInsensitive)) {
+            path += QStringLiteral(".plt");
+            if (QFileInfo::exists(path) && QMessageBox::question(this, title, tr("Replace the existing file %1?")
+                    .arg(QFileInfo(path).fileName())) != QMessageBox::Yes)
+                return;
+        }
+    }
+    QVector<bool> visibility;
+    QVector<opc::PieceGeometry> geometry;
+    const auto pattern = exportPattern(size, visibility, geometry);
+    QVector<QPainterPath> strokes;
+    QVector<bool> visiblePieces(geometry.size(), false);
+    for (qsizetype i = 0; i < pattern.entities().size(); ++i) {
+        const auto& entity = pattern.entities()[i];
+        if (!visibility[i] || !pattern.layerVisible(entity.layer) || entity.shape == opc::Shape::Point)
+            continue;
+        strokes.append(opc::entityPath(entity));
+        if (entity.piece >= 0 && entity.layer == opc::Layer::Main)
+            visiblePieces[entity.piece] = true;
+    }
+    const bool allowances = pattern.layerVisible(opc::Layer::Allowance);
+    for (qsizetype i = 0; i < geometry.size(); ++i) {
+        if (!visiblePieces[i])
+            continue;
+        if (allowances && !geometry[i].allowance.isEmpty()) {
+            QPainterPath outline;
+            outline.addPolygon(geometry[i].allowance);
+            outline.closeSubpath();
+            strokes.append(std::move(outline));
+        }
+        const auto marks = opc::buildPieceMarkings(pattern.pieces()[i], geometry[i], allowances);
+        strokes += marks.anchoredSymbols;
+        strokes.append(marks.notches);
+        strokes.append(marks.grainline);
+        strokes.append(marks.labelPath());
+    }
+    QString error;
+    const bool saved = queued ? opc::enqueuePlot(plotQueueDirectory(), strokes, error)
+                              : opc::exportPlotFile(path, strokes, error);
+    if (!saved)
+        QMessageBox::warning(this, title, error);
+    else
+        statusBar()->showMessage(queued ? tr("Plot queued") : tr("Plot file exported"), 3000);
+}
+
+void MainWindow::showPlotQueue() {
+    const auto directory = plotQueueDirectory();
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("Plot Queue…"));
+    QVBoxLayout layout(&dialog);
+    auto* list = new QListWidget(&dialog);
+    layout.addWidget(list);
+    QDialogButtonBox buttons(QDialogButtonBox::Close);
+    auto* copy = buttons.addButton(tr("Save Plot Copy…"), QDialogButtonBox::ActionRole);
+    auto* remove = buttons.addButton(tr("Remove Job"), QDialogButtonBox::ActionRole);
+    layout.addWidget(&buttons);
+    const auto refresh = [&] {
+        list->clear();
+        list->addItems(opc::queuedPlots(directory));
+        if (list->count())
+            list->setCurrentRow(0);
+        copy->setEnabled(list->count() > 0);
+        remove->setEnabled(list->count() > 0);
+    };
+    connect(&buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    connect(copy, &QPushButton::clicked, &dialog, [&] {
+        const auto* item = list->currentItem();
+        if (!item)
+            return;
+        auto destination = QFileDialog::getSaveFileName(&dialog, copy->text(), item->text(), tr("HP-GL plot (*.plt)"));
+        if (destination.isEmpty())
+            return;
+        if (!destination.endsWith(QStringLiteral(".plt"), Qt::CaseInsensitive)) {
+            destination += QStringLiteral(".plt");
+            if (QFileInfo::exists(destination) && QMessageBox::question(&dialog, copy->text(),
+                    tr("Replace the existing file %1?").arg(QFileInfo(destination).fileName())) != QMessageBox::Yes)
+                return;
+        }
+        QString error;
+        if (!opc::copyQueuedPlot(directory, item->text(), destination, error))
+            QMessageBox::warning(&dialog, dialog.windowTitle(), error);
+    });
+    connect(remove, &QPushButton::clicked, &dialog, [&] {
+        const auto* item = list->currentItem();
+        if (!item || QMessageBox::question(&dialog, dialog.windowTitle(), tr("Remove the selected plot job?")) != QMessageBox::Yes)
+            return;
+        QString error;
+        if (!opc::removeQueuedPlot(directory, item->text(), error))
+            QMessageBox::warning(&dialog, dialog.windowTitle(), error);
+        refresh();
+    });
+    refresh();
+    execFittedDialog(dialog);
 }
 
 void MainWindow::exportPdf() {

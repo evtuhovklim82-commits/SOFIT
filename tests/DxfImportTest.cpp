@@ -1,9 +1,11 @@
+#include "PatternPlot.h"
 #include "DxfImport.h"
 #include "GradeRuleExchange.h"
 #include "PatternDxf.h"
 #include "Production.h"
 
 #include <QFile>
+#include <QDir>
 #include <QTemporaryDir>
 #include <cstdlib>
 #include <iostream>
@@ -95,6 +97,36 @@ int main(int argc, char** argv) {
         check(qAbs(restored.pieces()[0].allowanceMm - 10) < 1e-8
               && opc::analyzePiece(restored, 0).bounds == QRectF(0, 0, 100, 80),
               "Restore an editable uniform allowance only when the contours match");
+    }
+    {
+        QPainterPath strokes;
+        strokes.moveTo(-20, 10);
+        strokes.lineTo(80, 10);
+        strokes.moveTo(-20, 30);
+        strokes.lineTo(80, 30);
+        const auto output = rulesDirectory.filePath("plot.plt");
+        check(opc::exportPlotFile(output, {strokes}, ruleError), "Export absolute HP-GL strokes");
+        QFile plot(output);
+        check(plot.open(QIODevice::ReadOnly), "Read HP-GL");
+        check(plot.readAll() == "IN;PA;SP1;\nPU0,800;PD4000,800;PU;\nPU0,0;PD4000,0;PU;\nSP0;\n",
+              "Draw 100 mm as 4000 plotter units, flip Y and lift between strokes");
+        check(!opc::exportPlotFile(output, {}, ruleError), "Reject empty plot without replacing the file");
+        const auto queue = rulesDirectory.filePath("spool");
+        check(opc::enqueuePlot(queue, {strokes}, ruleError), "Queue a plot on disk");
+        const auto jobs = opc::queuedPlots(queue);
+        check(jobs.size() == 1 && !opc::enqueuePlot(queue, {}, ruleError)
+              && opc::queuedPlots(queue) == jobs, "Failed export does not publish an incomplete job");
+        const auto copy = rulesDirectory.filePath("copy.plt");
+        check(!opc::copyQueuedPlot(queue, "../plot.plt", copy, ruleError)
+              && !opc::copyQueuedPlot(queue, jobs.front(), QDir(queue).filePath(jobs.front()), ruleError)
+              && opc::copyQueuedPlot(queue, jobs.front(), copy, ruleError)
+              && opc::copyQueuedPlot(queue, jobs.front(), copy, ruleError), "Retrieve and repeat a queued plot");
+        QFile copied(copy);
+        check(copied.open(QIODevice::ReadOnly) && plot.seek(0) && plot.readAll() == copied.readAll(),
+              "A queued plot uses the same scale and paths as direct export");
+        check(opc::removeQueuedPlot(queue, jobs.front(), ruleError) && opc::queuedPlots(queue).isEmpty(),
+              "Delete the queued job without deleting its delivered copy");
+
     }
     QString error;
     auto drawing = opc::readDxf(fixtures + "/exchange-inches.dxf", error);

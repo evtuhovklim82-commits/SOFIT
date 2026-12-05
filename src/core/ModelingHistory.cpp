@@ -10,11 +10,13 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <numeric>
 #include <utility>
 
 namespace opc {
 namespace {
 constexpr std::array operationKeys{
+    std::pair{ContourOperation::SpreadAtCrossing, "spread-at-crossing"},
     std::pair{ContourOperation::Cut, "cut"},
     std::pair{ContourOperation::Spread, "spread"},
     std::pair{ContourOperation::TransferDartToOutlet, "transfer-dart"},
@@ -135,7 +137,7 @@ bool PatternDocument::appendSilhouette(qsizetype piece, double axisFraction, dou
 bool PatternDocument::appendContour(qsizetype piece, ContourOperation operation,
                                     const QVector<qsizetype>& guides, double spreadMm, QString* error, const QString& spreadFormula,
                                     const std::optional<QVector<QString>>& followingGuides,
-                                    const QVector<double>& outletWeights) {
+                                    const QVector<double>& outletWeights, int identity) {
     const auto fail = [error](const QString& message) {
         if (error)
             *error = message;
@@ -157,6 +159,21 @@ bool PatternDocument::appendContour(qsizetype piece, ContourOperation operation,
     step.spreadFormula = spreadFormula.trimmed();
     step.followingGuides = followingGuides;
     step.outletWeights = outletWeights;
+    QSet<qsizetype> identities;
+    for (qsizetype i = 0; i < history_.size(); ++i) {
+        if (history_[i].contour)
+            identities.insert(history_[i].outputIdentity(i));
+    }
+    if (identity < 0 || (identity && identities.contains(identity)))
+        return fail(QCoreApplication::translate("ModelingHistory", "Invalid contour modeling step."));
+    if (!identity && identities.contains(history_.size() + 1)) {
+        auto available = history_.size() + 2;
+        while (identities.contains(available))
+            ++available;
+        identity = int(available);
+    }
+    step.identity = identity;
+
     if (!step.spreadFormula.isEmpty() && !usesSpreadWidth(operation))
         return fail(QCoreApplication::translate("ModelingHistory", "A width formula requires a spread, pleat or gather."));
     for (auto index : guides) {
@@ -247,6 +264,23 @@ bool PatternDocument::appendDrapeFormulas(qsizetype piece, const QVector<QString
     return true;
 }
 
+bool PatternDocument::appendDistributedDrape(qsizetype piece, const QVector<QString>& guides, const QString& total,
+                                             const QVector<double>& weights, const QVector<ContourOperation>& operations,
+                                             QString* error) {
+    const auto sum = std::accumulate(weights.cbegin(), weights.cend(), 0.0);
+    if (total.trimmed().isEmpty() || guides.size() != weights.size() || !std::isfinite(sum)
+        || !std::ranges::all_of(weights, [](double weight) { return std::isfinite(weight) && weight > 0; })) {
+        if (error)
+            *error = QCoreApplication::translate("ModelingHistory", "Enter a total width formula and a positive weight for each slash.");
+        return false;
+    }
+    QVector<QString> expressions;
+    expressions.reserve(weights.size());
+    for (const double weight : weights)
+        expressions.append(QStringLiteral("(%1)*%2").arg(total.trimmed(), QString::number(weight / sum, 'g', 17)));
+    return appendDrapeFormulas(piece, guides, expressions, operations, error);
+}
+
 bool PatternDocument::appendRotation(const QVector<qsizetype>& selection, qsizetype pivot,
                                      double degrees, QString* error) {
     const auto fail = [error](const QString& message) {
@@ -327,10 +361,15 @@ bool PatternDocument::applyModelingSequence(const PatternDocument& source, QStri
         QVector<qsizetype> guides;
         for (const auto& name : step.guides)
             guides.append(findObject(name));
-        if (!candidate.appendContour(piece, *step.contour, guides, step.spreadMm, &detail, step.spreadFormula, step.followingGuides, step.outletWeights))
+        if (!candidate.appendContour(piece, *step.contour, guides, step.spreadMm, &detail, step.spreadFormula, step.followingGuides, step.outletWeights, step.identity))
             return stepError(detail);
         if (candidate.history_.back().topology != step.topology)
             return stepError(QStringLiteral("Связи между контуром и направляющими изменились."));
+        if (!step.edgeShapes.isEmpty()) {
+            candidate.history_.back().edgeShapes = step.edgeShapes;
+            if (!candidate.setParametricDraft(candidate.draft_, &detail))
+                return stepError(detail);
+        }
     }
     *this = std::move(candidate);
     if (error)
@@ -349,6 +388,8 @@ bool PatternDocument::editModelingStep(qsizetype index, const ModelingStep& sett
     auto candidate = *this;
     auto& step = candidate.history_[index];
     if (!step.rotationPivot.isEmpty()) {
+        if (!settings.rotationPivot.isEmpty())
+            step.rotationPivot = settings.rotationPivot;
         step.rotationDegrees = settings.rotationDegrees;
     } else if (!step.contour) {
         step.axisFraction = settings.axisFraction;
@@ -377,6 +418,137 @@ bool PatternDocument::editModelingStep(qsizetype index, const ModelingStep& sett
     return true;
 }
 
+bool PatternDocument::reshapeContourOutput(const QString& name, double riseMm, double fraction, QString* error) {
+    auto candidate = *this;
+    for (qsizetype i = 0; i < history_.size(); ++i) {
+        auto& step = candidate.history_[i];
+        const auto prefix = QStringLiteral("@%1:").arg(step.outputIdentity(i));
+        if (!step.contour || !name.startsWith(prefix))
+            continue;
+        step.edgeShapes.insert(name, QPointF(riseMm, fraction));
+        if (!candidate.setParametricDraft(draft_, error))
+            return false;
+        *this = std::move(candidate);
+        return true;
+    }
+    if (error)
+        *error = QCoreApplication::translate("ModelingHistory", "The procedural edge has no editable producer.");
+    return false;
+}
+
+bool PatternDocument::repeatContourStep(qsizetype index, qsizetype piece, const QVector<qsizetype>& selection, QString* error) {
+    if (index >= 0 && index < history_.size()) {
+        const auto step = history_[index];
+        const auto transported = step.followingGuides ? step.followingGuides->size() : 0;
+        if (step.contour && selection.size() == step.guides.size() + transported) {
+            const QSet<qsizetype> unique(selection.begin(), selection.end());
+            if (unique.size() == selection.size()
+                && std::ranges::all_of(selection, [this](qsizetype i) {
+                    return i >= 0 && i < entities_.size() && entities_[i].layer == Layer::Construction
+                        && !entities_[i].draftName.isEmpty();
+                })) {
+                auto following = step.followingGuides;
+                if (following) {
+                    following->clear();
+                    for (const auto i : selection.sliced(step.guides.size()))
+                        following->append(entities_[i].draftName);
+                }
+                return appendContour(piece, *step.contour, selection.first(step.guides.size()), step.spreadMm, error,
+                                     step.spreadFormula, following, step.outletWeights);
+            }
+        }
+    }
+    if (error)
+        *error = QCoreApplication::translate("ModelingHistory", "Choose distinct named replacements for all guides.");
+    return false;
+}
+
+bool PatternDocument::removeModelingPanel(qsizetype piece, QString* error) {
+    const bool occupied = piece >= pieces_.size() || placed(production_, piece)
+        || std::ranges::any_of(production_.rules, [piece](const auto& rule) { return rule.piece == piece; })
+        || std::ranges::any_of(entities_, [piece](const auto& entity) {
+            return entity.piece == piece && !entity.draftName.startsWith(u'@');
+        })
+        || std::ranges::any_of(hiddenSources_, [piece](const auto& binding) { return binding.piece == piece; })
+        || isSizeCutPiece(piece);
+    if (occupied) {
+        if (error)
+            *error = QCoreApplication::translate("ModelingHistory", "Remove the extra panel's manual objects, grade rules and placements first.");
+        return false;
+    }
+    const auto remap = [piece](qsizetype& index) {
+        if (index > piece)
+            --index;
+    };
+    pieces_.removeAt(piece);
+    production_.removePiece(piece);
+    entities_.removeIf([piece](const auto& entity) { return entity.piece == piece; });
+    for (auto& entity : entities_)
+        remap(entity.piece);
+    for (auto& binding : hiddenSources_)
+        remap(binding.piece);
+    for (auto& step : history_)
+        remap(step.secondPiece);
+    for (auto& step : sizeCuts_) {
+        remap(step.piece);
+        for (auto& panel : step.panels)
+            remap(panel);
+        decltype(step.silhouettes) shapes;
+        for (auto entry = step.silhouettes.cbegin(); entry != step.silhouettes.cend(); ++entry) {
+            auto index = entry.key();
+            remap(index);
+            shapes.insert(index, entry.value());
+        }
+        step.silhouettes = std::move(shapes);
+    }
+    return true;
+}
+
+bool PatternDocument::changeModelingHistory(qsizetype index, HistoryChange change, QString* error) {
+    const auto fail = [error](const char* message) {
+        if (error)
+            *error = QCoreApplication::translate("ModelingHistory", message);
+        return false;
+    };
+    if (index < 0 || index >= history_.size())
+        return fail(QT_TRANSLATE_NOOP("ModelingHistory", "Choose a modeling step."));
+    if (!production_.placements.isEmpty())
+        return fail(QT_TRANSLATE_NOOP("ModelingHistory", "Clear the fabric layout before editing the construction history."));
+    if (change == HistoryChange::Delete && index == history_.size() - 1)
+        return removeLastModelingStep(error);
+    auto candidate = *this;
+    auto& steps = candidate.history_;
+    // Freeze legacy output names before changing step positions.
+    for (qsizetype i = 0; i < steps.size(); ++i) {
+        if (steps[i].contour && !steps[i].identity)
+            steps[i].identity = int(i + 1);
+    }
+    if (change == HistoryChange::MoveEarlier || change == HistoryChange::MoveLater) {
+        const auto adjacent = index + (change == HistoryChange::MoveEarlier ? -1 : 1);
+        if (adjacent < 0 || adjacent >= steps.size())
+            return fail(QT_TRANSLATE_NOOP("ModelingHistory", "The step cannot move past this boundary."));
+        steps.swapItemsAt(index, adjacent);
+    } else {
+        if (steps[index].contour && change == HistoryChange::Duplicate)
+            return fail(QT_TRANSLATE_NOOP("ModelingHistory", "This edit would change the identity of a contour operation."));
+        if (change == HistoryChange::Duplicate) {
+            const auto copy = steps[index];
+            steps.insert(index + 1, copy);
+        } else {
+            const auto removed = steps.takeAt(index);
+            if (removed.secondPiece >= 0 && !candidate.removeModelingPanel(removed.secondPiece, error))
+                return false;
+        }
+    }
+    if (!candidate.setParametricDraft(draft_, error))
+        return false;
+    candidate.hiddenSources_.removeIf([&](const SourceBinding& source) {
+        return std::ranges::find(candidate.entities_, source.name, &Entity::draftName) != candidate.entities_.end();
+    });
+    *this = std::move(candidate);
+    return true;
+}
+
 bool PatternDocument::removeLastModelingStep(QString* error) {
     if (history_.isEmpty()) {
         if (error)
@@ -390,29 +562,8 @@ bool PatternDocument::removeLastModelingStep(QString* error) {
             *error = QCoreApplication::translate("ModelingHistory", "Clear the fabric layout before removing the rotation.");
         return false;
     }
-    if (removed.secondPiece >= 0) {
-        const auto piece = removed.secondPiece;
-        const bool occupied = placed(production_, piece)
-            || std::ranges::any_of(production_.rules, [piece](const auto& rule) { return rule.piece == piece; })
-            || std::ranges::any_of(entities_, [piece](const auto& entity) {
-                return entity.piece == piece && !entity.draftName.startsWith(u'@');
-            });
-        if (occupied || piece >= pieces_.size()) {
-            if (error)
-                *error = QCoreApplication::translate("ModelingHistory", "Remove the extra panel's manual objects, grade rules and placements first.");
-            return false;
-        }
-        candidate.pieces_.removeAt(piece);
-        candidate.production_.removePiece(piece);
-        for (auto& entity : candidate.entities_) {
-            if (entity.piece > piece)
-                --entity.piece;
-        }
-        for (auto& binding : candidate.hiddenSources_) {
-            if (binding.piece > piece)
-                --binding.piece;
-        }
-    }
+    if (removed.secondPiece >= 0 && !candidate.removeModelingPanel(removed.secondPiece, error))
+        return false;
     if (!candidate.setParametricDraft(draft_, error))
         return false;
     candidate.hiddenSources_.removeIf([&](const SourceBinding& source) {
@@ -609,6 +760,8 @@ bool PatternDocument::replayModeling(QVector<Entity>& entities, const Production
             }
         }
         auto topology = boundaryTopology(working, guideIndices);
+        if (*step.contour == ContourOperation::SpreadAtCrossing && !topology.isEmpty())
+            topology += result.edit->panelKeys;
         if (capture && i == history_.size() - 1) {
             capture->topology = topology;
         } else if (topology.isEmpty() || topology != step.topology) {
@@ -620,15 +773,16 @@ bool PatternDocument::replayModeling(QVector<Entity>& entities, const Production
         validated.pieces()[0] = pieces_[piece];
         if (split)
             validated.pieces()[1] = pieces_[target];
+        qsizetype appliedShapes = 0;
         QVector<Entity> outputs;
         for (qsizetype j = 0; j < modeled.size(); ++j) {
             auto entity = modeled[j];
             const auto localPiece = entity.piece;
             entity.piece = localPiece == 0 ? piece : target;
-            entity.draftName = QStringLiteral("@%1:%2").arg(i + 1).arg(j + 1);
+            entity.draftName = QStringLiteral("@%1:%2").arg(step.outputIdentity(i)).arg(j + 1);
             const auto lastInPanel = j + 1 == modeled.size() || modeled[j + 1].piece != localPiece;
             if (split && lastInPanel)
-                entity.draftName = QStringLiteral("@%1:seam-%2").arg(i + 1).arg(QChar(localPiece == 0 ? u'A' : u'B'));
+                entity.draftName = QStringLiteral("@%1:seam-%2").arg(step.outputIdentity(i)).arg(QChar(localPiece == 0 ? u'A' : u'B'));
             const auto metadata = outputMetadata.constFind(entity.draftName);
             if (metadata != outputMetadata.cend()) {
                 if (metadata->piece != entity.piece || metadata->layer != entity.layer)
@@ -642,10 +796,24 @@ bool PatternDocument::replayModeling(QVector<Entity>& entities, const Production
                 entity.bevelAtEnd = metadata->bevelAtEnd;
                 entity.dxfLayer = metadata->dxfLayer;
             }
+            const auto shape = step.edgeShapes.constFind(entity.draftName);
+            if (shape != step.edgeShapes.cend()) {
+                const auto chord = entity.b - entity.a;
+                const auto length = std::hypot(chord.x(), chord.y());
+                if (!(length > 0) || (entity.shape != Shape::Line && entity.shape != Shape::Curve)
+                    || !(std::abs(shape->x()) <= 10000 && shape->y() >= -2 && shape->y() <= 3))
+                    return fail(QCoreApplication::translate("ModelingHistory", "Invalid procedural edge shape."));
+                entity.shape = shape->x() == 0 ? Shape::Line : Shape::Curve;
+                entity.control = entity.shape == Shape::Line ? QPointF{} : entity.a + shape->y() * chord
+                    + (2 * shape->x() / length) * QPointF(-chord.y(), chord.x());
+                ++appliedShapes;
+            }
             outputs.append(entity);
             entity.piece = localPiece;
             validated.replace(j, entity);
         }
+        if (appliedShapes != step.edgeShapes.size())
+            return fail(QCoreApplication::translate("ModelingHistory", "A reshaped procedural edge is missing."));
         for (qsizetype j = 0; j < validated.pieces().size(); ++j) {
             const auto geometry = analyzePiece(validated, j);
             if (geometry.error != ContourError::None || geometry.allowanceFailed)

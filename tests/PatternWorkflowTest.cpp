@@ -212,6 +212,51 @@ void testCanvasAndWorkspace() {
     QSettings().clear();
 }
 
+void testProfessionalDisplay() {
+    MainWindow window;
+    window.show();
+    auto* view = window.findChild<PatternView*>();
+    auto* dock = window.findChild<QDockWidget*>(QStringLiteral("drawingObjects"));
+    window.addDockWidget(Qt::LeftDockWidgetArea, dock);
+    runDialog<QInputDialog>(action(window, "Save Workspace…"), [](auto& dialog) {
+        dialog.setTextValue("Cutting");
+        dialog.accept();
+    });
+    action(window, "Reset Panel Layout").trigger();
+    check(window.dockWidgetArea(dock) == Qt::RightDockWidgetArea, "Reset workspace before loading a named profile");
+    runDialog<QInputDialog>(action(window, "Load Workspace…"), [](auto& dialog) { dialog.accept(); });
+    check(window.dockWidgetArea(dock) == Qt::LeftDockWidgetArea, "Load the named workspace dock position");
+
+    QSet<QRgb> backgrounds;
+    for (int level = 0; level < 5; ++level) {
+        auto* tone = window.findChild<QAction*>(QStringLiteral("brightness-%1").arg(level));
+        check(tone, "Each brightness has a command");
+        tone->trigger();
+        QApplication::processEvents();
+        backgrounds.insert(view->backgroundBrush().color().rgb());
+        check(QSettings().value("interface/brightness").toInt() == level, "Save brightness preference");
+    }
+    check(backgrounds.size() == 5, "Apply five distinct canvas palettes");
+    window.findChild<QAction*>("brightness-3")->trigger();
+
+    auto* lock = window.findChild<QAction*>("lockDisplayedSizes");
+    check(lock && !lock->isChecked(), "Size overlays start unlocked");
+    lock->trigger();
+    MainWindow reopened;
+    check(reopened.findChild<QAction*>("lockDisplayedSizes")->isChecked(), "Remember the overlay lock");
+    lock->trigger();
+
+    view->entityDrawn({opc::Shape::Line, {0, 0}, {100, 0}});
+    view->entityDrawn({opc::Shape::Line, {100, 0}, {0, 0}});
+    auto* highlight = window.findChild<QAction*>("highlightCoincidentObjects");
+    auto count = view->scene()->items().size();
+    highlight->trigger();
+    check(view->scene()->items().size() == count + 1, "Highlight reversed coincident lines");
+    highlight->trigger();
+    check(view->scene()->items().size() == count, "Remove highlights without changing objects");
+    QSettings().clear();
+}
+
 void testGeometryEditing() {
     MainWindow window;
     auto& view = *window.findChild<PatternView*>();
@@ -1424,6 +1469,7 @@ int main(int argc, char** argv) {
     app.setApplicationName("Preferences");
     testStageNavigationAndPreferences();
     testCanvasAndWorkspace();
+    testProfessionalDisplay();
     testGeometryEditing();
     testModelingWorkflow();
     testContourModelingWorkflow();
@@ -1623,6 +1669,16 @@ int main(int argc, char** argv) {
             "L\tChest\t1000\nL\tSleeve\t600\n48/176\tChest\t1040\n48/176\tSleeve\t640\n"
             "52/164\tChest\t1080\n52/164\tSleeve\t604\n52/176\tChest\t1120\n52/176\tSleeve\t644"));
         click("Replace table from clipboard");
+        measurements->setCurrentCell(0, 1);
+        click("Toggle selected measurement favorite");
+        auto* only = dialog.findChild<QCheckBox*>("favoriteMeasurementsOnly");
+        only->setChecked(true);
+        check(!measurements->isRowHidden(0) && measurements->isRowHidden(1) && measurements->rowCount() == 8,
+              "Favorite filtering preserves the whole measurement table");
+        check(QSettings().value("grading/favoriteMeasurements").toStringList().contains("Chest"),
+              "Persist the selected favorite measurement");
+        only->setChecked(false);
+        click("Toggle selected measurement favorite");
         tabs->setCurrentIndex(1);
         auto* rules = tabs->widget(1)->findChild<QTableWidget*>();
         const auto addRule = [&](int row, const QString& size, const QString& x, const QString& y) {
@@ -2081,6 +2137,11 @@ int main(int argc, char** argv) {
     runDialog<QDialog>(editDraft, [](QDialog& dialog) {
         auto* tabs = dialog.findChild<QTabWidget*>();
         auto* table = tabs->widget(0)->findChild<QTableWidget*>();
+        tabs->setCurrentIndex(4);
+        const auto* values = dialog.findChild<QTableWidget*>(QStringLiteral("formulaValues"));
+        check(values && values->rowCount() == 2 && values->item(0, 2)->text() == "400"
+              && values->item(1, 2)->text() == "10", "Inspect inputs and calculated parameters in the base size");
+        tabs->setCurrentIndex(0);
         check(table->item(0, 0)->text() == "chest", "Restore measurements in the editor");
         table->item(0, 1)->setText("480");
         dialog.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Save)->click();
@@ -2139,6 +2200,18 @@ int main(int argc, char** argv) {
     action(draftWindow, "Undo Rotate Construction").trigger();
     verifyRotation(0, {130, 0});
     action(draftWindow, "Redo Rotate Construction").trigger();
+    verifyRotation(90, {0, 130});
+    draftView.selectEntities({2, 3});
+    runDialog<QDialog>(action(draftWindow, "Repeat Construction Rotation…"), [](QDialog& dialog) {
+        auto* angle = dialog.findChild<QDoubleSpinBox*>();
+        check(angle && angle->value() == 90, "Repeat uses the previous rotation angle");
+        dialog.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+    });
+    action(draftWindow, "&Save").trigger();
+    check(loaded.load(draftFile) && loaded.modelingHistory().size() == 2
+          && QLineF(loaded.entities().last().b, QPointF(-130, 0)).length() < 0.001,
+          "Repeat rotation records another transformation and saves its result");
+    action(draftWindow, "Undo Rotate Construction").trigger();
     verifyRotation(90, {0, 130});
     const auto draftDocks = draftWindow.findChildren<QDockWidget*>();
     const auto historyDock = std::ranges::find_if(draftDocks, [](const QDockWidget* dock) {
@@ -2304,6 +2377,11 @@ int main(int argc, char** argv) {
         return dock->windowTitle() == "Construction Tree";
     });
     check(construction != docks.end(), "Open the construction dock");
+    auto* sizePreview = (*construction)->findChild<QGraphicsView*>("constructionSizePreview");
+    auto* previewSizes = (*construction)->findChild<QComboBox*>("constructionPreviewSize");
+    check(sizePreview && previewSizes && previewSizes->count() >= 1
+          && !sizePreview->scene()->itemsBoundingRect().isEmpty(),
+          "The construction dock displays the projected piece geometry");
     auto* constructionTree = (*construction)->findChild<QTreeWidget*>();
     check(constructionTree && constructionTree->topLevelItem(0)->childCount() == 1
           && constructionTree->topLevelItem(0)->child(0)->childCount() > 0,
@@ -2311,6 +2389,20 @@ int main(int argc, char** argv) {
     action(bodiceWindow, "&Save").trigger();
     check(bodice.load(bodicePath) && bodice.modelingHistory().size() == 1
           && opc::analyzePiece(bodice, 0).bounds.width() > initialWidth, "Save the modeled bodice");
+    constructionTree->setCurrentItem(constructionTree->topLevelItem(0)->child(0));
+    auto* repeatHistory = (*construction)->findChild<QPushButton*>("constructionRepeat");
+    check(repeatHistory, "Find repeat action in construction history");
+    QTimer::singleShot(0, [] {
+        auto* chooser = qobject_cast<QInputDialog*>(QApplication::activeModalWidget());
+        check(chooser, "Choose the destination piece for a historical operation");
+        chooser->accept();
+    });
+    repeatHistory->click();
+    action(bodiceWindow, "&Save").trigger();
+    check(bodice.load(bodicePath) && bodice.modelingHistory().size() == 2
+          && bodice.modelingHistory()[0] == bodice.modelingHistory()[1],
+          "Repeat the silhouette with the same settings and reopen the bodice");
+    action(bodiceWindow, "Undo Shape Silhouette").trigger();
     action(bodiceWindow, "Undo Shape Silhouette").trigger();
     check(constructionTree->topLevelItem(0)->childCount() == 0, "Refresh the open construction tree after undo");
     action(bodiceWindow, "&Save").trigger();

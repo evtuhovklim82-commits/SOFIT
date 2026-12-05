@@ -23,7 +23,7 @@ enum class Shape { Point, Line, Rectangle, Circle, Curve };
 enum class Layer { Main, Construction, Allowance };
 
 enum class ContourOperation {
-    Cut, Spread, TransferDart, TransferDartToOutlet, MoveOpenDart, Pleat, Gather, Relief, Yoke, SplitDart, MergeDarts, PleatWithTabs
+    Cut, Spread, TransferDart, TransferDartToOutlet, MoveOpenDart, Pleat, Gather, Relief, Yoke, SplitDart, MergeDarts, PleatWithTabs, SpreadAtCrossing
 };
 
 QString contourOperationKey(ContourOperation operation);
@@ -39,6 +39,7 @@ struct Piece {
     QVector<double> notches;
     std::optional<QPointF> fabricShrinkageOverride;
     bool bevelAllowanceCorners = false;
+    bool roundAllowanceCorners = false;
     bool operator==(const Piece&) const = default;
 };
 
@@ -101,6 +102,9 @@ struct ModelingStep {
     QString spreadFormula;
     QVector<double> outletWeights;
     std::optional<QVector<QString>> followingGuides;
+    int identity = 0;
+    QMap<QString, QPointF> edgeShapes; // Rise in mm, and control fraction along the chord.
+    qsizetype outputIdentity(qsizetype position) const { return identity ? identity : position + 1; }
     bool operator==(const ModelingStep&) const = default;
 };
 
@@ -115,6 +119,8 @@ struct SeamLink {
     QString gradedLengthMeasurement;
     QMap<QString, QPair<double, double>> firstSpan, secondSpan; // Arc-length intervals in sewing direction, by size.
     QMap<QString, QVector<QPair<double, double>>> firstIntervals, secondIntervals;
+    bool roundPairedEnds = false;
+    int pairedCornerEnd = 0; // 0: both, 1: start, 2: end in sewing direction.
     bool operator==(const SeamLink&) const = default;
 };
 
@@ -146,6 +152,7 @@ struct SeamLinkReport {
     QHash<qsizetype, QVector<double>> notches;
     QHash<qsizetype, double> allowances;
     QHash<qsizetype, QVector<QPair<double, double>>> allowanceProfiles;
+    QSet<qsizetype> roundedStarts, roundedEnds;
     QSet<qsizetype> pieces;
 };
 
@@ -158,6 +165,8 @@ struct LibraryInstance {
     QMap<QString, QString> measurements, parameters, points, edges;
     bool operator==(const LibraryInstance&) const = default;
 };
+
+enum class HistoryChange { Duplicate, Delete, MoveEarlier, MoveLater };
 
 class PatternDocument {
 public:
@@ -206,12 +215,12 @@ public:
                           double bottomScale, QString* error = nullptr, double lengthScale = 1);
     bool appendRotation(const QVector<qsizetype>& selection, qsizetype pivot,
                         double degrees, QString* error = nullptr);
-    // Change numeric settings while keeping the operation and all references intact.
+    // Replay a change to step settings or a rotation pivot without changing output IDs.
     bool editModelingStep(qsizetype index, const ModelingStep& settings, QString* error = nullptr);
     bool appendContour(qsizetype piece, ContourOperation operation,
                        const QVector<qsizetype>& guides, double spreadMm, QString* error = nullptr, const QString& spreadFormula = {},
                        const std::optional<QVector<QString>>& followingGuides = {},
-                       const QVector<double>& outletWeights = {});
+                       const QVector<double>& outletWeights = {}, int identity = 0);
     // Apply consecutive named guides atomically.
     bool appendDrape(qsizetype piece, const QVector<QString>& guides, const QVector<double>& widths,
                      ContourOperation finish = ContourOperation::Spread, QString* error = nullptr);
@@ -219,9 +228,15 @@ public:
                              ContourOperation finish, QString* error = nullptr);
     bool appendDrapeFormulas(qsizetype piece, const QVector<QString>& guides, const QVector<QString>& widths,
                              const QVector<ContourOperation>& operations, QString* error = nullptr);
+    bool appendDistributedDrape(qsizetype piece, const QVector<QString>& guides, const QString& total,
+                                const QVector<double>& weights, const QVector<ContourOperation>& operations,
+                                QString* error = nullptr);
     bool hasContourHistory() const { return !hiddenSources_.isEmpty(); }
     bool applyModelingSequence(const PatternDocument& source, QString* error = nullptr);
     bool removeLastModelingStep(QString* error = nullptr);
+    bool reshapeContourOutput(const QString& name, double riseMm, double fraction, QString* error = nullptr);
+    bool repeatContourStep(qsizetype step, qsizetype piece, const QVector<qsizetype>& guides, QString* error = nullptr);
+    bool changeModelingHistory(qsizetype index, HistoryChange change, QString* error = nullptr);
     const QVector<SeamLink>& seamLinks() const { return seamLinks_; }
     bool addSeamLink(SeamLink link, QString* error = nullptr);
     bool fitFormulaPieceToSeam(SeamLink link, QString* error = nullptr, bool reshapeCurve = false);
@@ -242,6 +257,7 @@ private:
     friend PatternDocument uncutGradedPattern(const PatternDocument&, const QString&, QVector<qsizetype>*, GradeEdgeNames);
     QVector<SeamLink> seamLinks_;
     QVector<LibraryInstance> libraryInstances_;
+    bool removeModelingPanel(qsizetype piece, QString* error);
     bool captureContourTopology(ModelingStep& step, QString* error) const;
     QVector<Entity> bindDraftGeometry(QVector<Entity> generated) const;
     static std::optional<double> evaluateModelingWidth(const ParametricDraft& draft,
