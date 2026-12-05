@@ -176,13 +176,13 @@ jobs:
             $log = Join-Path $env:RUNNER_TEMP "sofit-setup-$language.log"
             try {
               Run-Checked $setup @("/LANG=$language", '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=`"$app`"", "/LOG=`"$log`"", '/TASKS=associate,desktopicon')
-              $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'SOFIT 7 Preview.lnk'
-              $desktop = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'SOFIT 7 Preview.lnk'
+              $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'SOFIT 8 Preview.lnk'
+              $desktop = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'SOFIT 8 Preview.lnk'
               foreach ($link in @($shortcut, $desktop)) {
                 if (!(Test-Path $link)) { throw "Missing shortcut $link" }
               }
-              $key = 'HKCU:/Software/Classes/SOFIT.7Preview.Pattern/shell/open/command'
-              $association = 'HKCU:/Software/Classes/SOFIT.7Preview.Pattern'
+              $key = 'HKCU:/Software/Classes/SOFIT.8Preview.Pattern/shell/open/command'
+              $association = 'HKCU:/Software/Classes/SOFIT.8Preview.Pattern'
               $expectedType = if ($language -eq 'russian') { 'Лекала SOFIT' } else { 'SOFIT pattern' }
               $actualType = (Get-Item $association).GetValue('')
               if ($actualType -ne $expectedType) { throw "Expected file type '$expectedType', found '$actualType'" }

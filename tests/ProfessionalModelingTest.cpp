@@ -3093,6 +3093,11 @@ void checkDesignerTools() {
             check(front && attached && near(*front, *attached) && !collar.allowanceFailed
                   && !collar.allowance.isEmpty(), "Grade the collar outline and fit the front neckline");
         }
+        const auto resized = gradedPattern(*tailoring, "L", nullptr, GradeEdgeNames::Preserve);
+        const auto sewing = resized.inspectSeamLinks();
+        check(sewing.checks.size() == 2 && std::ranges::all_of(sewing.checks, [](const auto& seam) {
+                  return seam.error.isEmpty() && seam.withinTolerance;
+              }) && sewing.notches.size() == 4, "Persist and grade paired neckline sections with matched notches");
         roundTripAndExport(*tailoring, "L");
     }
 
@@ -3273,6 +3278,12 @@ void checkDesignerTools() {
     check(overlaps.size() == 1 && overlaps.front() == QLineF(60, 0, 100, 0),
           "Report the overlap only, skipping point contacts and parallel lines");
     check(overlappingLineSpans(lines, {true, false, true, true}).isEmpty(), "Ignore a hidden overlapping edge");
+    const QVector<Entity> mixed{{Shape::Line, {60, 0}, {100, 0}},
+        {Shape::Curve, {0, 0}, {50, 0}, {120, 0}}, {Shape::Curve, {0, 0}, {50, 0}, {120, 5}}};
+    const auto common = overlappingLineSpans(mixed, {true, true, true});
+    check(common.size() == 1 && near(common.front().p1().x(), 60)
+          && near(common.front().p2().x(), 120.*120./190.), "Detect the common span of a straight edge and a reversing quadratic");
+
     // Two independently trimmed versions of a sleeve-like curve, with the second reversed.
     const auto trim = [](double a, double b, double offset = 0.) -> Entity {
         const auto point = [offset](double t) { return QPointF(100 * t, 80 * t * (1 - t) + offset); };
