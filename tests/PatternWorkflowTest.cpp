@@ -65,7 +65,9 @@
 namespace {
 void check(bool condition, const char* message) {
     if (!condition) {
-        std::cerr << message << '\n';
+        std::cerr << "ASSERT: " << message << std::endl;
+        if (qEnvironmentVariableIsSet("SOFIT_DIAG_IMMEDIATE_EXIT"))
+            std::_Exit(EXIT_FAILURE);
         std::exit(EXIT_FAILURE);
     }
 }
@@ -3002,6 +3004,9 @@ int main(int argc, char** argv) {
     templateView.centerOn(originalHandle);
     const auto target = templateView.mapFromScene(originalHandle + QPointF(-35, -20));
     const auto start = templateView.mapFromScene(originalHandle);
+    std::cerr << "DPI FRAME: viewport " << templateView.viewport()->width() << 'x' << templateView.viewport()->height()
+              << ", start " << start.x() << ',' << start.y() << ", target " << target.x() << ',' << target.y()
+              << ", drag threshold " << QApplication::startDragDistance() << std::endl;
     check(templateView.viewport()->rect().contains(start) && templateView.viewport()->rect().contains(target)
           && (target - start).manhattanLength() > QApplication::startDragDistance(),
           "Use a visible handle and a drag beyond the threshold");

@@ -1,0 +1,43 @@
+name: Windows DPI baseline diagnosis
+on:
+  push:
+    branches: ['ci/diagnostics/sofit-8-dpi']
+jobs:
+  diagnose:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          arch: win64_msvc2022_64
+          cache: true
+      - name: Build baseline GUI test
+        run: |
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DBUILD_TESTING=ON
+          cmake --build build --config Release --target sofit_ui_tests
+      - name: Compare original framing and failure teardown at 200%
+        shell: pwsh
+        env:
+          QT_SCALE_FACTOR: '2.0'
+        run: |
+          $test = (Resolve-Path build/Release/sofit_ui_tests.exe).Path
+          $fixtures = (Resolve-Path tests/fixtures).Path
+          foreach ($variant in @('windows-original', 'windows-immediate', 'offscreen-original')) {
+            $env:QT_QPA_PLATFORM = ($variant -split '-')[0]
+            if ($variant -eq 'windows-immediate') { $env:SOFIT_DIAG_IMMEDIATE_EXIT = '1' }
+            else { Remove-Item Env:SOFIT_DIAG_IMMEDIATE_EXIT -ErrorAction SilentlyContinue }
+            $started = Get-Date
+            $stdout = Join-Path $env:RUNNER_TEMP "$variant.out"
+            $stderr = Join-Path $env:RUNNER_TEMP "$variant.err"
+            $process = Start-Process -FilePath $test -ArgumentList ('"' + $fixtures + '"') `
+              -NoNewWindow -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+            if (!$process.WaitForExit(60000)) { $process.Kill(); $process.WaitForExit() }
+            $detail = ((Get-Content $stderr -Tail 30 | Where-Object { $_ -match 'DPI FRAME:|ASSERT:' }) -join ' | ')
+            Write-Output "::notice title=Baseline 200% ${variant}::Exit $($process.ExitCode) $detail"
+            Get-WinEvent -FilterHashtable @{LogName='Application'; Id=1000; StartTime=$started} -ErrorAction SilentlyContinue |
+              Where-Object { $_.Message -match 'sofit_ui_tests' } | Select-Object -First 1 | ForEach-Object {
+                $message = ($_.Message -split "`r?`n" | Where-Object { $_ -match 'Faulting module name|Exception code|Fault offset' }) -join ' | '
+                Write-Output "::notice title=Baseline exception ${variant}::$message"
+              }
+          }
