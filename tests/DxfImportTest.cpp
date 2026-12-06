@@ -4,6 +4,11 @@
 #include "PatternDxf.h"
 #include "Production.h"
 
+#include <QCoreApplication>
+#include <QEventLoop>
+#include <QTimer>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QFile>
 #include <QDir>
 #include <QTemporaryDir>
@@ -20,6 +25,7 @@ void check(bool condition, const char* message) {
 }
 
 int main(int argc, char** argv) {
+    QCoreApplication app(argc, argv);
     check(argc == 2, "Fixture directory is required");
     const QString fixtures = QString::fromLocal8Bit(argv[1]);
     QTemporaryDir rulesDirectory;
@@ -124,6 +130,45 @@ int main(int argc, char** argv) {
         QFile copied(copy);
         check(copied.open(QIODevice::ReadOnly) && plot.seek(0) && plot.readAll() == copied.readAll(),
               "A queued plot uses the same scale and paths as direct export");
+        QTcpServer device;
+        check(device.listen(QHostAddress::LocalHost, 0), "Start a loopback plotter simulator");
+        QByteArray received;
+        QEventLoop receipt;
+        QObject::connect(&device, &QTcpServer::newConnection, &receipt, [&] {
+            auto* client = device.nextPendingConnection();
+            const auto collect = [&, client] { received += client->readAll(); };
+            QObject::connect(client, &QTcpSocket::readyRead, &receipt, collect);
+            QObject::connect(client, &QTcpSocket::disconnected, &receipt, [&, collect] {
+                collect();
+                receipt.quit();
+            });
+            collect();
+        });
+        const auto port = device.serverPort();
+        const auto send = [&](bool cancel) {
+            return opc::sendQueuedPlot(queue, jobs.front(), QStringLiteral("127.0.0.1"), port,
+                                       [cancel] { return cancel; }, ruleError);
+        };
+        check(send(true) == opc::PlotTransfer::Cancelled, "Cancel before any transfer");
+        check(send(false) == opc::PlotTransfer::Sent, "Send queued bytes to the simulator");
+        QFile original(output);
+        check(original.open(QIODevice::ReadOnly), "Read the original plot");
+        const auto expected = original.readAll();
+        if (received.size() < expected.size()) {
+            QTimer::singleShot(1000, &receipt, &QEventLoop::quit);
+            receipt.exec();
+        }
+        check(received == expected && opc::queuedPlots(queue) == jobs,
+              "Preserve exact scale, orientation and bytes on the wire and retain the job for retry");
+        check(send(false) == opc::PlotTransfer::Sent, "Resend the same retained job");
+        if (received.size() < 2 * expected.size()) {
+            QTimer::singleShot(1000, &receipt, &QEventLoop::quit);
+            receipt.exec();
+        }
+        check(received == expected + expected, "Retransmission provides the same HP-GL again");
+        device.close();
+        check(send(false) == opc::PlotTransfer::Failed && !ruleError.isEmpty()
+              && opc::queuedPlots(queue) == jobs, "Report refused connection and keep the queued job");
         check(opc::removeQueuedPlot(queue, jobs.front(), ruleError) && opc::queuedPlots(queue).isEmpty(),
               "Delete the queued job without deleting its delivered copy");
 

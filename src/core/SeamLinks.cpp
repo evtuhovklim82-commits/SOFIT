@@ -2,6 +2,7 @@
 #include <QCoreApplication>
 
 #include "PieceGeometry.h"
+#include "Modeling.h"
 #include "Production.h"
 
 #include <QSet>
@@ -11,8 +12,7 @@
 #include <utility>
 
 namespace opc {
-namespace {
-bool validLink(const SeamLink& link) {
+bool PatternDocument::validSeamLink(const SeamLink& link) {
     if (link.pairedCornerEnd < 0 || link.pairedCornerEnd > 2 || (link.pairedCornerEnd && !link.roundPairedEnds))
         return false;
 
@@ -53,6 +53,7 @@ bool validLink(const SeamLink& link) {
     return true;
 }
 
+namespace {
 std::optional<SeamSection> resolveSection(const PatternDocument& document,
                                           const QHash<QString, qsizetype>& indices,
                                           const QHash<QString, QVector<qsizetype>>& fragments,
@@ -68,30 +69,64 @@ std::optional<SeamSection> resolveSection(const PatternDocument& document,
                     return {};
                 group.append(index);
             }
-            std::ranges::sort(group, {}, [&](qsizetype index) { return document.entities()[index].seamSourceStart; });
+            std::ranges::sort(group, {}, [&](qsizetype index) {
+                const auto& edge = document.entities()[index];
+                return std::pair{edge.seamSourceStart, !edge.seamSourceBridge};
+            });
             const auto& head = document.entities()[group.front()];
             const auto& tail = document.entities()[group.back()];
             bool reversed = reverseFirst;
             if (!section.edges.isEmpty()) {
-                const bool startsHere = QLineF(previous, head.a).length() <= 1e-6;
-                const bool endsHere = QLineF(previous, tail.b).length() <= 1e-6;
-                if (startsHere == endsHere)
+                const auto headStart = head.seamSourceReversed ? head.b : head.a;
+                const auto tailEnd = tail.seamSourceReversed ? tail.a : tail.b;
+                const auto meets = [](QPointF a, QPointF b) { return QLineF(a, b).length() <= 1e-6; };
+                const bool startsHere = meets(previous, headStart), endsHere = meets(previous, tailEnd);
+                if (startsHere && endsHere)
                     return {};
                 reversed = endsHere;
+                if (!startsHere && !endsHere) {
+                    // A slash at an existing vertex inserts a span between two
+                    // distinct sources rather than inside one source edge.
+                    std::optional<SeamEdge> bridge;
+                    const auto gapStart = previous;
+                    for (qsizetype i = 0; i < document.entities().size(); ++i) {
+                        const auto& edge = document.entities()[i];
+                        if (!edge.seamSourceBridge || !edge.seamSourceName.isEmpty() || edge.piece != head.piece)
+                            continue;
+                        const bool forward = meets(gapStart, edge.a);
+                        if (!forward && !meets(gapStart, edge.b))
+                            continue;
+                        const auto end = forward ? edge.b : edge.a;
+                        const bool headMatch = meets(end, headStart), tailMatch = meets(end, tailEnd);
+                        if (headMatch == tailMatch)
+                            continue;
+                        const auto length = seamLength(edge);
+                        if (bridge || !length || *length <= 1e-6)
+                            return {};
+                        bridge = SeamEdge{i, *length, !forward};
+                        previous = end;
+                        reversed = tailMatch;
+                    }
+                    if (!bridge)
+                        return {};
+                    section.edges.append(*bridge);
+                    section.lengthMm += bridge->lengthMm;
+                }
             }
             if (reversed)
                 std::ranges::reverse(group);
             for (const auto index : group) {
                 const auto& edge = document.entities()[index];
                 const auto length = seamLength(edge);
-                const auto start = reversed ? edge.b : edge.a;
+                const bool reverseEdge = reversed != edge.seamSourceReversed;
+                const auto start = reverseEdge ? edge.b : edge.a;
                 if (!length || *length <= 1e-6 || edge.piece < 0 || edge.piece >= document.pieces().size()
                     || edge.layer != Layer::Main
                     || (!section.edges.isEmpty() && QLineF(previous, start).length() > 1e-6))
                     return {};
-                section.edges.append({index, *length, reversed});
+                section.edges.append({index, *length, reverseEdge});
                 section.lengthMm += *length;
-                previous = reversed ? edge.a : edge.b;
+                previous = reverseEdge ? edge.a : edge.b;
             }
         }
         return section;
@@ -148,19 +183,87 @@ SeamLinkReport PatternDocument::inspectSeamLinks() const {
         return intervals.value(projectedSize_, intervals.value(QString{},
             Intervals{span.value(projectedSize_, span.value(QString{}, {0., 1.}))}));
     };
+    const auto transportIntervals = [&](const SeamSection& section, const Intervals& intervals) {
+        struct Segment {
+            SeamEdge edge;
+            double length;
+            std::optional<Entity> source;
+        };
+        QVector<Segment> segments;
+        double sourceLength = 0;
+        bool transformed = false;
+        for (const auto& part : section.edges) {
+            const auto& edge = entities_[part.index];
+            Segment segment{part, edge.seamSourceBridge ? 0. : part.lengthMm, {}};
+            if (const auto& arc = edge.seamSourceArc) {
+                segment.source = Entity{arc->curved ? Shape::Curve : Shape::Line, arc->a, arc->b, arc->control};
+                segment.length = seamLength(*segment.source).value_or(segment.length);
+            }
+            transformed |= segment.source.has_value() || edge.seamSourceBridge;
+            sourceLength += segment.length;
+            segments.append(std::move(segment));
+        }
+        if (!transformed || sourceLength <= 0)
+            return intervals;
+        const auto project = [&](double fraction, bool beginning) {
+            if (fraction <= 0 || fraction >= 1)
+                return fraction;
+            double remaining = fraction * sourceLength;
+            double offset = 0;
+            for (const auto& segment : segments) {
+                if (segment.length > 0 && (remaining < segment.length - 1e-8 ||
+                    (!beginning && remaining <= segment.length + 1e-8))) {
+                    auto local = std::clamp(remaining / segment.length, 0., 1.);
+                    const bool reversed = segment.edge.reversed;
+                    if (segment.source) {
+                        local = transportedArcFraction(*segment.source, entities_[segment.edge.index],
+                                                       reversed ? 1 - local : local);
+                        if (reversed)
+                            local = 1 - local;
+                    }
+                    return std::clamp((offset + local * segment.edge.lengthMm) / section.lengthMm, 0., 1.);
+                }
+                remaining -= segment.length;
+                offset += segment.edge.lengthMm;
+            }
+            return 1.;
+        };
+        Intervals result;
+        for (const auto& [start, end] : intervals)
+            result.append({project(start, true), project(end, false)});
+        return result;
+    };
     const auto covered = [](const Intervals& intervals) {
         double total = 0;
         for (const auto& [start, end] : intervals)
             total += end - start;
         return total;
     };
-    const auto locate = [](const SeamSection& section, const Intervals& intervals, double at) {
+    const auto locate = [&](const SeamSection& section, const Intervals& intervals, double at)
+            -> std::optional<std::pair<qsizetype, double>> {
         for (const auto& [start, end] : intervals) {
-            if (at < end - start)
-                return section.notchAt(start + at);
+            if (at < end - start) {
+                const auto fraction = start + at;
+                if (const auto interior = section.notchAt(fraction))
+                    return interior;
+                // A synthetic split of one source edge may carry a mark on
+                // its junction. An original junction remains ambiguous.
+                double distance = 0;
+                for (qsizetype i = 1; i < section.edges.size(); ++i) {
+                    const auto& before = section.edges[i - 1];
+                    const auto& after = section.edges[i];
+                    distance += before.lengthMm;
+                    if (std::abs(distance - fraction * section.lengthMm) > 1e-6)
+                        continue;
+                    const auto& source = entities_[before.index].seamSourceName;
+                    if (!source.isEmpty() && source == entities_[after.index].seamSourceName)
+                        return std::pair{after.index, after.reversed ? 1. : 0.};
+                }
+                return {};
+            }
             at -= end - start;
         }
-        return std::optional<std::pair<qsizetype, double>>{};
+        return {};
     };
     for (const auto& link : seamLinks_) {
         auto& check = report.checks.emplaceBack();
@@ -170,8 +273,8 @@ SeamLinkReport PatternDocument::inspectSeamLinks() const {
             check.error = QCoreApplication::translate("SeamLinks", "A linked seam edge is missing or the sewing chain changed.");
             continue;
         }
-        const auto a = selected(link.firstIntervals, link.firstSpan);
-        const auto b = selected(link.secondIntervals, link.secondSpan);
+        const auto a = transportIntervals(*first, selected(link.firstIntervals, link.firstSpan));
+        const auto b = transportIntervals(*second, selected(link.secondIntervals, link.secondSpan));
         const auto complete = [](const Intervals& intervals) {
             return intervals.size() == 1 && intervals.front().first == 0 && intervals.front().second == 1;
         };
@@ -338,7 +441,7 @@ bool PatternDocument::validateSeamLinks(QString* error) const {
 }
 
 bool PatternDocument::addSeamLink(SeamLink link, QString* error) {
-    if (!validLink(link) || seamLinks_.contains(link)) {
+    if (!validSeamLink(link) || seamLinks_.contains(link)) {
         if (error)
             *error = QCoreApplication::translate("SeamLinks", "A seam link needs distinct named edges and valid settings and must be unique.");
         return false;
@@ -364,7 +467,7 @@ bool PatternDocument::addSeamLink(SeamLink link, QString* error) {
 
 bool PatternDocument::editSeamLink(qsizetype index, SeamLink link, QString* error) {
     if (index < 0 || index >= seamLinks_.size()
-        || !validLink(link) || (seamLinks_[index] != link && seamLinks_.contains(link))) {
+        || !validSeamLink(link) || (seamLinks_[index] != link && seamLinks_.contains(link))) {
         if (error)
             *error = QCoreApplication::translate("SeamLinks", "Choose an existing seam link and unique valid settings.");
         return false;

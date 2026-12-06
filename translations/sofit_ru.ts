@@ -592,6 +592,82 @@ Scaled coordinates exceed the import limit.</source>
     </context>
     <context>
         <name>MainWindow</name>
+    <message>
+        <source>Free T Junction</source>
+        <translation>Свободный Т-стык</translation>
+    </message>
+    <message>
+        <source>Add Free T Junction…</source>
+        <translation>Добавить свободный Т-стык…</translation>
+    </message>
+    <message>
+        <source>Select a sewing edge and a named guide directed from inside the piece towards the cut.</source>
+        <translation>Выберите линию шва и именованную направляющую от внутренней области детали к срезу.</translation>
+    </message>
+    <message>
+        <source>The cut outline crosses itself. Adjust the widths or corner settings for this size.</source>
+        <translation>Контур среза пересекает сам себя. Измените ширину припусков или обработку углов для этого размера.</translation>
+    </message>
+    <message>
+        <source>A redundant loop was removed from the cut outline.</source>
+        <translation>Из контура среза удалена лишняя петля.</translation>
+    </message>
+        <message>
+            <source>Delete Saved Workspace…</source>
+            <translation>Удалить сохранённое рабочее пространство…</translation>
+        </message>
+        <message>
+            <source>Delete Saved Workspace</source>
+            <translation>Удаление рабочего пространства</translation>
+        </message>
+        <message>
+            <source>Delete workspace %1?</source>
+            <translation>Удалить рабочее пространство %1?</translation>
+        </message>
+        <message>
+            <source>Custom connection</source>
+            <translation>Другое подключение</translation>
+        </message>
+        <message>
+            <source>Saved plotter connections</source>
+            <translation>Сохранённые подключения плоттеров</translation>
+        </message>
+    <message>
+        <source>Transfer failed. %1</source>
+        <translation>Ошибка отправки. %1</translation>
+    </message>
+    <message>
+        <source>Transfer cancelled. The plotter may already have received part of the job.</source>
+        <translation>Отправка отменена. Плоттер мог уже получить часть задания.</translation>
+    </message>
+    <message>
+        <source>Bytes sent. Printing status is unavailable over raw TCP.</source>
+        <translation>Данные отправлены. Прямое TCP-подключение не сообщает состояние печати.</translation>
+    </message>
+    <message>
+        <source>Sending plot…</source>
+        <translation>Отправка задания…</translation>
+    </message>
+    <message>
+        <source>Send the selected job as raw HP-GL to %1 on port %2?</source>
+        <translation>Отправить выбранное задание в формате HP-GL на %1, порт %2?</translation>
+    </message>
+    <message>
+        <source>Send Plot</source>
+        <translation>Отправить задание</translation>
+    </message>
+    <message>
+        <source>Port</source>
+        <translation>Порт</translation>
+    </message>
+    <message>
+        <source>Raw TCP plotter host</source>
+        <translation>Адрес плоттера (прямое TCP-подключение)</translation>
+    </message>
+    <message>
+        <source>Select Overlapping Object</source>
+        <translation>Выбрать наложенный объект</translation>
+    </message>
         <message>
             <source>Крест</source>
             <translation>Крест</translation>
@@ -3537,6 +3613,14 @@ Notches require closed pieces with valid cut outlines.</source>
 </context>
     <context>
         <name>ModelingHistory</name>
+    <message>
+        <source>Invalid free T junction.</source>
+        <translation>Некорректный свободный Т-стык.</translation>
+    </message>
+    <message>
+        <source>The directed guide must leave the piece through the selected seam and meet a valid cut outline.</source>
+        <translation>Направляющая должна выйти из детали через выбранный шов и встретить корректный контур среза.</translation>
+    </message>
         <message>
             <source>Choose a formula piece without fabric placements.</source>
             <translation>Выберите формульную деталь без копий в раскладке.</translation>
@@ -3756,6 +3840,14 @@ Notches require closed pieces with valid cut outlines.</source>
 </context>
     <context>
         <name>NeckFinish</name>
+        <message>
+            <source>Front with cut-on shawl collar (mirror pair)</source>
+            <translation>Полочка с цельнокроеным шалевым воротником (зеркальная пара)</translation>
+        </message>
+        <message>
+            <source>Notched lapel front (mirror pair)</source>
+            <translation>Полочка с пиджачным лацканом (зеркальная пара)</translation>
+        </message>
         <message>
             <source>Use a stand depth from 1 to 300 mm, a rise up to 100 mm and up to 20 notch pairs.</source>
             <translation>Укажите высоту стойки от 1 до 300 мм, подъём до 100 мм и до 20 пар надсечек.</translation>
@@ -4811,6 +4903,10 @@ Notches require closed pieces with valid cut outlines.</source>
     </context>
     <context>
         <name>PatternPdf</name>
+        <message>
+            <source>Cannot print an invalid cut outline: %1.</source>
+            <translation>Невозможно напечатать некорректный контур среза: %1.</translation>
+        </message>
         <message>
             <source>Row %1/%2, column %3/%4</source>
             <translation>Ряд %1/%2, столбец %3/%4</translation>
@@ -7098,6 +7194,18 @@ Open this fitting block?</source>
     </context>
     <context>
         <name>PatternPlot</name>
+    <message>
+        <source>The plotter connection timed out.</source>
+        <translation>Истекло время ожидания соединения с плоттером.</translation>
+    </message>
+    <message>
+        <source>The connection closed before the plot was sent.</source>
+        <translation>Соединение закрыто до завершения отправки.</translation>
+    </message>
+    <message>
+        <source>Enter a plotter host and port.</source>
+        <translation>Укажите адрес и порт плоттера.</translation>
+    </message>
         <message>
             <source>No plottable paths or plot coordinates out of range.</source>
             <translation>Нет контуров для вывода или координаты выходят за допустимые пределы.</translation>

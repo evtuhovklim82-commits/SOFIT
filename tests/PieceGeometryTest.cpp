@@ -1,3 +1,4 @@
+#include "PatternPdf.h"
 #include "PieceGeometry.h"
 #include "Modeling.h"
 #include "ContourModeling.h"
@@ -79,9 +80,29 @@ void testSeamTools() {
     const auto exact = 50 * (std::sqrt(2.0) + std::asinh(1.0));
     check(curvedLength && near(*curvedLength, exact, 0.001), "Quadratic length stays inside the error budget");
     check(!splitEdge(first, 0.5), "Reject a split exactly on an automatic mark");
+    Entity before{Shape::Curve, {0, 0}, {100, 50}, {50, 0}};
+    Entity after{Shape::Curve, {0, 0}, {200, 25}, {100, 0}};
+    const auto originalPiece = splitEdge(before, 0.3);
+    const auto transformedPiece = splitEdge(after, 0.3);
+    const auto sourceFraction = *seamLength(originalPiece->front()) / *seamLength(before);
+    const auto targetFraction = *seamLength(transformedPiece->front()) / *seamLength(after);
+    check(std::abs(sourceFraction - targetFraction) > 0.01
+          && near(transportedArcFraction(before, after, sourceFraction), targetFraction, 0.0001),
+          "Preserve the same quadratic parameter under non-uniform arc-length stretching");
     first.seamSymbols = {{PieceSymbol::Cross, 0.2}};
     first.bevelAtStart = true;
     first.bevelAtEnd = true;
+    auto profiled = first;
+    profiled.seamNotches.clear();
+    profiled.seamSymbols.clear();
+    profiled.gradedMarks.clear();
+    profiled.allowanceProfiles[QString{}] = {{0, 10}, {0.25, 16}, {0.5, 8}, {0.75, 12}};
+    const auto sliced = splitEdge(profiled, 0.5);
+    check(sliced && (*sliced)[0].allowanceProfiles.value(QString{}) ==
+              QVector<QPair<double,double>>{{0,10},{0.5,16}}
+          && (*sliced)[1].allowanceProfiles.value(QString{}) ==
+              QVector<QPair<double,double>>{{0,8},{0.5,12}},
+          "Split the allowance profile using the width active on each side of the join");
     const auto markedSplit = splitEdge(first, 0.4);
     check(markedSplit && (*markedSplit)[0].seamNotches.isEmpty()
           && near((*markedSplit)[1].seamNotches.front(), 1.0 / 6)
@@ -153,6 +174,26 @@ void testLines() {
     geometry = analyzePiece(concave, 0);
     check(geometry.error == ContourError::None && geometry.allowanceFailed && geometry.allowance.isEmpty(),
           "Refuse offset pinching off a notch");
+    QTemporaryDir printing;
+    const auto pdf = printing.filePath("invalid-cut.pdf");
+    QString printError;
+    check(!exportPatternPdf(pdf, concave, QVector<bool>(concave.entities().size(), true), {}, {}, printError)
+          && !printError.isEmpty(), "Prevent a print-ready PDF from silently dropping an invalid cut outline");
+
+    auto mixedWidths = polygon({{60,0}, {38,31}, {12,67}, {-40,69}, {-86,31}, {-15,-5},
+                                {-16,-28}, {10,-57}, {37,-31}}, 15);
+    const QVector<double> widths{19,17,29,29,18,30,14,4,20};
+    for (qsizetype i = 0; i < widths.size(); ++i) {
+        auto edge = mixedWidths.entities()[i];
+        edge.seamAllowanceMm = widths[i];
+        mixedWidths.replace(i, edge);
+    }
+    const auto repaired = analyzePiece(mixedWidths, 0);
+    check(repaired.allowanceRepaired && repaired.allowanceIntersection && !repaired.allowanceFailed
+          && std::ranges::all_of(repaired.contour, [&](const auto& point) {
+              return repaired.allowance.containsPoint(point, Qt::OddEvenFill);
+          }), "Remove one reverse-winding loop while retaining the complete sewing contour");
+    check(mixedWidths.entities()[5].seamAllowanceMm == 30, "Repair leaves source allowance settings intact");
 
     auto acute = polygon({{0, 0}, {100, 0}, {100, 1}}, 5);
     check(analyzePiece(acute, 0).allowanceFailed, "Refuse unbounded acute miter");

@@ -5107,6 +5107,14 @@ Notches require closed pieces with valid cut outlines.</translation>
     <context>
         <name>ProductionDialogs</name>
         <message>
+            <source>Фигуры беременных женщин</source>
+            <translation>Expectant mothers’ figures</translation>
+        </message>
+        <message>
+            <source>Таблица 3 · 81 фигура</source>
+            <translation>Table 3 · 81 figures</translation>
+        </message>
+        <message>
             <source>Remove selected row</source>
             <translation>Remove selected row</translation>
         </message>

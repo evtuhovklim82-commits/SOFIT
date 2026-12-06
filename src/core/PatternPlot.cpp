@@ -1,6 +1,10 @@
 #include "PatternPlot.h"
 
 #include <QCoreApplication>
+#include <QEventLoop>
+#include <QTimer>
+#include <QTcpSocket>
+#include <QNetworkProxy>
 #include <QSaveFile>
 #include <QDir>
 #include <QRegularExpression>
@@ -136,6 +140,80 @@ bool copyQueuedPlot(const QString& directory, const QString& job, const QString&
     }
     error.clear();
     return true;
+}
+
+PlotTransfer sendQueuedPlot(const QString& directory, const QString& job, const QString& host,
+                            quint16 port, const std::function<bool()>& cancelled, QString& error) {
+    const auto source = jobPath(directory, job, error);
+    if (source.isEmpty())
+        return PlotTransfer::Failed;
+    if (host.trimmed().isEmpty() || port == 0) {
+        error = QCoreApplication::translate("PatternPlot", "Enter a plotter host and port.");
+        return PlotTransfer::Failed;
+    }
+    QFile input(source);
+    if (!input.open(QIODevice::ReadOnly)) {
+        error = input.errorString();
+        return PlotTransfer::Failed;
+    }
+    error.clear();
+    if (cancelled && cancelled())
+        return PlotTransfer::Cancelled;
+
+    QTcpSocket socket;
+    socket.setProxy(QNetworkProxy::NoProxy);
+    QEventLoop loop;
+    QTimer watchdog;
+    watchdog.setSingleShot(true);
+    QTimer cancellation;
+    PlotTransfer result = PlotTransfer::Failed;
+    bool finishing = false;
+    const auto pump = [&] {
+        if (finishing || socket.bytesToWrite() != 0)
+            return;
+        const auto data = input.read(64 * 1024);
+        if (input.error() != QFileDevice::NoError) {
+            error = input.errorString();
+            loop.quit();
+        } else if (data.isEmpty()) {
+            finishing = true;
+            socket.disconnectFromHost();
+        } else if (socket.write(data) != data.size()) {
+            error = socket.errorString();
+            loop.quit();
+        } else {
+            watchdog.start(15000);
+        }
+    };
+    QObject::connect(&socket, &QTcpSocket::connected, &loop, pump);
+    QObject::connect(&socket, &QTcpSocket::bytesWritten, &loop, pump);
+    QObject::connect(&socket, &QTcpSocket::disconnected, &loop, [&] {
+        if (finishing && error.isEmpty())
+            result = PlotTransfer::Sent;
+        else if (error.isEmpty())
+            error = QCoreApplication::translate("PatternPlot", "The connection closed before the plot was sent.");
+        loop.quit();
+    });
+    QObject::connect(&socket, &QTcpSocket::errorOccurred, &loop, [&](QAbstractSocket::SocketError) {
+        error = socket.errorString();
+        loop.quit();
+    });
+    QObject::connect(&watchdog, &QTimer::timeout, &loop, [&] {
+        error = QCoreApplication::translate("PatternPlot", "The plotter connection timed out.");
+        loop.quit();
+    });
+    QObject::connect(&cancellation, &QTimer::timeout, &loop, [&] {
+        if (cancelled && cancelled()) {
+            result = PlotTransfer::Cancelled;
+            loop.quit();
+        }
+    });
+    watchdog.start(15000);
+    cancellation.start(40);
+    // Defer connection until the loop can observe even immediate socket errors.
+    QTimer::singleShot(0, &loop, [&] { socket.connectToHost(host.trimmed(), port); });
+    loop.exec();
+    return result;
 }
 
 bool removeQueuedPlot(const QString& directory, const QString& job, QString& error) {

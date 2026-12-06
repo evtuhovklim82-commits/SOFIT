@@ -81,10 +81,43 @@ void addNeckFinish(ParametricDraft& draft, PatternDocument& document, const Bodi
         document.pieces().append(example->pieces().front());
         return;
     }
+    if (options.neckFinish == NeckFinish::Shawl) {
+        draft.parameters.append(DraftParameter{"lapel_break_height",
+            "front_neck_depth+(armhole_depth-front_neck_depth)*0.75"});
+        // Rotate the back-neck quadratic by ninety degrees about the shoulder
+        // so the integrated collar's sewing line retains the back-neck length.
+        draft.points += QVector<DraftPoint>{
+            {"FLapelBreak", "FNeck.x", "lapel_break_height"},
+            {"FShawlNeck", "FShoulderStart.x-back_neck_depth", "FShoulderStart.y-neck_width"},
+            {"FShawlNeckControl", "FShawlNeck.x", "FShoulderStart.y"},
+            {"FShawlOuter", "FShawlNeck.x-finish_depth", "FShawlNeck.y"},
+            {"FShawlLapel", "FNeck.x-finish_depth*0.6", "FNeck.y"},
+            {"FShawlBreakControl", "FLapelBreak.x", "(FLapelBreak.y+FShawlLapel.y)/2"},
+            {"FShawlOuterControl", "2*FShawlLapel.x-FShawlBreakControl.x",
+                "2*FShawlLapel.y-FShawlBreakControl.y"},
+            {"FShawlRoll", "(FShawlNeck.x+FShawlOuter.x)/2", "FShawlNeck.y"},
+            {"FShawlRollControl", "FShawlRoll.x-finish_depth/2", "FNeck.y"}};
+        auto center = std::ranges::find(draft.edges, QStringLiteral("front_center"), &DraftEdge::name);
+        center->end = QStringLiteral("FLapelBreak");
+        auto neck = std::ranges::find(draft.edges, QStringLiteral("front_neck"), &DraftEdge::name);
+        neck->name = QStringLiteral("front_guide_original_neck");
+        draft.edges += QVector<DraftEdge>{
+            {"front_shawl_neck", "FShoulderStart", "FShawlNeck", "FShawlNeckControl"},
+            {"front_shawl_center_back", "FShawlNeck", "FShawlOuter", {}},
+            {"front_shawl_outer", "FShawlOuter", "FShawlLapel", "FShawlOuterControl"},
+            {"front_shawl_lapel", "FShawlLapel", "FLapelBreak", "FShawlBreakControl"},
+            {"front_guide_lapel_roll", "FLapelBreak", "FShawlRoll", "FShawlRollControl"}};
+        auto& front = document.pieces().front();
+        front.name = QCoreApplication::translate("NeckFinish", "Front with cut-on shawl collar (mirror pair)");
+        front.cutCount = 2;
+        front.allowanceMm = 6;
+        front.bevelAllowanceCorners = true;
+        return;
+    }
+
     const bool band = options.neckFinish == NeckFinish::FoldedNeckBand;
     const bool curvedStand = options.neckFinish == NeckFinish::CurvedStand;
     const bool stand = options.neckFinish == NeckFinish::Stand || band || curvedStand;
-    const bool shawl = options.neckFinish == NeckFinish::Shawl;
     const bool notched = options.neckFinish == NeckFinish::Notched;
     const bool pointed = options.neckFinish == NeckFinish::PointedCollar;
     if (pointed)
@@ -114,7 +147,7 @@ void addNeckFinish(ParametricDraft& draft, PatternDocument& document, const Bodi
             ? "neck_width + neck_width * finish_depth / (neck_width + finish_depth)" : shoulderX;
         const auto shoulder = point("Shoulder", sectionShoulder, "0");
         const QString pointExtension = suffix != "outer" ? "" : pointed ? " + collar_point_extension"
-            : shawl ? " + finish_depth/2" : notched ? " + finish_depth/3" : "";
+            : notched ? " + finish_depth/3" : "";
         const auto front = point("Front", frontX + pointExtension, frontY);
         const auto backControl = stand ? QString{} : point("BackControl", sectionShoulder, backY);
         const auto frontControl = curvedStand ? point("FrontControl", "(" + shoulderX + "+" + frontX + ")/2", "0")
@@ -131,7 +164,7 @@ void addNeckFinish(ParametricDraft& draft, PatternDocument& document, const Bodi
             {"NCBandFoldFront", frontX, "finish_y-finish_depth"}};
         draft.edges.append({"finish_collar_guide_fold", "NCBandFoldBack", "NCBandFoldFront", {}});
     }
-    const bool rounded = options.neckFinish == NeckFinish::RoundedCollar || shawl;
+    const bool rounded = options.neckFinish == NeckFinish::RoundedCollar;
     if (rounded) {
         draft.points.append({"NCRoundedTip", "NCFrontneck.x+finish_depth/2",
                              "(NCFrontneck.y+NCFrontouter.y)/2"});
@@ -149,7 +182,7 @@ void addNeckFinish(ParametricDraft& draft, PatternDocument& document, const Bodi
             rounded ? QStringLiteral("NCRoundedTip") : QString{}});
     }
     draft.edges.append({"finish_collar_guide_shoulder", "NCShoulderneck", "NCShoulderouter", {}});
-    if (shawl || notched) {
+    if (notched) {
         draft.points += QVector<DraftPoint>{
             {"NCRollBack", "0", "(NCBackneck.y+NCBackouter.y)/2"},
             {"NCRollShoulder", "(NCShoulderneck.x+NCShoulderouter.x)/2",
@@ -168,16 +201,34 @@ void addNeckFinish(ParametricDraft& draft, PatternDocument& document, const Bodi
             {"front_guide_lapel_edge", "FLapelBreak", "FLapelOuter", {}},
             {"front_guide_lapel_gorge", "FLapelOuter", "FLapelRollTop", {}}};
 
+        // Keep the neckline sewn to the collar unchanged. The gorge and
+        // peak extend outward from it as part of the front cutting piece.
+        draft.parameters.append(DraftParameter{"lapel_extension", "min(finish_depth,neck_width)"});
+        draft.points += QVector<DraftPoint>{
+            {"FLapelGorge", "FNeck.x-lapel_extension/2", "FNeck.y+lapel_extension/2"},
+            {"FLapelPeak", "FNeck.x-lapel_extension", "FNeck.y+3*lapel_extension/4"},
+            {"FLapelEdgeControl", "FLapelBreak.x", "(FLapelBreak.y+FLapelPeak.y)/2"}};
+        auto center = std::ranges::find(draft.edges, QStringLiteral("front_center"), &DraftEdge::name);
+        center->end = QStringLiteral("FLapelBreak");
+        draft.edges += QVector<DraftEdge>{
+            {"front_lapel_edge", "FLapelBreak", "FLapelPeak", "FLapelEdgeControl"},
+            {"front_lapel_peak", "FLapelPeak", "FLapelGorge", {}},
+            {"front_lapel_gorge", "FLapelGorge", "FNeck", {}}};
+        auto& front = document.pieces().front();
+        front.name = QCoreApplication::translate("NeckFinish", "Notched lapel front (mirror pair)");
+        front.cutCount = 2;
+        front.allowanceMm = 6;
+        front.bevelAllowanceCorners = true;
     }
+
     const auto* name = band ? "Fold-over neckline band (center back fold)"
                      : curvedStand ? "Curved front neck stand (center back fold)"
-                     : shawl ? "Shawl collar (center back fold)"
                      : notched ? "Notched collar (center back fold)"
                      : stand ? "Straight neck stand (center back fold)"
                      : pointed ? "Pointed collar (center back fold)"
                      : rounded ? "Rounded-front collar (center back fold)" : "Flat collar (center back fold)";
     document.pieces().append({name,
-                              shawl || notched ? 6. : 0., 2, {}, true, 90});
+                              notched ? 6. : 0., 2, {}, true, 90});
 }
 
 bool addLinkedNeckStand(PatternDocument& document, const QVector<qsizetype>& neckline, double depthMm,

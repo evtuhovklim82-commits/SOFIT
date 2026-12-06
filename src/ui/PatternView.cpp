@@ -640,7 +640,18 @@ void PatternView::contextMenuEvent(QContextMenuEvent* event) {
                 item->setSelected(true);
             }
         }
-        emit selectionMenuRequested(event->globalPos());
+        QVector<qsizetype> objects;
+        if (event->reason() == QContextMenuEvent::Mouse) {
+            const QRect hit(event->pos() - QPoint(5, 5), QSize(11, 11));
+            for (auto* item : items(hit)) {
+                if (!item->flags().testFlag(QGraphicsItem::ItemIsSelectable))
+                    continue;
+                const auto index = items_.indexOf(dynamic_cast<QGraphicsPathItem*>(item));
+                if (index >= 0)
+                    objects.append(index);
+            }
+        }
+        emit selectionMenuRequested(event->globalPos(), objects);
     }
     event->accept();
 }

@@ -25,6 +25,8 @@ struct PieceGeometry {
     QPolygonF allowance;
     QPolygonF contour;
     bool allowanceFailed = false;
+    bool allowanceIntersection = false;
+    bool allowanceRepaired = false;
     QVector<AnchoredSymbol> symbolAnchors;
     QVector<QLineF> notchAnchors; // Seam point and outward direction.
 };

@@ -23,7 +23,7 @@ enum class Shape { Point, Line, Rectangle, Circle, Curve };
 enum class Layer { Main, Construction, Allowance };
 
 enum class ContourOperation {
-    Cut, Spread, TransferDart, TransferDartToOutlet, MoveOpenDart, Pleat, Gather, Relief, Yoke, SplitDart, MergeDarts, PleatWithTabs, SpreadAtCrossing
+    Cut, Spread, TransferDart, TransferDartToOutlet, MoveOpenDart, Pleat, Gather, Relief, Yoke, SplitDart, MergeDarts, PleatWithTabs, SpreadAtCrossing, FreeAllowanceT
 };
 
 QString contourOperationKey(ContourOperation operation);
@@ -65,6 +65,11 @@ struct EdgeMarks {
     bool operator==(const EdgeMarks&) const = default;
 };
 
+struct SeamSourceArc {
+    QPointF a, b, control;
+    bool curved = false;
+};
+
 struct Entity {
     Shape shape;
     QPointF a, b;
@@ -83,6 +88,11 @@ struct Entity {
     QMap<QString, QVector<QPair<double, double>>> allowanceProfiles;
     QString seamSourceName; // Transient provenance of a projected cut fragment.
     double seamSourceStart = 0;
+    double seamSourceEnd = 1;
+    std::optional<SeamSourceArc> seamSourceArc;
+    bool seamSourceReversed = false;
+    bool seamSourceBridge = false;
+    bool seamSourceMetadata = false;
 };
 
 // A step addresses its inputs by persistent formula object names.
@@ -101,6 +111,7 @@ struct ModelingStep {
     double rotationDegrees = 0;
     QString spreadFormula;
     QVector<double> outletWeights;
+    bool preserveSpreadEdges = false;
     std::optional<QVector<QString>> followingGuides;
     int identity = 0;
     QMap<QString, QPointF> edgeShapes; // Rise in mm, and control fraction along the chord.
@@ -231,7 +242,7 @@ public:
     bool appendDistributedDrape(qsizetype piece, const QVector<QString>& guides, const QString& total,
                                 const QVector<double>& weights, const QVector<ContourOperation>& operations,
                                 QString* error = nullptr);
-    bool hasContourHistory() const { return !hiddenSources_.isEmpty(); }
+    bool hasContourHistory() const;
     bool applyModelingSequence(const PatternDocument& source, QString* error = nullptr);
     bool removeLastModelingStep(QString* error = nullptr);
     bool reshapeContourOutput(const QString& name, double riseMm, double fraction, QString* error = nullptr);
@@ -263,7 +274,8 @@ private:
     static std::optional<double> evaluateModelingWidth(const ParametricDraft& draft,
                                                         const QString& formula, QString* error);
     bool replayModeling(QVector<Entity>& entities, const ProductionData& production, const ParametricDraft& draft,
-                        QString* error, ModelingStep* capture = nullptr) const;
+                        QString* error, ModelingStep* capture = nullptr, const QString& size = {}) const;
+    static bool validSeamLink(const SeamLink& link);
     bool validateDraftSizes(const ParametricDraft& draft, const QVector<Entity>& base,
                             const ProductionData& production, QString* error) const;
 
@@ -271,6 +283,7 @@ private:
         QString name;
         qsizetype piece;
         Layer layer;
+        std::optional<Entity> edgeMetadata;
     };
     QVector<ModelingStep> history_;
     QVector<SizeCutStep> sizeCuts_;
