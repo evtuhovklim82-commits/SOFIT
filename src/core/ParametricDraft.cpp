@@ -613,7 +613,7 @@ bool PatternDocument::validateDraftSizes(const ParametricDraft& draft, const QVe
             candidate.entities_ = base;
             auto sized = candidate.bindDraftGeometry(std::move(*generated));
             QString detail;
-            if (!replayModeling(sized, production, sizedDraft, &detail)) {
+            if (!replayModeling(sized, production, sizedDraft, &detail, nullptr, size.name)) {
                 if (error)
                     *error = QCoreApplication::translate("ParametricDraft", "Size '%1': %2").arg(size.name, detail);
                 return false;
@@ -663,7 +663,7 @@ std::optional<QVector<Entity>> PatternDocument::evaluateSizeDraft(const PatternS
     if (history_.isEmpty() || !generated || generated->isEmpty())
         return generated;
     auto sized = bindDraftGeometry(std::move(*generated));
-    if (!replayModeling(sized, production_, sizedDraft, nullptr))
+    if (!replayModeling(sized, production_, sizedDraft, nullptr, nullptr, size.name))
         return std::nullopt;
     sized.removeIf([](const Entity& entity) { return entity.draftName.isEmpty(); });
     return sized;
@@ -706,6 +706,16 @@ QVector<Entity> PatternDocument::bindDraftGeometry(QVector<Entity> generated) co
         auto entity = generated[index.value()];
         entity.piece = source.piece;
         entity.layer = source.layer;
+        if (const auto& metadata = source.edgeMetadata) {
+            entity.seamAllowanceMm = metadata->seamAllowanceMm;
+            entity.seamNotches = metadata->seamNotches;
+            entity.seamSymbols = metadata->seamSymbols;
+            entity.gradedMarks = metadata->gradedMarks;
+            entity.allowanceProfiles = metadata->allowanceProfiles;
+            entity.bevelAtStart = metadata->bevelAtStart;
+            entity.bevelAtEnd = metadata->bevelAtEnd;
+            entity.seamSourceMetadata = true;
+        }
         entities.append(entity);
         indices.remove(source.name);
     }

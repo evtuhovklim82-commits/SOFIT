@@ -1,12 +1,12 @@
 cmake_minimum_required(VERSION 3.21)
-project(SOFIT VERSION 7.0.0 LANGUAGES CXX)
+project(SOFIT VERSION 8.0.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 if(MSVC)
     add_compile_options(/utf-8)
 endif()
-find_package(Qt6 6.4 REQUIRED COMPONENTS Widgets)
+find_package(Qt6 6.4 REQUIRED COMPONENTS Widgets Network)
 
 add_library(sofit_core STATIC
     src/core/BodiceDraft.cpp
@@ -35,7 +35,7 @@ add_library(sofit_core STATIC
     src/core/PieceGeometry.cpp
     src/core/PieceGeometry.h
 )
-target_link_libraries(sofit_core PUBLIC Qt6::Gui)
+target_link_libraries(sofit_core PUBLIC Qt6::Gui PRIVATE Qt6::Network)
 target_include_directories(sofit_core PUBLIC src/core)
 
 add_library(sofit_widgets STATIC
@@ -116,7 +116,7 @@ if(BUILD_TESTING)
     set_tests_properties(sofit_project_persistence PROPERTIES TIMEOUT 30)
 
     add_executable(sofit_dxf_tests tests/DxfImportTest.cpp)
-    target_link_libraries(sofit_dxf_tests PRIVATE sofit_core)
+    target_link_libraries(sofit_dxf_tests PRIVATE sofit_core Qt6::Network)
     add_test(NAME sofit_dxf_import COMMAND sofit_dxf_tests "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
 
     add_executable(sofit_core_tests tests/PieceGeometryTest.cpp)

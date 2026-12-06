@@ -45,6 +45,9 @@ struct ContourEditResult {
     QString error;
 };
 
+std::optional<Entity> freeAllowanceT(const PatternDocument& document, qsizetype piece,
+                                     qsizetype boundary, qsizetype guide);
+
 std::optional<double> contourEdgeParameter(const Entity& edge, QPointF point);
 
 // Dart guides list each source leg pair first, then the outlet lines.

@@ -206,6 +206,8 @@ FittingCheck checkFittingBlock(const PatternDocument& document, const QString& s
             ? target->measurements.value(name, fallback) : fallback;
     };
 
+    if (hasEdge("front_shawl_neck"))
+        compare("Back neckline and cut-on shawl collar", sum({"back_neck"}), sum({"front_shawl_neck"}));
     if (hasEdge("finish_collar_back_neck")) {
         compare("Back neckline and collar", sum({"back_neck"}), sum({"finish_collar_back_neck"}));
         compare("Front neckline and collar", sum({"front_neck"}), sum({"finish_collar_front_neck"}));

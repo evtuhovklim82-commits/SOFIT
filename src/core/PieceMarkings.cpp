@@ -13,7 +13,7 @@
 namespace opc {
 bool validEdgeSymbol(const EdgeSymbol& symbol) {
     return int(symbol.type) >= int(PieceSymbol::Cross) && int(symbol.type) <= int(PieceSymbol::Scissors)
-        && symbol.fraction > 0 && symbol.fraction < 1 && symbol.sizeMm >= 0.1 && symbol.sizeMm <= 1000
+        && symbol.fraction >= 0 && symbol.fraction <= 1 && symbol.sizeMm >= 0.1 && symbol.sizeMm <= 1000
         && symbol.insetMm >= 0.1 && symbol.insetMm <= 1000;
 }
 
