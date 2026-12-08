@@ -480,6 +480,9 @@
     </context>
     <context>
         <name>DxfImportDialog</name>
+    <message><source>Import profile</source><translation>Профиль импорта</translation></message>
+    <message><source>Save profile…</source><translation>Сохранить профиль…</translation></message>
+    <message><source>Apply profile</source><translation>Применить профиль</translation></message>
         <message>
             <source>Import DXF</source>
             <translation>Импорт DXF</translation>
@@ -592,6 +595,13 @@ Scaled coordinates exceed the import limit.</source>
     </context>
     <context>
         <name>MainWindow</name>
+    <message><source>%1 sheets · %2 rows × %3 columns at 100%</source><translation>%1 листов · %2 рядов × %3 столбцов при 100%</translation></message>
+    <message><source>Select piece in drawing</source><translation>Выделить деталь на чертеже</translation></message>
+    <message><source>Select one curve and two compatible tangent references, one at each endpoint.</source><translation>Выберите кривую и две совместимые касательные опоры, по одной у каждого конца.</translation></message>
+    <message><source>Target (mm)</source><translation>Цель (мм)</translation></message>
+    <message><source>Tolerance (mm)</source><translation>Допуск (мм)</translation></message>
+    <message><source>No target</source><translation>Без цели</translation></message>
+    <message><source>Find in report</source><translation>Поиск в отчёте</translation></message>
     <message>
         <source>Free T Junction</source>
         <translation>Свободный Т-стык</translation>
@@ -4525,6 +4535,7 @@ Notches require closed pieces with valid cut outlines.</source>
     </context>
     <context>
         <name>PatternDocument</name>
+    <message><source>Invalid finished measurement target</source><translation>Недопустимая цель готовой мерки</translation></message>
         <message>
             <source>Invalid object layer</source>
             <translation>Некорректный слой объекта</translation>
@@ -5036,6 +5047,9 @@ Notches require closed pieces with valid cut outlines.</source>
     </context>
     <context>
         <name>ProductInformation</name>
+    <message><source>Within tolerance</source><translation>В допуске</translation></message>
+    <message><source>Outside tolerance</source><translation>Вне допуска</translation></message>
+    <message><source>%1 (target %2 ± %3, deviation %4) · %5</source><translation>%1 (цель %2 ± %3, отклонение %4) · %5</translation></message>
         <message>
             <source>Product Information</source>
             <translation>Паспорт изделия</translation>

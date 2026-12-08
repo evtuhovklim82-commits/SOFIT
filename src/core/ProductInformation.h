@@ -11,6 +11,8 @@ class PatternDocument;
 
 struct FinishedMeasurement {
     QString label, first, second;
+    std::optional<double> targetMm;
+    double toleranceMm = 0;
     bool operator==(const FinishedMeasurement&) const = default;
 };
 
@@ -43,6 +45,7 @@ struct ProductInformation {
 };
 
 std::optional<double> finishedMeasurementMm(const PatternDocument& graded, const FinishedMeasurement& measurement);
+QString describeFinishedMeasurement(const PatternDocument& graded, const FinishedMeasurement& measurement);
 QByteArray loadProductImage(const QString& path, QString& error);
 bool validProductImage(const QByteArray& png);
 bool exportProductInformationPdf(const QString& path, const PatternDocument& document, QString& error);

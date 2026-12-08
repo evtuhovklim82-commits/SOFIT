@@ -78,7 +78,7 @@ void drawFooter(QPainter& painter, const QRectF& frame, int row, int column,
     painter.drawLine(QLineF(left + 50, top + 4, left + 50, top + 8));
 }
 bool writePdf(const QString& path, const QVector<Stroke>& strokes, const QRectF& bounds,
-              const opc::PatternPdfOptions& options, QString& error) {
+              const opc::PatternPdfOptions& options, QString& error, QSize* grid = nullptr) {
     QPageLayout layout(QPageSize(options.paper), options.orientation, QMarginsF(), QPageLayout::Millimeter);
     layout.setMode(QPageLayout::FullPageMode);
     const QSizeF paper = layout.fullRect(QPageLayout::Millimeter).size();
@@ -98,6 +98,10 @@ bool writePdf(const QString& path, const QVector<Stroke>& strokes, const QRectF&
     }
     const int columns = int(columnCount);
     const int rows = int(rowCount);
+    if (grid) {
+        *grid = QSize(columns, rows);
+        return true;
+    }
 
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly)) {
@@ -162,10 +166,10 @@ bool writePdf(const QString& path, const QVector<Stroke>& strokes, const QRectF&
 }
 
 namespace opc {
-bool exportPatternPdf(const QString& path, const PatternDocument& document,
+static bool preparePatternPdf(const QString& path, const PatternDocument& document,
                       const QVector<bool>& objectVisibility,
                       const QVector<QPolygonF>& allowances,
-                      const PatternPdfOptions& options, QString& error) {
+                      const PatternPdfOptions& options, QString& error, QSize* grid) {
     error.clear();
     if (objectVisibility.size() != document.entities().size()) {
         error = QCoreApplication::translate("PatternPdf", "Object visibility does not match the drawing.");
@@ -238,7 +242,23 @@ bool exportPatternPdf(const QString& path, const PatternDocument& document,
         return false;
     }
 
-    return writePdf(path, strokes, bounds, options, error);
+    return writePdf(path, strokes, bounds, options, error, grid);
+}
+
+bool exportPatternPdf(const QString& path, const PatternDocument& document,
+                      const QVector<bool>& objectVisibility, const QVector<QPolygonF>& allowances,
+                      const PatternPdfOptions& options, QString& error) {
+    return preparePatternPdf(path, document, objectVisibility, allowances, options, error, nullptr);
+}
+
+std::optional<QSize> patternPdfGrid(const PatternDocument& document,
+                                  const QVector<bool>& objectVisibility,
+                                  const QVector<QPolygonF>& allowances,
+                                  const PatternPdfOptions& options, QString& error) {
+    QSize grid;
+    if (!preparePatternPdf({}, document, objectVisibility, allowances, options, error, &grid))
+        return {};
+    return grid;
 }
 
 bool exportFabricPdf(const QString& path, const PatternDocument& document,

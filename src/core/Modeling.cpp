@@ -274,6 +274,50 @@ std::optional<Entity> tangentCurve(const Entity& reference, const Entity& curve)
     return validEdge(adjusted) ? std::optional(adjusted) : std::nullopt;
 }
 
+std::optional<Entity> tangentCurveBetween(const Entity& first, const Entity& second, const Entity& curve) {
+    if (!validEdge(curve) || curve.shape != Shape::Curve || !curve.draftName.isEmpty())
+        return {};
+    const auto away = [&](const Entity& edge, QPointF endpoint, QPointF opposite) -> std::optional<QPointF> {
+        if (!validEdge(edge) || edge.piece != curve.piece || edge.layer != curve.layer
+            || distance(edge.a, opposite) <= endpointTolerance || distance(edge.b, opposite) <= endpointTolerance)
+            return {};
+        const bool atStart = distance(edge.a, endpoint) <= endpointTolerance;
+        const bool atEnd = distance(edge.b, endpoint) <= endpointTolerance;
+        if (atStart == atEnd)
+            return {};
+        const QPointF origin = atStart ? edge.a : edge.b;
+        const QPointF inner = edge.shape == Shape::Curve ? edge.control : atStart ? edge.b : edge.a;
+        const auto magnitude = distance(origin, inner);
+        return magnitude > endpointTolerance ? std::optional((origin - inner) / magnitude) : std::nullopt;
+    };
+    auto start = away(first, curve.a, curve.b);
+    auto end = away(second, curve.b, curve.a);
+    if (!start || !end) {
+        start = away(second, curve.a, curve.b);
+        end = away(first, curve.b, curve.a);
+    }
+    if (!start || !end)
+        return {};
+    const auto cross = [](QPointF u, QPointF v) { return u.x() * v.y() - u.y() * v.x(); };
+    const double denominator = cross(*start, *end);
+    auto adjusted = curve;
+    if (std::abs(denominator) < 1e-10) {
+        const auto chord = curve.b - curve.a;
+        if (std::abs(cross(chord, *start)) > endpointTolerance
+            || QPointF::dotProduct(chord, *start) <= 0 || QPointF::dotProduct(chord, *end) >= 0)
+            return {};
+        adjusted.control = interpolate(curve.a, curve.b, 0.5);
+    } else {
+        const auto chord = curve.b - curve.a;
+        const double firstDistance = cross(chord, *end) / denominator;
+        const double secondDistance = cross(chord, *start) / denominator;
+        if (firstDistance <= endpointTolerance || secondDistance <= endpointTolerance)
+            return {};
+        adjusted.control = curve.a + *start * firstDistance;
+    }
+    return validEdge(adjusted) ? std::optional(adjusted) : std::nullopt;
+}
+
 std::optional<PatternDocument> editGeometry(const PatternDocument& document, qsizetype index,
                                             QPointF a, QPointF b, QPointF control, bool moveConnected) {
     const auto& entities = document.entities();

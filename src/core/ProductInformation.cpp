@@ -14,6 +14,7 @@
 #include <QTextDocument>
 #include <QTextTable>
 #include <algorithm>
+#include <cmath>
 
 namespace opc {
 
@@ -35,6 +36,21 @@ bool validProductImage(const QByteArray& png) {
     const auto size = reader.size();
     return !size.isEmpty() && size.width() <= maximumImageSide && size.height() <= maximumImageSide
         && !reader.read().isNull();
+}
+
+QString describeFinishedMeasurement(const PatternDocument& graded, const FinishedMeasurement& measurement) {
+    const auto value = finishedMeasurementMm(graded, measurement);
+    if (!value)
+        return QCoreApplication::translate("ProductInformation", "Unavailable");
+    if (!measurement.targetMm)
+        return QString::number(*value, 'f', 2);
+    const double deviation = *value - *measurement.targetMm;
+    const auto status = std::abs(deviation) <= measurement.toleranceMm + 1e-9
+        ? QCoreApplication::translate("ProductInformation", "Within tolerance")
+        : QCoreApplication::translate("ProductInformation", "Outside tolerance");
+    return QCoreApplication::translate("ProductInformation", "%1 (target %2 ± %3, deviation %4) · %5")
+        .arg(*value, 0, 'f', 2).arg(*measurement.targetMm, 0, 'f', 2)
+        .arg(measurement.toleranceMm, 0, 'f', 2).arg(deviation, 0, 'f', 2).arg(status);
 }
 
 QByteArray loadProductImage(const QString& path, QString& error) {
@@ -195,10 +211,9 @@ bool exportProductInformationPdf(const QString& path, const PatternDocument& doc
         for (const auto& size : sizes) {
             const auto graded = gradedPattern(document, size);
             for (const auto& measurement : info.finishedMeasurements) {
-                const auto value = finishedMeasurementMm(graded, measurement);
                 cell(row, 0, size.isEmpty() ? QCoreApplication::translate("ProductInformation", "Base") : size);
                 cell(row, 1, measurement.label);
-                cell(row++, 2, value ? QString::number(*value, 'f', 2) : QCoreApplication::translate("ProductInformation", "Unavailable"));
+                cell(row++, 2, describeFinishedMeasurement(graded, measurement));
             }
         }
         cursor.setPosition(table->lastPosition() + 1);

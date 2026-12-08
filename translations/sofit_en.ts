@@ -480,6 +480,9 @@
     </context>
     <context>
         <name>DxfImportDialog</name>
+    <message><source>Import profile</source><translation>Import profile</translation></message>
+    <message><source>Save profile…</source><translation>Save profile…</translation></message>
+    <message><source>Apply profile</source><translation>Apply profile</translation></message>
         <message>
             <source>Import DXF</source>
             <translation>Import DXF</translation>
@@ -592,6 +595,13 @@ Scaled coordinates exceed the import limit.</translation>
     </context>
     <context>
         <name>MainWindow</name>
+    <message><source>%1 sheets · %2 rows × %3 columns at 100%</source><translation>%1 sheets · %2 rows × %3 columns at 100%</translation></message>
+    <message><source>Select piece in drawing</source><translation>Select piece in drawing</translation></message>
+    <message><source>Select one curve and two compatible tangent references, one at each endpoint.</source><translation>Select one curve and two compatible tangent references, one at each endpoint.</translation></message>
+    <message><source>Target (mm)</source><translation>Target (mm)</translation></message>
+    <message><source>Tolerance (mm)</source><translation>Tolerance (mm)</translation></message>
+    <message><source>No target</source><translation>No target</translation></message>
+    <message><source>Find in report</source><translation>Find in report</translation></message>
         <message>
             <source>Крест</source>
             <translation>Cross</translation>
@@ -4433,6 +4443,7 @@ Notches require closed pieces with valid cut outlines.</translation>
     </context>
     <context>
         <name>PatternDocument</name>
+    <message><source>Invalid finished measurement target</source><translation>Invalid finished measurement target</translation></message>
         <message>
             <source>Invalid object layer</source>
             <translation>Invalid object layer</translation>
@@ -4940,6 +4951,9 @@ Notches require closed pieces with valid cut outlines.</translation>
     </context>
     <context>
         <name>ProductInformation</name>
+    <message><source>Within tolerance</source><translation>Within tolerance</translation></message>
+    <message><source>Outside tolerance</source><translation>Outside tolerance</translation></message>
+    <message><source>%1 (target %2 ± %3, deviation %4) · %5</source><translation>%1 (target %2 ± %3, deviation %4) · %5</translation></message>
         <message>
             <source>Product Information</source>
             <translation>Product Information</translation>

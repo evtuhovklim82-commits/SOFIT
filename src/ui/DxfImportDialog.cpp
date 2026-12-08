@@ -8,6 +8,8 @@
 #include <QGraphicsScene>
 #include <QGraphicsView>
 #include <QLabel>
+#include <QInputDialog>
+#include <QSettings>
 #include <QListWidget>
 #include <QPainterPath>
 #include <QPushButton>
@@ -127,6 +129,80 @@ DxfImportDialog::DxfImportDialog(const opc::DxfDrawing& drawing, QWidget* parent
     connect(layers_, &QListWidget::itemChanged, this, &DxfImportDialog::updatePreview);
     connect(units_, &QDoubleSpinBox::valueChanged, this, &DxfImportDialog::updatePreview);
     connect(scale_, &QDoubleSpinBox::valueChanged, this, &DxfImportDialog::updatePreview);
+    if (!paired) {
+        const auto key = QStringLiteral("exchange/dxfImport/%1").arg(static_cast<int>(drawing.profile));
+        auto* profileRow = new QHBoxLayout;
+        auto* profiles = new QComboBox(this);
+        auto* load = new QPushButton(tr("Apply profile"), this);
+        auto* save = new QPushButton(tr("Save profile…"), this);
+        profileRow->addWidget(profiles, 1);
+        profileRow->addWidget(load);
+        profileRow->addWidget(save);
+        form->addRow(tr("Import profile"), profileRow);
+        const auto refreshProfiles = [profiles, load, key] {
+            auto values = QSettings().value(key).toMap();
+            profiles->clear();
+            profiles->addItems(values.keys());
+            load->setEnabled(!values.isEmpty());
+        };
+        refreshProfiles();
+        connect(save, &QPushButton::clicked, this, [this, key, profiles, refreshProfiles] {
+            bool accepted = false;
+            const auto name = QInputDialog::getText(this, tr("Save profile…"), tr("Import profile"),
+                                                    QLineEdit::Normal, profiles->currentText(), &accepted).trimmed();
+            if (!accepted || name.isEmpty())
+                return;
+            QStringList savedLayers;
+            QStringList knownLayers;
+            for (int i = 0; i < layers_->count(); ++i) {
+                const auto* item = layers_->item(i);
+                const auto layer = item->data(Qt::UserRole).toString();
+                knownLayers.append(layer);
+                if (item->checkState() == Qt::Checked)
+                    savedLayers.append(layer);
+            }
+            QSettings settings;
+            auto values = settings.value(key).toMap();
+            values.insert(name, QVariantMap{{"known", knownLayers}, {"layers", savedLayers},
+                {"units", units_->value()}, {"scale", scale_->value()},
+                {"size", selectedSize()}, {"allowances", restoreAllowances()}});
+            settings.setValue(key, values);
+            refreshProfiles();
+            profiles->setCurrentText(name);
+        });
+        connect(load, &QPushButton::clicked, this, [this, key, profiles] {
+            const auto profile = QSettings().value(key).toMap().value(profiles->currentText()).toMap();
+            if (profile.isEmpty())
+                return;
+            {
+                const QSignalBlocker blockLayers(layers_);
+                const QSignalBlocker blockUnits(units_);
+                const QSignalBlocker blockScale(scale_);
+                const QSignalBlocker blockSize(sizes_);
+                const QSignalBlocker blockConfirm(confirmUnits_);
+                const auto savedLayers = profile.value("layers").toStringList();
+                const auto knownLayers = profile.value("known").toStringList();
+                for (int i = 0; i < layers_->count(); ++i) {
+                    auto* item = layers_->item(i);
+                    const auto layer = item->data(Qt::UserRole).toString();
+                    if (knownLayers.contains(layer))
+                        item->setCheckState(savedLayers.contains(layer) ? Qt::Checked : Qt::Unchecked);
+                }
+                // Coordinates with declared units take precedence over a saved conversion.
+                if (!opc::dxfUnitMillimeters(drawing_.insertionUnits))
+                    units_->setValue(profile.value("units", 1.0).toDouble());
+                scale_->setValue(profile.value("scale", 1.0).toDouble());
+                if (confirmUnits_)
+                    confirmUnits_->setChecked(false);
+                if (allowances_)
+                    allowances_->setChecked(profile.value("allowances").toBool());
+                const auto size = profile.value("size").toString();
+                if (sizes_ && sizes_->findText(size) >= 0)
+                    sizes_->setCurrentText(size);
+            }
+            updatePreview();
+        });
+    }
     updatePreview();
 }
 
