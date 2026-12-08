@@ -20,6 +20,7 @@ std::optional<EdgePair> joinEdges(const PatternDocument& document, qsizetype fir
 
 // Align the editable quadratic's handle at its shared endpoint with a reference edge.
 std::optional<Entity> tangentCurve(const Entity& reference, const Entity& curve);
+std::optional<Entity> tangentCurveBetween(const Entity& first, const Entity& second, const Entity& curve);
 
 // Update a manual point or edge and optionally carry coincident endpoints in its piece and layer.
 std::optional<PatternDocument> editGeometry(const PatternDocument& document, qsizetype index,

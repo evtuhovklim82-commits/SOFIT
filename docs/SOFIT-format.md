@@ -147,3 +147,12 @@ Formula objects and inputs named `local__scope__name` can use short references w
 Seam links can opt into `roundPairedEnds` in envelope 28. Both sections must cover the whole chain. The setting rounds convex allowance corners at both ends of each section, subject to explicit endpoint overrides.
 
 Envelope 28 also stores optional `pairedCornerEnd` on seam links (1 for start, 2 for end; absent means both) and the `spread-at-crossing` contour operation. The latter expands the contour along two straight guide directions around their fixed intersection.
+
+
+## Finished measurement limits
+
+SOFIT 9.0 saves envelope 30 when a finished measurement has a target. Its row in
+`finishedMeasurements` then includes both `targetMm` and `toleranceMm` as
+nonnegative finite numbers. The same limit is evaluated against each size.
+Rows without targets keep their previous representation. Projects without
+targets continue to use the existing envelope selection.

@@ -34,6 +34,7 @@ constexpr int productMediaEnvelopeVersion = 26;
 constexpr int roundCornersEnvelopeVersion = 27;
 constexpr int stableHistoryEnvelopeVersion = 28;
 constexpr int sourceMetadataEnvelopeVersion = 29;
+constexpr int measurementTargetEnvelopeVersion = 30;
 constexpr qint64 maxProjectBytes = 64 * 1024 * 1024;
 
 bool validNotches(const QVector<double>& notches) {
@@ -622,8 +623,14 @@ bool PatternDocument::save(const QString& path, QString* error) const {
     }
     if (!info.finishedMeasurements.isEmpty()) {
         QJsonArray measurements;
-        for (const auto& row : info.finishedMeasurements)
-            measurements.append(QJsonObject{{"label", row.label}, {"first", row.first}, {"second", row.second}});
+        for (const auto& row : info.finishedMeasurements) {
+            QJsonObject measurement{{"label", row.label}, {"first", row.first}, {"second", row.second}};
+            if (row.targetMm) {
+                measurement.insert("targetMm", *row.targetMm);
+                measurement.insert("toleranceMm", row.toleranceMm);
+            }
+            measurements.append(measurement);
+        }
         root.insert("finishedMeasurements", measurements);
     }
     const bool hasSeamRepeatPoints = std::ranges::any_of(production_.placements,
@@ -648,7 +655,9 @@ bool PatternDocument::save(const QString& path, QString* error) const {
     const auto scoped = [](const auto& entry) { return entry.name.contains(QStringLiteral("local__")); };
     const bool usesLocalScopes = std::ranges::any_of(draft_.measurements, scoped)
         || std::ranges::any_of(draft_.parameters, scoped) || std::ranges::any_of(draft_.points, scoped);
-    const int envelopeVersion = std::ranges::any_of(history_, [](const auto& step) { return step.contour == ContourOperation::FreeAllowanceT || step.preserveSpreadEdges; }) ||
+    const int envelopeVersion = std::ranges::any_of(info.finishedMeasurements, [](const auto& measurement) {
+        return measurement.targetMm.has_value();
+    }) ? measurementTargetEnvelopeVersion : std::ranges::any_of(history_, [](const auto& step) { return step.contour == ContourOperation::FreeAllowanceT || step.preserveSpreadEdges; }) ||
         std::ranges::any_of(hiddenSources_, [](const auto& source) { return source.edgeMetadata.has_value(); })
         ? sourceMetadataEnvelopeVersion : usesLocalScopes || std::ranges::any_of(seamLinks_, &SeamLink::roundPairedEnds) || std::ranges::any_of(history_, [](const auto& step) { return step.identity != 0 || !step.edgeShapes.isEmpty() || step.contour == ContourOperation::SpreadAtCrossing; })
         ? stableHistoryEnvelopeVersion
@@ -715,12 +724,12 @@ bool PatternDocument::load(const QString& path, QString* error) {
     if (!json.isObject())
         return fail(QCoreApplication::translate("PatternDocument", "Project JSON must contain an object"));
     const auto root = json.object();
-    if (root.value("format") == QStringLiteral("SOFIT") && root.value("version").toDouble() > sourceMetadataEnvelopeVersion)
+    if (root.value("format") == QStringLiteral("SOFIT") && root.value("version").toDouble() > measurementTargetEnvelopeVersion)
         return fail(QCoreApplication::translate("PatternDocument", "This project requires a newer version of SOFIT"));
     const auto directory = projectDirectory(path);
     const auto envelopeVersion = root.value("version").toDouble();
     if (root.value("format") != QStringLiteral("SOFIT")
-        || (envelopeVersion != sourceMetadataEnvelopeVersion && envelopeVersion != stableHistoryEnvelopeVersion && envelopeVersion != roundCornersEnvelopeVersion && envelopeVersion != productMediaEnvelopeVersion && envelopeVersion != projectVersion && envelopeVersion != allowanceProfilesEnvelopeVersion
+        || (envelopeVersion != measurementTargetEnvelopeVersion && envelopeVersion != sourceMetadataEnvelopeVersion && envelopeVersion != stableHistoryEnvelopeVersion && envelopeVersion != roundCornersEnvelopeVersion && envelopeVersion != productMediaEnvelopeVersion && envelopeVersion != projectVersion && envelopeVersion != allowanceProfilesEnvelopeVersion
             && envelopeVersion != gradedMarksEnvelopeVersion
             && envelopeVersion != sizeCutEnvelopeVersion
             && envelopeVersion != libraryEnvelopeVersion && envelopeVersion != bevelEnvelopeVersion
@@ -944,6 +953,16 @@ bool PatternDocument::loadPayload(const QJsonObject& root, bool native, const QD
                 || item.first.isEmpty() || item.second.isEmpty() || item.first == item.second
                 || item.first.size() > 64 || item.second.size() > 64)
                 return fail(QCoreApplication::translate("PatternDocument", "Invalid finished measurement reference"));
+            if (row.contains("targetMm") || row.contains("toleranceMm")) {
+                const auto target = row.value("targetMm");
+                const auto tolerance = row.value("toleranceMm");
+                if (!target.isDouble() || !tolerance.isDouble() || !std::isfinite(target.toDouble())
+                    || !std::isfinite(tolerance.toDouble()) || target.toDouble() < 0
+                    || tolerance.toDouble() < 0 || target.toDouble() > 100000 || tolerance.toDouble() > 100000)
+                    return fail(QCoreApplication::translate("PatternDocument", "Invalid finished measurement target"));
+                item.targetMm = target.toDouble();
+                item.toleranceMm = tolerance.toDouble();
+            }
             labels.insert(item.label);
             loaded.productInformation_.finishedMeasurements.append(std::move(item));
         }

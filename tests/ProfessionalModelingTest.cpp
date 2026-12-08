@@ -92,7 +92,10 @@ void roundTripAndExport(const PatternDocument& document, const QString& size = {
     const QVector<bool> visible(drawing.entities().size(), true);
     const auto pdf = temporary.filePath("pattern.pdf");
     check(exportPatternPdf(pdf, drawing, visible, allowances, {}, error), "Export PDF: " + error);
+    const auto grid = patternPdfGrid(drawing, visible, allowances, {}, error);
     const auto pdfBytes = readFile(pdf);
+    check(grid && pdfBytes.contains("/Count " + QByteArray::number(grid->width() * grid->height()) + "\n"),
+          "Preflight sheet count agrees with the exported PDF");
     check(pdfBytes.startsWith("%PDF-") && pdfBytes.contains("/Type /Page"), "Write tiled PDF pages");
     const auto dxf = temporary.filePath("pattern.dxf");
     check(exportPatternDxf(dxf, drawing, visible, geometry, error), "Export DXF: " + error);
@@ -111,6 +114,16 @@ void checkModeling() {
           && tangent->b == secondCurve.b, "Align the quadratic tangent and keep the five mm handle");
     auto reversed = secondCurve;
     std::swap(reversed.a, reversed.b);
+    const Entity begin{Shape::Line, {-5, 0}, {0, 0}};
+    const Entity finish{Shape::Line, {10, 10}, {10, 15}};
+    Entity transition{Shape::Curve, {0, 0}, {10, 10}, {5, 5}};
+    transition.seamNotches = {0.25};
+    const auto between = tangentCurveBetween(finish, begin, transition);
+    check(between && between->control == QPointF(10, 0)
+          && between->seamNotches == transition.seamNotches,
+          "Align both endpoints of a quadratic and retain edge metadata");
+    check(!tangentCurveBetween(begin, Entity{Shape::Line, {10, 10}, {15, 10}}, transition),
+          "Reject parallel noncollinear tangent rays");
     const auto reverseTangent = tangentCurve(ref, reversed);
     check(reverseTangent && reverseTangent->control == QPointF(15, 0),
           "Use the same tangent when the selected quadratic runs in reverse");
@@ -506,6 +519,27 @@ void checkRotationHistory() {
           && near(vertexReport.checks.front().firstMm, 160) && near(vertexReport.checks.front().secondMm, 160),
           "Include a bridge between distinct original edges only when the seam chain traverses it");
     roundTripAndExport(vertexSlash, "L");
+    auto chainedBridges = gradedPattern(vertexSlash, "L");
+    const auto originalCount = chainedBridges.entities().size();
+    int splitBridges = 0;
+    for (qsizetype i = 0; i < originalCount; ++i) {
+        const auto bridge = chainedBridges.entities()[i];
+        if (!bridge.seamSourceBridge || !bridge.seamSourceName.isEmpty())
+            continue;
+        auto firstHalf = bridge;
+        auto secondHalf = bridge;
+        firstHalf.b = secondHalf.a = (bridge.a + bridge.b) / 2;
+        chainedBridges.replace(i, firstHalf);
+        chainedBridges.insert(chainedBridges.entities().size(), secondHalf);
+        ++splitBridges;
+    }
+    const auto chainedReport = chainedBridges.inspectSeamLinks();
+    check(splitBridges >= 2 && chainedReport.checks.size() == 1
+          && chainedReport.checks.front().error.isEmpty()
+          && near(chainedReport.checks.front().firstMm, 160)
+          && near(chainedReport.checks.front().secondMm, 160),
+          "Resolve a linked seam through successive unnamed bridge fragments");
+
 
     auto teeDraft = crossingDraft;
     teeDraft.points += QVector<DraftPoint>{{"TeeA", "width/2", "width/3"}, {"TeeB", "width/2", "width/4"}};
@@ -2483,11 +2517,15 @@ void checkCurvedSourceAndLibraryInsertion() {
     const auto before = destination.parametricDraft();
     check(!destination.insertConstruction({}, &error) && destination.parametricDraft() == before
           && destination.pieces().size() == 4, "Reject a source with no construction atomically");
-    const FinishedMeasurement width{"Panel width", "A_2", "B_2"};
+    const FinishedMeasurement width{"Panel width", "A_2", "B_2", 100.0, 0.1};
     destination.productInformation().finishedMeasurements = {width};
     check(finishedMeasurementMm(destination, width).value_or(-1) == 100
           && finishedMeasurementMm(graded, width).value_or(-1) == 150,
           "Measure the placed pattern points in base and graded sizes");
+    check(describeFinishedMeasurement(destination, width).contains("Within tolerance")
+          && describeFinishedMeasurement(graded, width).contains("Outside tolerance")
+          && describeFinishedMeasurement({}, width) == "Unavailable",
+          "Report finished measurement limits for evaluated and unavailable sizes");
     auto marker = destination.production();
     marker.fabricWidth = 400;
     marker.fabricRepeatMm = {37, 29};

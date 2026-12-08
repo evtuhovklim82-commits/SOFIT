@@ -2551,6 +2551,13 @@ int main(int argc, char** argv) {
     runDialog<QDialog>(action(bodiceWindow, QStringLiteral("Part Assistant…")), [](QDialog& dialog) {
         auto* report = dialog.findChild<QTreeWidget*>();
         check(report && report->topLevelItemCount() == 1, "Open the Part Assistant with base-piece diagnostics");
+        auto* reportSearch = dialog.findChild<QLineEdit*>();
+        check(reportSearch, "Expose search in the Part Assistant");
+        reportSearch->setText("no such piece or diagnostic");
+        check(report->topLevelItem(0)->isHidden(), "Hide unmatched diagnostic branches");
+        reportSearch->setText("Cut quantity");
+        check(!report->topLevelItem(0)->isHidden(), "Keep the size context of matching diagnostic rows");
+        reportSearch->clear();
         int productionActions = 0;
         QPushButton* edgeAllowance = nullptr;
         for (auto* button : dialog.findChildren<QPushButton*>()) {
@@ -2914,6 +2921,10 @@ int main(int argc, char** argv) {
     exchangeWindow.show();
     auto& importDxf = action(exchangeWindow, "Import DXF…");
     const auto fixture = QString::fromLocal8Bit(argv[1]) + "/exchange-inches.dxf";
+    QSettings().setValue("exchange/dxfImport/0", QVariantMap{
+        {"Test exchange", QVariantMap{{"known", QStringList{"OUTLINE", "CONSTRUCTION"}},
+            {"layers", QStringList{"OUTLINE"}}, {"units", 1.0}, {"scale", 1.0}}}
+    });
     const auto openImport = [&] {
         runDialog<QFileDialog>(importDxf, [&](QFileDialog& fileDialog) {
             fileDialog.selectFile(fixture);
@@ -2922,6 +2933,14 @@ int main(int argc, char** argv) {
                 check(dialog && dialog->objectName() == "dxfImportDialog", "Show the DXF preview");
                 check(dialog->findChild<QDoubleSpinBox*>("dxfUnits")->value() == 25.4,
                       "DXF preview proposes the declared inches conversion");
+                QPushButton* applyProfile = nullptr;
+                for (auto* button : dialog->findChildren<QPushButton*>())
+                    if (button->text() == "Apply profile")
+                        applyProfile = button;
+                check(applyProfile && applyProfile->isEnabled(), "Offer the saved DXF profile");
+                applyProfile->click();
+                check(dialog->findChild<QDoubleSpinBox*>("dxfUnits")->value() == 25.4,
+                      "Applying an import profile preserves declared DXF units");
                 auto* layers = dialog->findChild<QListWidget*>("dxfLayers");
                 for (int index = 0; index < layers->count(); ++index) {
                     auto* item = layers->item(index);

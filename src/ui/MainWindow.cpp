@@ -570,14 +570,15 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
     auto* finishedMeasurements = product->addAction(tr("Finished Measurements…"), this, [this] {
         QDialog dialog(this);
         dialog.setWindowTitle(tr("Finished Measurements"));
-        dialog.resize(650, 420);
+        dialog.resize(840, 420);
         QVBoxLayout layout(&dialog);
         QLabel hint(tr("Choose two named pattern points for each straight-line measurement. "
                        "The tech pack recalculates the distances for every size."));
         hint.setWordWrap(true);
         layout.addWidget(&hint);
-        QTableWidget table(0, 3);
-        table.setHorizontalHeaderLabels({tr("Measurement"), tr("First point"), tr("Second point")});
+        QTableWidget table(0, 5);
+        table.setHorizontalHeaderLabels({tr("Measurement"), tr("First point"), tr("Second point"),
+                                         tr("Target (mm)"), tr("Tolerance (mm)")});
         table.horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
         table.setSelectionBehavior(QAbstractItemView::SelectRows);
         layout.addWidget(&table);
@@ -598,6 +599,20 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
             };
             addPoint(1, measurement.first);
             addPoint(2, measurement.second);
+            auto* target = new QDoubleSpinBox;
+            target->setRange(-1, 100000);
+            target->setDecimals(2);
+            target->setSpecialValueText(tr("No target"));
+            target->setValue(measurement.targetMm.value_or(-1));
+            table.setCellWidget(row, 3, target);
+            auto* tolerance = new QDoubleSpinBox;
+            tolerance->setRange(0, 100000);
+            tolerance->setDecimals(2);
+            tolerance->setValue(measurement.toleranceMm);
+            tolerance->setEnabled(target->value() >= 0);
+            connect(target, &QDoubleSpinBox::valueChanged, tolerance,
+                    [tolerance](double value) { tolerance->setEnabled(value >= 0); });
+            table.setCellWidget(row, 4, tolerance);
         };
         for (const auto& measurement : doc_.productInformation().finishedMeasurements)
             add(measurement);
@@ -632,7 +647,11 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
                     return;
                 }
                 labels.insert(label);
-                measurements.append({label, first, second});
+                const double target = qobject_cast<QDoubleSpinBox*>(table.cellWidget(row, 3))->value();
+                const double tolerance = qobject_cast<QDoubleSpinBox*>(table.cellWidget(row, 4))->value();
+                measurements.append({label, first, second,
+                                     target >= 0 ? std::optional{target} : std::nullopt,
+                                     target >= 0 ? tolerance : 0.0});
             }
             dialog.accept();
         });
@@ -743,7 +762,7 @@ MainWindow::MainWindow() : view_(new PatternView(&scene_, this)) {
         });
         split->setEnabled(edges && selected.size() == 1);
         join->setEnabled(edges && selected.size() == 2);
-        tangent->setEnabled(edges && selected.size() == 2 && std::ranges::any_of(selected, [this](qsizetype i) {
+        tangent->setEnabled(edges && (selected.size() == 2 || selected.size() == 3) && std::ranges::any_of(selected, [this](qsizetype i) {
             const auto& edge = doc_.entities()[i];
             return edge.shape == opc::Shape::Curve && edge.draftName.isEmpty();
         }));
@@ -2544,6 +2563,9 @@ void MainWindow::diagnoseGradedPieces(const QVector<QAction*>& productionActions
     sizes.insertItem(0, tr("All sizes"), QVariant{});
     sizes.setCurrentIndex(0);
     form.addRow(tr("Size"), &sizes);
+    QLineEdit search(&dialog);
+    search.setClearButtonEnabled(true);
+    form.addRow(tr("Find in report"), &search);
     QTreeWidget report(&dialog);
     report.setHeaderLabels({tr("Piece"), tr("Contour, allowance and notches")});
     form.addRow(&report);
@@ -2552,6 +2574,8 @@ void MainWindow::diagnoseGradedPieces(const QVector<QAction*>& productionActions
     connect(&buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     auto* editPiece = buttons.addButton(QCoreApplication::translate("MainWindow", "Свойства детали…"), QDialogButtonBox::ActionRole);
     editPiece->setEnabled(false);
+    auto* locatePiece = buttons.addButton(tr("Select piece in drawing"), QDialogButtonBox::ActionRole);
+    locatePiece->setEnabled(false);
     QPushButton* editEdge = nullptr;
     QPushButton* addDrill = nullptr;
     QPushButton* derivePiece = nullptr;
@@ -2584,12 +2608,8 @@ void MainWindow::diagnoseGradedPieces(const QVector<QAction*>& productionActions
             group->setText(1, doc_.pieces().isEmpty() ? tr("No pieces") : tr("Size evaluation failed"));
             return;
         }
-        if (!productionActions.isEmpty()) {
-            for (const auto& measurement : doc_.productInformation().finishedMeasurements) {
-                const auto length = opc::finishedMeasurementMm(graded, measurement);
-                new QTreeWidgetItem(group, {measurement.label, length
-                    ? tr("%1 mm").arg(*length, 0, 'f', 2) : tr("Measurement points unavailable")});
-            }
+        for (const auto& measurement : doc_.productInformation().finishedMeasurements) {
+            new QTreeWidgetItem(group, {measurement.label, opc::describeFinishedMeasurement(graded, measurement)});
         }
         const auto links = graded.inspectSeamLinks();
         for (qsizetype i = 0; i < links.checks.size(); ++i) {
@@ -2698,6 +2718,29 @@ void MainWindow::diagnoseGradedPieces(const QVector<QAction*>& productionActions
             row->setExpanded(true);
         }
     };
+    const auto filter = [&] {
+        const auto query = search.text().trimmed();
+        const auto visit = [&](auto&& recurse, QTreeWidgetItem& item, bool ancestorMatch) -> bool {
+            const bool match = ancestorMatch || item.text(0).contains(query, Qt::CaseInsensitive)
+                || item.text(1).contains(query, Qt::CaseInsensitive);
+            bool visible = match;
+            for (int i = 0; i < item.childCount(); ++i)
+                visible = recurse(recurse, *item.child(i), match) || visible;
+            item.setHidden(!visible);
+            if (visible && !query.isEmpty())
+                item.setExpanded(true);
+            return visible;
+        };
+        for (int i = 0; i < report.topLevelItemCount(); ++i)
+            visit(visit, *report.topLevelItem(i), false);
+        for (auto* item = report.currentItem(); item; item = item->parent()) {
+            if (item->isHidden()) {
+                report.setCurrentItem(nullptr);
+                break;
+            }
+        }
+    };
+    connect(&search, &QLineEdit::textChanged, &dialog, filter);
     const auto refresh = [&] {
         report.clear();
         copyCounts.clear();
@@ -2716,6 +2759,7 @@ void MainWindow::diagnoseGradedPieces(const QVector<QAction*>& productionActions
             addSize(group, sizes.itemData(i).toString());
             group->setExpanded(true);
         }
+        filter();
         report.resizeColumnToContents(0);
     };
     const auto selectedPiece = [&] {
@@ -2730,8 +2774,25 @@ void MainWindow::diagnoseGradedPieces(const QVector<QAction*>& productionActions
         const auto* item = report.currentItem();
         return item ? item->data(0, Qt::UserRole + 1) : QVariant{};
     };
+    const auto visiblePieceObjects = [&] {
+        QVector<qsizetype> objects;
+        const auto piece = selectedPiece();
+        if (piece >= 0)
+            for (qsizetype i = 0; i < doc_.entities().size(); ++i)
+                if (doc_.entities()[i].piece == piece && view_->entityVisible(i))
+                    objects.append(i);
+        return objects;
+    };
+    connect(locatePiece, &QPushButton::clicked, &dialog, [&] {
+        const auto objects = visiblePieceObjects();
+        if (!objects.isEmpty()) {
+            dialog.accept();
+            view_->selectEntities(objects);
+        }
+    });
     connect(&report, &QTreeWidget::currentItemChanged, &dialog, [&] {
         editPiece->setEnabled(selectedPiece() >= 0);
+        locatePiece->setEnabled(!visiblePieceObjects().isEmpty());
         if (editEdge)
             editEdge->setEnabled(selectedEdge().isValid());
         if (setup)
@@ -3454,7 +3515,7 @@ void MainWindow::joinSelectedEdges() {
 
 void MainWindow::alignSelectedCurve() {
     const auto selection = selectedObjects();
-    if (selection.size() != 2)
+    if (selection.size() != 2 && selection.size() != 3)
         return;
     const auto title = QCoreApplication::translate("MainWindow", "Сопрячь кривую по касательной");
     QStringList choices;
@@ -3469,7 +3530,7 @@ void MainWindow::alignSelectedCurve() {
     if (indices.isEmpty())
         return;
     auto editable = indices.first();
-    if (indices.size() == 2) {
+    if (indices.size() > 1) {
         bool accepted = false;
         const auto name = QInputDialog::getItem(this, title, QCoreApplication::translate("MainWindow", "Изменяемая кривая"),
                                               choices, 0, false, &accepted);
@@ -3477,11 +3538,16 @@ void MainWindow::alignSelectedCurve() {
             return;
         editable = indices[choices.indexOf(name)];
     }
-    const auto other = selection[0] == editable ? selection[1] : selection[0];
+    auto references = selection;
+    references.removeAll(editable);
     const auto& edge = doc_.entities()[editable];
-    const auto curve = opc::tangentCurve(doc_.entities()[other], edge);
+    const auto curve = references.size() == 2
+        ? opc::tangentCurveBetween(doc_.entities()[references[0]], doc_.entities()[references[1]], edge)
+        : opc::tangentCurve(doc_.entities()[references[0]], edge);
     if (!curve) {
-        QMessageBox::information(this, title, QCoreApplication::translate("MainWindow", "Нужен один общий конец и ненулевые касательные."));
+        QMessageBox::information(this, title, references.size() == 2
+            ? tr("Select one curve and two compatible tangent references, one at each endpoint.")
+            : QCoreApplication::translate("MainWindow", "Нужен один общий конец и ненулевые касательные."));
         return;
     }
     auto updated = opc::editGeometry(doc_, editable, curve->a, curve->b, curve->control, false);
@@ -5456,6 +5522,35 @@ void MainWindow::exportPdf() {
     form.addRow(&buttons);
     connect(&buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     connect(&buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    QLabel pagePlan;
+    pagePlan.setWordWrap(true);
+    form.addRow(&pagePlan);
+    QVector<bool> visibility;
+    QVector<opc::PieceGeometry> geometry;
+    QVector<QPolygonF> allowances;
+    opc::PatternDocument pattern;
+    opc::PatternPdfOptions options;
+    const auto updatePlan = [&] {
+        options = {
+            static_cast<QPageSize::PageSizeId>(paper.currentData().toInt()),
+            static_cast<QPageLayout::Orientation>(orientation.currentData().toInt())
+        };
+        visibility.clear();
+        geometry.clear();
+        pattern = exportPattern(sizes.currentData().toString(), visibility, geometry);
+        allowances.clear();
+        for (const auto& piece : geometry)
+            allowances.append(piece.allowance);
+        QString error;
+        const auto grid = opc::patternPdfGrid(pattern, visibility, allowances, options, error);
+        buttons.button(QDialogButtonBox::Ok)->setEnabled(grid.has_value());
+        pagePlan.setText(grid ? tr("%1 sheets · %2 rows × %3 columns at 100%")
+            .arg(grid->height() * grid->width()).arg(grid->height()).arg(grid->width()) : error);
+    };
+    connect(&sizes, &QComboBox::currentIndexChanged, &dialog, updatePlan);
+    connect(&paper, &QComboBox::currentIndexChanged, &dialog, updatePlan);
+    connect(&orientation, &QComboBox::currentIndexChanged, &dialog, updatePlan);
+    updatePlan();
     if (execFittedDialog(dialog) != QDialog::Accepted)
         return;
 
@@ -5465,17 +5560,6 @@ void MainWindow::exportPdf() {
     if (!path.endsWith(".pdf", Qt::CaseInsensitive))
         path += ".pdf";
 
-    QVector<bool> visibility;
-    QVector<opc::PieceGeometry> geometry;
-    const auto pattern = exportPattern(sizes.currentData().toString(), visibility, geometry);
-    QVector<QPolygonF> allowances;
-    for (const auto& piece : geometry)
-        allowances.append(piece.allowance);
-
-    const opc::PatternPdfOptions options{
-        static_cast<QPageSize::PageSizeId>(paper.currentData().toInt()),
-        static_cast<QPageLayout::Orientation>(orientation.currentData().toInt())
-    };
     QString error;
     if (!opc::exportPatternPdf(path, pattern, visibility, allowances, options, error))
         QMessageBox::warning(this, tr("Export failed"), error);

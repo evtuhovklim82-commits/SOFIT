@@ -85,32 +85,41 @@ std::optional<SeamSection> resolveSection(const PatternDocument& document,
                     return {};
                 reversed = endsHere;
                 if (!startsHere && !endsHere) {
-                    // A slash at an existing vertex inserts a span between two
-                    // distinct sources rather than inside one source edge.
-                    std::optional<SeamEdge> bridge;
-                    const auto gapStart = previous;
-                    for (qsizetype i = 0; i < document.entities().size(); ++i) {
-                        const auto& edge = document.entities()[i];
-                        if (!edge.seamSourceBridge || !edge.seamSourceName.isEmpty() || edge.piece != head.piece)
-                            continue;
-                        const bool forward = meets(gapStart, edge.a);
-                        if (!forward && !meets(gapStart, edge.b))
-                            continue;
-                        const auto end = forward ? edge.b : edge.a;
-                        const bool headMatch = meets(end, headStart), tailMatch = meets(end, tailEnd);
-                        if (headMatch == tailMatch)
-                            continue;
-                        const auto length = seamLength(edge);
-                        if (bridge || !length || *length <= 1e-6)
+                    // Several successive spreads can insert a chain between named edges.
+                    // Traverse only unambiguous unnamed bridges on the same piece.
+                    while (true) {
+                        const bool atHead = meets(previous, headStart), atTail = meets(previous, tailEnd);
+                        if (atHead || atTail) {
+                            if (atHead && atTail)
+                                return {};
+                            reversed = atTail;
+                            break;
+                        }
+                        std::optional<SeamEdge> bridge;
+                        QPointF bridgeEnd;
+                        for (qsizetype i = 0; i < document.entities().size(); ++i) {
+                            const auto& edge = document.entities()[i];
+                            if (!edge.seamSourceBridge || !edge.seamSourceName.isEmpty() || edge.piece != head.piece
+                                || std::ranges::any_of(section.edges, [i](const SeamEdge& segment) {
+                                    return segment.index == i;
+                                }))
+                                continue;
+                            const bool forward = meets(previous, edge.a);
+                            const bool backward = meets(previous, edge.b);
+                            if (!forward && !backward)
+                                continue;
+                            const auto length = seamLength(edge);
+                            if (bridge || forward == backward || !length || *length <= 1e-6)
+                                return {};
+                            bridge = SeamEdge{i, *length, !forward};
+                            bridgeEnd = forward ? edge.b : edge.a;
+                        }
+                        if (!bridge)
                             return {};
-                        bridge = SeamEdge{i, *length, !forward};
-                        previous = end;
-                        reversed = tailMatch;
+                        section.edges.append(*bridge);
+                        section.lengthMm += bridge->lengthMm;
+                        previous = bridgeEnd;
                     }
-                    if (!bridge)
-                        return {};
-                    section.edges.append(*bridge);
-                    section.lengthMm += bridge->lengthMm;
                 }
             }
             if (reversed)
